@@ -426,6 +426,21 @@ export function PlannerExperience({
       ),
     [match.arena.homeAreas, team.homeSlot],
   );
+  // Where the 3D board opens when it overflows the screen: the centre of the
+  // team's robots on the field, or its home corner before deployment.
+  const focusTile = useMemo(() => {
+    const fielded = team.robots.flatMap((robot) =>
+      robot.position === "dock" ? [] : [robot.position],
+    );
+    const tiles =
+      fielded.length > 0 ? fielded : (match.arena.homeAreas[team.homeSlot]?.tiles ?? []);
+    if (tiles.length === 0) return null;
+    const sum = tiles.reduce((acc, tile) => ({ x: acc.x + tile.x, y: acc.y + tile.y }), {
+      x: 0,
+      y: 0,
+    });
+    return { x: Math.round(sum.x / tiles.length), y: Math.round(sum.y / tiles.length) };
+  }, [team.robots, team.homeSlot, match.arena.homeAreas]);
   const homeAreaOverlays = useMemo(
     () =>
       match.teams.flatMap((candidate) => {
@@ -1343,6 +1358,7 @@ export function PlannerExperience({
       >
         <PlannerBoard3D
           match={match}
+          focusTile={focusTile}
           theme={arenaTheme ?? DEFAULT_ARENA_THEME}
           onUse2D={() => chooseBoard("2d")}
           insets={boardInsets}

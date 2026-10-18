@@ -59,6 +59,8 @@ export interface PlannerBoard3DProps extends ArenaCanvasProps {
   readonly anchorContent?: ReactNode;
   /** Extra chrome laid over the board. */
   readonly children?: ReactNode;
+  /** Tile the default view centres on when the board overflows the screen. */
+  readonly focusTile?: TileCoord | null;
 }
 
 export function PlannerBoard3D(props: PlannerBoard3DProps) {
@@ -72,6 +74,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     bombs,
     homeAreas,
     route,
+    focusTile = null,
     cursorStateAt,
     targetingOverlay,
     firingInteractionActive,
@@ -135,7 +138,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
         }
         scene.setPlanningLook(true);
         scene.resize();
-        scene.planView(initialView, 0, false);
+        scene.planView(initialView, 0, false, focusRef.current);
         sceneRef.current = scene;
         // Automated visual checks find tiles on screen through this handle.
         if (new URLSearchParams(window.location.search).has("capture"))
@@ -278,13 +281,15 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
 
   const viewRef = useRef({ view, quarter });
   viewRef.current = { view, quarter };
+  const focusRef = useRef(focusTile);
+  focusRef.current = focusTile;
   const insetKey =
     insets === undefined ? "" : `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
   useEffect(() => {
     const scene = sceneRef.current;
     if (status !== "ready" || scene === null || insets === undefined) return;
     scene.setViewInsets(insets);
-    scene.planView(viewRef.current.view, viewRef.current.quarter, false);
+    scene.planView(viewRef.current.view, viewRef.current.quarter, false, focusRef.current);
     // insetKey captures the inset values; the object identity may change every render.
   }, [insetKey, status]);
 
@@ -336,7 +341,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     setView(next);
     setQuarter(nextQuarter);
     rememberPlannerView(next);
-    sceneRef.current?.planView(next, nextQuarter, true);
+    sceneRef.current?.planView(next, nextQuarter, true, focusRef.current);
   };
 
   const tileAt = (event: PointerEvent<HTMLDivElement>): TileCoord | null =>

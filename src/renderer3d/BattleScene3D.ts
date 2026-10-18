@@ -17,6 +17,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { arenaArtEnabled, beamMaterial } from "./arenaArt";
+import { boardFocus } from "./cameraFraming";
 import { CopyShader } from "three/examples/jsm/shaders/CopyShader.js";
 import type {
   Heading,
@@ -1091,7 +1092,12 @@ export class BattleScene3D {
    * Both frame the whole arena; `quarter` rotates the board in 90 degree steps
    * (0 = engine North at the top of the screen). Left-drag pans in both.
    */
-  planView(view: "top" | "tilt" | "orbit", quarter = 0, animate = true): void {
+  planView(
+    view: "top" | "tilt" | "orbit",
+    quarter = 0,
+    animate = true,
+    focus: { readonly x: number; readonly y: number } | null = null,
+  ): void {
     this.setCameraMode("free");
     const { width, height } = this.state.arena;
     const controls = this.controls;
@@ -1131,6 +1137,18 @@ export class BattleScene3D {
     const polar = view === "top" ? 0.0005 : THREE.MathUtils.degToRad(35);
     const yaw = (quarter * Math.PI) / 2;
     const target = new THREE.Vector3(width / 2, 0, height / 2);
+    if (this.art && focus !== null) {
+      // Larger tiles overflow the view: aim at the focus tile (own robots or
+      // home corner), clamped so the stands and apron appear only on a pan.
+      const halfV = distance * Math.tan(THREE.MathUtils.degToRad(fov / 2));
+      const halfU = halfV * this.camera.aspect;
+      const aimed = boardFocus(
+        { x: focus.x + 0.5, z: focus.y + 0.5 },
+        { width, height },
+        rotated ? { x: halfV, z: halfU } : { x: halfU, z: halfV },
+      );
+      target.set(aimed.x, 0, aimed.z);
+    }
     const position = new THREE.Vector3(
       target.x + Math.sin(yaw) * Math.sin(polar) * distance,
       Math.cos(polar) * distance,
