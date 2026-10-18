@@ -30,14 +30,25 @@ interface Placement {
 const standSteel = new WeakMap<THREE.Material, THREE.Material>();
 const matteStandSteel = (material: THREE.Material | THREE.Material[]) => {
   if (Array.isArray(material) || !(material instanceof THREE.MeshStandardMaterial)) return material;
-  if (material.name !== "ArenaSteel") return material;
+  // The stand lights glared under bloom along both stands; keep them a soft glow.
+  const glare = STAND_LIGHT_GLOW[material.name];
+  if (material.name !== "ArenaSteel" && glare === undefined) return material;
   const cached = standSteel.get(material);
   if (cached !== undefined) return cached;
   const matte = material.clone();
-  matte.metalness = 0.35;
-  matte.roughness = 0.85;
+  if (glare !== undefined) matte.emissiveIntensity = material.emissiveIntensity * glare;
+  else {
+    matte.metalness = 0.35;
+    matte.roughness = 0.85;
+  }
   standSteel.set(material, matte);
   return matte;
+};
+/** Emissive scale for the stand lights in the old look (glare fix). */
+const STAND_LIGHT_GLOW: Readonly<Record<string, number>> = {
+  RibbonLED: 0.3,
+  SeatGlow: 0.5,
+  CanopyLight: 0.45,
 };
 
 /**
