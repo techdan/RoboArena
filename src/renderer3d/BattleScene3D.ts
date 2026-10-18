@@ -313,6 +313,11 @@ export class BattleScene3D {
   private readonly focuses: Focus[] = [];
   private readonly cameraGoal = new THREE.Vector3();
   private readonly lookGoal = new THREE.Vector3();
+  /** Director aim before smoothing: the raw centre of recent action. */
+  private readonly lookTarget = new THREE.Vector3();
+  private directorDistance = 0;
+  /** Shake offset applied around one render, then removed. */
+  private readonly shakeOffset = new THREE.Vector3();
   private readonly lookCurrent = new THREE.Vector3();
   private disposed = false;
   private readonly beams: THREE.Mesh[] = [];
@@ -1404,7 +1409,9 @@ export class BattleScene3D {
     if (!this.planning || this.now < this.shadowsUntil) this.renderer.shadowMap.needsUpdate = true;
     this.drawRequested = false;
     this.lastDraw = this.now;
+    this.camera.position.add(this.shakeOffset);
     this.composer.render(dt);
+    this.camera.position.sub(this.shakeOffset);
     if (fixedDt === undefined) {
       this.gpuFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       this.submittedCursorAt = this.pendingCursorAt;
@@ -1461,15 +1468,26 @@ export class BattleScene3D {
         centroid.divideScalar(weight);
         for (const focus of this.focuses)
           spread = Math.max(spread, focus.point.distanceTo(centroid));
-        this.lookGoal.copy(centroid).lerp(arena.center, 0.08);
+        this.lookTarget.copy(centroid).lerp(arena.center, 0.08);
       } else {
-        this.lookGoal.copy(arena.center);
+        this.lookTarget.copy(arena.center);
         spread = extent * 0.6;
       }
+      // Ease the aim toward the action rather than snapping to every new
+      // shot, so a busy turn reads as calm camera work.
+      const settle = 1 - Math.exp(-dt * 0.9);
+      // The first director frame starts on target instead of gliding in.
+      if (this.directorDistance === 0) this.lookGoal.copy(this.lookTarget);
+      else this.lookGoal.lerp(this.lookTarget, settle);
       const overview = this.cameraMode === "overview" || weight === 0;
-      const distance =
+      const wanted =
         (overview ? extent * 1.25 : THREE.MathUtils.clamp(spread * 1.9 + 5.5, 6.5, extent * 1.05)) /
         (this.art ? this.tileRoom : 1);
+      this.directorDistance =
+        this.directorDistance === 0
+          ? wanted
+          : THREE.MathUtils.lerp(this.directorDistance, wanted, settle);
+      const distance = this.directorDistance;
       const elevation = overview ? 0.95 : 0.78;
       // A fixed heading from the south; the camera no longer orbits while idle.
       this.cameraGoal.set(
@@ -1484,14 +1502,10 @@ export class BattleScene3D {
       this.controls.target.copy(this.lookCurrent);
     }
 
-    // Screen shake from explosions and heavy landings.
-    const shake = this.reducedMotion ? 0 : this.effects.shake;
-    if (shake > 0.001) {
-      const t = this.now * 60;
-      this.camera.position.x += Math.sin(t * 1.3) * shake * 0.08;
-      this.camera.position.y += Math.sin(t * 1.7 + 1) * shake * 0.06;
-      this.camera.position.z += Math.sin(t * 1.1 + 2) * shake * 0.08;
-    }
+    // A big blast's brief kick: applied around the render only (see tick),
+    // so it can never accumulate into the camera's resting position.
+    if (this.reducedMotion) this.shakeOffset.set(0, 0, 0);
+    else this.shakeOffset.copy(this.effects.shake.offset(this.now));
     if (this.motes !== null) {
       const positions = this.motes.geometry.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < positions.count; i += 1) {

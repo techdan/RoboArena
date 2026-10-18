@@ -7,6 +7,7 @@
  */
 
 import * as THREE from "three";
+import { CameraShake } from "./cameraShake";
 
 const MAX_PARTICLES = 6000;
 const LIGHT_POOL = 6;
@@ -349,8 +350,8 @@ export class Effects3D {
   /** Armed Time Bombs on the board, keyed by bomb id (see `syncBombs`). */
   private readonly bombs = new Map<string, THREE.Object3D>();
   private readonly bombTemplate: THREE.Object3D;
-  /** Accumulated screen shake; the camera director reads and decays it. */
-  shake = 0;
+  /** Rare, brief camera kick from big blasts; the scene applies it per frame. */
+  readonly shake = new CameraShake();
   private time = 0;
 
   constructor() {
@@ -457,7 +458,7 @@ export class Effects3D {
       flash.follow = null;
     }
     this.burners.length = 0;
-    this.shake = 0;
+    this.shake.reset();
   }
 
   /** Clears scorch marks too: used when the movie jumps backwards. */
@@ -622,7 +623,7 @@ export class Effects3D {
   explosion(at: THREE.Vector3, scale: number): void {
     const big = scale >= 1;
     this.flash(at.clone().setY(at.y + 0.4), 0xff8a30, big ? 30 : 12, big ? 5 : 9, big ? 8 : 5);
-    this.shake = Math.min(1.2, this.shake + (big ? 0.65 : 0.18) * scale);
+    this.shake.blast(scale);
     // Core flash.
     this.glow.spawn({
       position: at,
@@ -787,7 +788,6 @@ export class Effects3D {
         drag: 4,
       });
     }
-    if (heavy) this.shake = Math.min(1, this.shake + 0.06);
   }
 
   /** Hologram reticle closing on a scan-locked target. */
@@ -834,7 +834,6 @@ export class Effects3D {
     this.dust(at, 1.4);
     this.shockwave(at.clone().setY(0.03), 1.1, 0.5, color, true);
     this.flash(at.clone().setY(0.4), color, 10, 9, 4);
-    this.shake = Math.min(1, this.shake + 0.12);
   }
 
   /** Ghost marker where an enemy was last seen. */
@@ -1160,7 +1159,7 @@ export class Effects3D {
 
     this.glow.update(dt);
     this.smoke.update(dt);
-    this.shake *= Math.exp(-dt * 4);
+    this.shake.update(dt);
   }
 
   /** Returns detached turrets to their robots' control (seek backwards). */
