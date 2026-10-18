@@ -16,7 +16,7 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { artPreviewEnabled, beamMaterial } from "./arenaArt";
+import { arenaArtEnabled, beamMaterial } from "./arenaArt";
 import { CopyShader } from "three/examples/jsm/shaders/CopyShader.js";
 import type {
   Heading,
@@ -305,8 +305,8 @@ export class BattleScene3D {
   private reducedMotion = false;
   private renderedIndex: number | null = null;
   private cameraMode: CameraMode = "director";
-  /** Concept preview of the arena art upgrade (`?art=next`). */
-  private readonly art = artPreviewEnabled();
+  /** Arena art upgrade: default for rolled-out themes (see `arenaArtEnabled`). */
+  private readonly art: boolean;
   private readonly tileRoom = urlNumber("tile", ART_TILE_ROOM, 1, 4);
   private readonly robotSize = urlNumber("robotScale", ART_ROBOT_SIZE, 0.5, 2);
   private readonly focuses: Focus[] = [];
@@ -359,6 +359,7 @@ export class BattleScene3D {
     themeId: ArenaThemeId,
   ) {
     this.theme = ARENA_THEMES[themeId];
+    this.art = arenaArtEnabled(themeId, window.location.search);
     const theme = this.theme;
     this.renderer = new THREE.WebGLRenderer({
       antialias: false,

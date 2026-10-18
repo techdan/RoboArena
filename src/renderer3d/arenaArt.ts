@@ -1,4 +1,5 @@
-/** Arena surface detail (concept prototype, opt-in with `?art=next`).
+/** Arena surface detail (art upgrade: default for rolled-out themes, see
+ *  `arenaArtEnabled`; `?art=next` previews it elsewhere, `?art=old` opts out).
  *
  *  Detail lives in textures and shaders rather than triangles, because the
  *  target GPU (integrated Iris Xe) is bound by scene geometry and AO passes:
@@ -21,12 +22,19 @@ import * as THREE from "three";
 import type { Arena } from "../engine/types";
 import { hash01 } from "./kinematics";
 
-export const artPreviewEnabled = (): boolean => {
-  try {
-    return new URLSearchParams(window.location.search).get("art") === "next";
-  } catch {
-    return false;
-  }
+/** Themes that have been rolled out to the art upgrade by default. */
+const ART_DEFAULT_THEMES: ReadonlySet<string> = new Set(["coliseum"]);
+
+/**
+ * Whether a theme renders with the art upgrade. Rolled-out themes use it by
+ * default (`?art=old` restores the previous look); the others keep the old
+ * look unless `?art=next` previews the upgrade.
+ */
+export const arenaArtEnabled = (themeId: string, search: string): boolean => {
+  const requested = new URLSearchParams(search).get("art");
+  if (requested === "old") return false;
+  if (requested === "next") return true;
+  return ART_DEFAULT_THEMES.has(themeId);
 };
 
 // ---------------------------------------------------------------------------
