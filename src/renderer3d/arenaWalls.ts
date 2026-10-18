@@ -522,7 +522,8 @@ export const buildArtWalls = (
     if (runs.length > 0) {
       // Rubble core: dusty broken fill, mostly hidden by the chunks.
       const geometry = coreGeometry(runs, wallTop);
-      const fill = new THREE.MeshStandardMaterial({ color: 0x5a3b30, roughness: 1 });
+      // Dark as the gaps between bricks, so any glimpse reads as crevice, not soil.
+      const fill = new THREE.MeshStandardMaterial({ color: 0x24170f, roughness: 1 });
       fill.name = "Rock";
       weatherMaterial(fill);
       const core = new THREE.Mesh(geometry, fill);
@@ -618,6 +619,24 @@ export const buildArtWalls = (
               new THREE.Matrix4().compose(
                 place(run, along, out, crest * coreSurface(out) + size.y * 0.15),
                 tumble(key, 150 + n * 3, 1.4),
+                size,
+              ),
+            );
+          }
+          // A carpet of broken brick over both slopes buries the core.
+          for (let n = 0; n < 44; n += 1) {
+            const along = t + hash01(key, 600 + n);
+            const out = (hash01(key, 610 + n) - 0.5) * 2 * CORE_HALF_WIDTH * 0.92;
+            const crest = heapHeight(seed, along, wallTop);
+            const size = new THREE.Vector3(
+              (0.06 + hash01(key, 620 + n) * 0.06) * relative,
+              (0.04 + hash01(key, 630 + n) * 0.04) * relative,
+              (0.05 + hash01(key, 640 + n) * 0.05) * relative,
+            );
+            chunks.push(
+              new THREE.Matrix4().compose(
+                place(run, along, out, crest * coreSurface(out) - size.y * 0.2),
+                tumble(key, 650 + n * 3, 1.6),
                 size,
               ),
             );
