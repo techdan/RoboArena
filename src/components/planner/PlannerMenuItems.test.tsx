@@ -33,6 +33,14 @@ describe("the planner menu", () => {
     expect(html).not.toMatch(/resign/i);
   });
 
+  it("holds the sound control on both boards, above Resign", () => {
+    for (const props of [{}, { onReplayCoach: vi.fn() }]) {
+      const html = markup({ ...props, onResign: vi.fn() });
+      expect(html.match(/aria-label="Mute sound"/g)).toHaveLength(1);
+      expect(html.indexOf('aria-label="Volume"')).toBeLessThan(html.search(/resign/i));
+    }
+  });
+
   it("offers the 3D-only items only where the 3D board asks for them", () => {
     expect(markup()).not.toContain("First turn guide");
     expect(markup({ onReplayCoach: vi.fn() })).toContain("First turn guide");
