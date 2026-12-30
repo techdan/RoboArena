@@ -1,0 +1,86 @@
+/** Every cue is announced when the viewer sees the thing, not when it was sent. */
+
+import { describe, expect, it } from "vitest";
+import { shotStory } from "../lib/explain/__fixtures__/shots";
+import { watchedTurns } from "../lib/explain/__fixtures__/turns";
+import { cuesForBeat, DEATH_DELAY_SECONDS, type TimedCue } from "./movieCues";
+import { MovieFeedSource, type MovieFeedMessage } from "./movieFeed";
+
+const allCues = (story: ReturnType<typeof shotStory>): readonly TimedCue[] =>
+  story.timeline.ticks.flatMap((_tick, index) => cuesForBeat(story.timeline, index));
+
+describe("movie cues", () => {
+  it("announces a shot, its landing and its damage, in that order", () => {
+    const kinds = allCues(shotStory({ damage: 20 })).map(({ cue }) => cue.kind);
+    expect(kinds.indexOf("shot")).toBeGreaterThanOrEqual(0);
+    expect(kinds.indexOf("impact")).toBeGreaterThan(kinds.indexOf("shot"));
+    expect(kinds.indexOf("damage")).toBeGreaterThan(kinds.indexOf("shot"));
+  });
+
+  it("never lets a robot go down before the hit that did it", async () => {
+    let checked = 0;
+    for (const { label, story } of await watchedTurns(4, "recap-b", 2))
+      story.timeline.ticks.forEach((_tick, index) => {
+        const cues = cuesForBeat(story.timeline, index);
+        for (const { cue, delay } of cues) {
+          expect(delay, label).toBeGreaterThanOrEqual(0);
+          if (cue.kind !== "destroyed") continue;
+          for (const other of cues)
+            if (other.cue.kind === "damage" && other.cue.robotId === cue.robotId) {
+              checked += 1;
+              expect(delay, label).toBeGreaterThanOrEqual(other.delay + DEATH_DELAY_SECONDS - 1e-9);
+            }
+        }
+      });
+    expect(checked).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("carries one damage cue for each hit the viewer was sent, sized by share", async () => {
+    for (const { label, story } of await watchedTurns(2, "recap-a", 3)) {
+      const cues = allCues(story).flatMap(({ cue }) => (cue.kind === "damage" ? [cue] : []));
+      expect(cues.length, label).toBeLessThanOrEqual(story.damage.length);
+      for (const cue of cues) {
+        expect(cue.share).toBeGreaterThan(0);
+        expect(cue.share).toBeLessThanOrEqual(1);
+      }
+    }
+  }, 60_000);
+});
+
+describe("movie feed", () => {
+  const start = {
+    status: "paused",
+    turnNumber: 3,
+    tick: 0,
+    seconds: 0,
+    durationSeconds: 10,
+    speed: 1,
+    reducedMotion: false,
+  } as const;
+
+  it("tells a jump apart from normal progress", () => {
+    const feed = new MovieFeedSource(start);
+    const changes: string[] = [];
+    feed.subscribe((message: MovieFeedMessage) => {
+      if (message.type === "state") changes.push(message.change);
+    });
+    feed.update({ ...start, status: "playing" });
+    feed.update({ ...start, status: "playing", tick: 5 });
+    feed.update({ ...start, status: "playing", tick: 90 }, true);
+    feed.update({ ...start, status: "playing", tick: 90, speed: 2 });
+    expect(changes).toEqual(["status", "time", "seek", "speed"]);
+    expect(feed.state.speed).toBe(2);
+  });
+
+  it("stops telling a listener that has left, even mid-message", () => {
+    const feed = new MovieFeedSource(start);
+    let heard = 0;
+    const leave = feed.subscribe(() => {
+      heard += 1;
+      leave();
+    });
+    feed.cue({ tick: 1, kind: "spotted", robotId: "x", at: { x: 1, y: 1 } });
+    feed.cue({ tick: 2, kind: "spotted", robotId: "x", at: { x: 1, y: 1 } });
+    expect(heard).toBe(1);
+  });
+});
