@@ -7,11 +7,13 @@ import { BOMB_MAX_FUSE_SECONDS, ZAP_MAX_SECONDS } from "../../engine/constants";
 import type { Ruleset } from "../../engine/ruleset";
 import { canTraverse, isFullSpeedTerrain } from "../../engine/traversal";
 import type { Posture, RobotClass, Terrain, WeaponDefinition } from "../../engine/types";
+import type { FloorKeyEntry } from "../../planner/intel/floorLayers";
 import { SCAN_EXAMPLE_DISTANCE, scanOdds } from "../../planner/scanOdds";
 import { SPREAD_RULE_TEXT } from "../../planner/scatter";
 import { formatGameTime } from "../formatTime";
+import { viewHelp } from "./viewTopics";
 
-export type HelpTab = "robots" | "terrain" | "actions" | "formations";
+export type HelpTab = "robots" | "terrain" | "actions" | "views" | "formations";
 export type V1RobotClass = Exclude<RobotClass, "stealth">;
 export type ActionHelpId =
   | "movement"
@@ -24,16 +26,28 @@ export type ActionHelpId =
   | "self-destruct"
   | "timeline"
   | "lock-orders";
+/** The planner's tactical views, from what the player's own side knows. */
+export type ViewHelpId =
+  | "danger"
+  | "coverage"
+  | "sight"
+  | "tile-details"
+  | "destroy-chance"
+  | "blast-warnings"
+  | "last-seen";
 export type FormationHelpId = "beginner" | "standard";
 export type HelpTopicId =
   | `robot:${V1RobotClass}`
   | `terrain:${Terrain}`
   | `action:${ActionHelpId}`
+  | `view:${ViewHelpId}`
   | `formation:${FormationHelpId}`;
 
 export interface HelpFact {
   readonly label: string;
   readonly value: string;
+  /** The same as `value`, for facts that can show the board's own marks. */
+  readonly marks?: readonly FloorKeyEntry[];
 }
 
 export interface HelpTopic {
@@ -342,6 +356,7 @@ export const helpTopics = (rules: Ruleset): readonly HelpTopic[] => [
   ...robotHelp(rules),
   ...TERRAIN_HELP,
   ...actionHelp(rules),
+  ...viewHelp(rules),
   ...FORMATION_HELP,
 ];
 

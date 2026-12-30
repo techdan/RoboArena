@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset.js";
 import { TUNED_RULES } from "../../engine/tunedRules.js";
+import { FLOOR_STYLE_IDS } from "../../planner/intel/floorStyles";
+import { hitChancePercent } from "./bootCamp.js";
 import { helpTopic as topicFor, helpTopics, type HelpTopicId } from "./content.js";
 
 const HELP_TOPICS = helpTopics(ORIGINAL_RULES);
@@ -58,9 +60,79 @@ describe("the guide under different rules", () => {
       ["action:place-bomb", "timeBomb.blast.radius", 3],
       ["action:self-destruct", "selfDestruct.commandTicks", 36],
       ["action:self-destruct", "selfDestruct.impactTicks", 18],
+      ["view:tile-details", "robots.rifle.accuracy", 0],
+      ["view:tile-details", "directFire.coverScore.1", 2],
+      ["view:destroy-chance", "robots.rifle.armor", 100],
+      ["view:destroy-chance", "weapons.rifle.damageRoll.base", 40],
+      ["view:blast-warnings", "weapons.grenade-launcher.blast.radius", 1],
+      ["view:blast-warnings", "weapons.missile-launcher.blast.radius", 1],
+      ["view:blast-warnings", "timeBomb.blast.radius", 3],
+      ["view:blast-warnings", "explosives.grenade.exactDistance", 3],
+      ["view:blast-warnings", "explosives.missile.exactDistance", 3],
+      ["view:last-seen", "movement.doubleTicks", 60],
     ];
     for (const [id, path, value] of changed)
       expect(text(id, withNumber(path, value)), path).not.toBe(text(id, ORIGINAL_RULES));
+  });
+});
+
+describe("the pages on the tactical views", () => {
+  const VIEW_HELP = HELP_TOPICS.filter((topic) => topic.tab === "views");
+
+  it("cover every view the planner offers", () => {
+    expect(VIEW_HELP.map((topic) => topic.id)).toEqual([
+      "view:danger",
+      "view:coverage",
+      "view:sight",
+      "view:tile-details",
+      "view:destroy-chance",
+      "view:blast-warnings",
+      "view:last-seen",
+    ]);
+  });
+
+  it("show the marks the board draws, with the chances they stand for", () => {
+    const [inSight, earlier] = helpTopic("view:danger").facts;
+    expect(inSight!.value).toBe("Under 25% · 25–49% · 50–74% · 75% or more");
+    expect(earlier!.value).toBe("Under 50% · 50% or more");
+    const shown = VIEW_HELP.flatMap(({ facts }) => facts.flatMap(({ marks }) => marks ?? []));
+    expect(shown.map(({ style }) => style).sort()).toEqual([...FLOOR_STYLE_IDS].sort());
+  });
+
+  it("quote for each cover the odds of a Rifle facing its target", () => {
+    const { value } = helpTopic("view:tile-details").facts[0]!;
+    const quoted = [...value.matchAll(/(None|Light|Good|Best) (\d+)%/g)].map((match) =>
+      Number(match[2]),
+    );
+    expect(quoted).toEqual(
+      ([4, 3, 2, 1] as const).map((coverClass) =>
+        hitChancePercent({ robotClass: "rifle", distance: 12, coverClass }),
+      ),
+    );
+  });
+
+  it("give the example the aim card would give", () => {
+    const shots = (rules: Ruleset) =>
+      [
+        ...helpTopic("view:destroy-chance", rules).facts[0]!.value.matchAll(/with (\d+) shots/g),
+      ].map((match) => Number(match[1]));
+    const classic = shots(ORIGINAL_RULES);
+    const tuned = shots(TUNED_RULES);
+    expect(classic[1]).toBeGreaterThan(classic[0]!);
+    // The Rifle hits harder under RoboArena's own rules, so fewer shots do it.
+    expect(tuned[0]).toBeLessThan(classic[0]!);
+  });
+
+  it("type in no number of their own: every digit follows the rules or is the example's", () => {
+    for (const { id, summary, details } of VIEW_HELP)
+      expect([summary, ...details].join(" "), id).not.toMatch(/\d/);
+  });
+
+  it("state facts and never advise", () => {
+    for (const { id, summary, details } of VIEW_HELP)
+      expect([summary, ...details].join(" "), id).not.toMatch(
+        /\b(should|recommend|best to|avoid|try to|better to|make sure)\b/i,
+      );
   });
 });
 
