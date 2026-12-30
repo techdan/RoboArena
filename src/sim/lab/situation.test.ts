@@ -11,6 +11,7 @@ import { duelSections, planDuels, situationReport } from "./situationReport";
 
 const rifleRange = {
   name: "Rifle range",
+  base: "original",
   map: { size: [20, 16], tiles: { "10,8": "low-wall" } },
   turnLengthSeconds: 4,
   trials: 300,

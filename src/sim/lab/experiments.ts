@@ -10,7 +10,8 @@
  */
 
 import type { SupportedFormation } from "../../engine/formations";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
+import { TUNED_RULES } from "../../engine/tunedRules";
 import type { HomeSlot, RobotClass } from "../../engine/types";
 import { ARENA_NAMES, type ArenaName } from "../../lib/arenas/catalog";
 import type { MatchSpec } from "./match";
@@ -128,7 +129,7 @@ export interface SuiteOptions {
 
 /** Cells of one suite. Rosters come from the ruleset, so a roster change is measured too. */
 export const suiteCells = (suite: SuiteName, options: SuiteOptions = {}): readonly Cell[] => {
-  const rules = options.rules ?? ORIGINAL_RULES;
+  const rules = options.rules ?? TUNED_RULES;
   const arena = options.arena ?? DEFAULT_ARENA;
   const styles = options.styles ?? COMPETENT_STYLES;
   const standard = rules.formations.standard.rosters.melee;

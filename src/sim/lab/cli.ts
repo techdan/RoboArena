@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { createReplayLog, deserializeReplay, serializeReplay } from "../../engine/replay";
 import { resolveTurn } from "../../engine/resolver";
 import { ORIGINAL_RULES } from "../../engine/ruleset";
+import { TUNED_RULES, rulesFor } from "../../engine/tunedRules";
 import type { HomeSlot, Posture, RobotClass } from "../../engine/types";
 import { ARENA_NAMES, isArenaName, loadArena, type ArenaName } from "../../lib/arenas";
 import { formatInterval, toHtml, toMarkdown, type ReportDocument } from "./document";
@@ -37,7 +38,7 @@ import {
 } from "./reports";
 import { changeRules, diffRules, listRules, loadRules, readJson } from "./rulesFile";
 import { countMatches, createManifest, describeSize, runCells, type Samples } from "./run";
-import { loadSituation } from "./situation";
+import { loadSituation, prepareCase } from "./situation";
 import {
   DUEL_COVERS,
   duelSections,
@@ -55,7 +56,7 @@ Usage: npm run sim -- <command> [options]
 
 Whole matches between bots
   baseline                     Report on the current rules
-  compare <rules.json> [other] Two rulesets on the same seeds ("original" is the shipped game)
+  compare <rules> [other]      Two rulesets on the same seeds; one is compared with the shipped game
   sweep --path <rule> --values <a,b,c> [--metric win,turns] [--target 0.5]
   sweep <a.json> <b.json> ...  Several values of one number, or several rulesets, side by side
   check [--targets <file>]     Balance targets; exit code 1 when one fails
@@ -73,9 +74,10 @@ Common options
   --suite <a,b>    ${SUITE_NAMES.join(", ")}
   --cell <pattern> Only these cells, like "rosters/*-vs-standard/*"
   --blocks <n>     Matches per cell / 12 (default 20)      --seed <text>    (default "lab")
-  --rules <file>   Rules for baseline, check, duel, match  --map <map>      (default ${DEFAULT_ARENA})
+  --rules <rules>  For baseline, check, duel, match       --map <map>      (default ${DEFAULT_ARENA})
   --styles <a,b>   (default ${COMPETENT_STYLES.join(",")})        --workers <n>    (default ${defaultWorkers()} here)
   --out <folder>   (default out/sim/<command>)             --dry-run        Show the plan only
+Rules: a ruleset file, "tuned" (the shipped game, the default) or "original" (Classic).
 Styles: ${Object.keys(STYLES).join(", ")}. cover-no-posture drops a habit, cover@8 always scans to 8.
 Exit codes: 0 fine, 1 a target or expectation failed, 2 wrong input.
 Guide: docs/balance-lab.md
@@ -88,7 +90,7 @@ const { values: options, positionals } = parseArgs({
     suite: { type: "string" },
     blocks: { type: "string" },
     seed: { type: "string", default: "lab" },
-    rules: { type: "string", default: "original" },
+    rules: { type: "string", default: "tuned" },
     map: { type: "string", default: DEFAULT_ARENA },
     styles: { type: "string" },
     workers: { type: "string" },
@@ -153,7 +155,7 @@ const chosenSuites = (fallback: readonly SuiteName[]): readonly SuiteName[] =>
       ? SUITE_NAMES
       : list(options.suite).map((suite) => oneOf("suite", suite, SUITE_NAMES));
 
-const cellsOf = (suites: readonly SuiteName[], rules = ORIGINAL_RULES): readonly Cell[] => {
+const cellsOf = (suites: readonly SuiteName[], rules = TUNED_RULES): readonly Cell[] => {
   const cells = suites.flatMap((suite) => suiteCells(suite, { arena, styles, rules }));
   if (options.cell === undefined) return cells;
   const chosen = cells.filter((cell) => matchesCell(options.cell!, cell));
@@ -244,7 +246,7 @@ const baseline = async (): Promise<number> => {
 const compare = async (): Promise<number> => {
   const [first, second] = positionals.slice(1);
   if (first === undefined) throw new Error("compare needs a ruleset file.");
-  const before = second === undefined ? loadRules("original") : loadRules(first);
+  const before = second === undefined ? loadRules("tuned") : loadRules(first);
   const after = loadRules(second ?? first);
   const suites = chosenSuites(["mirror", "styles", "rosters", "traits"]);
   const cells = cellsOf(suites, before.rules);
@@ -385,13 +387,14 @@ const test = async (): Promise<number> => {
     { workers, onProgress: progress },
   );
   const { sections, checks } = await situationReport(cases, results);
+  const prepared = await prepareCase(cases[0]!.situation);
   const report: ReportDocument = {
     title: cases[0]!.situation.name,
     intro: [`${cases[0]!.situation.trials} trials for each of ${cases.length} cases.`],
     manifest: createManifest({
       seed,
       size: `${trials.toLocaleString("en-US")} trials`,
-      rulesets: [ORIGINAL_RULES],
+      rulesets: [prepared.rules],
     }),
     sections,
   };
@@ -490,10 +493,8 @@ const match = async (): Promise<number> => {
       : `t${winner + 1} (${teamStyles[winner]}) wins in ${turns} turns with ${played.record.teams[winner]!.survivors} robots left.`,
   );
   if (options.replay !== undefined) {
-    if (rules !== ORIGINAL_RULES) {
-      throw new Error(
-        "A replay file does not record changed rules, so --replay needs the original.",
-      );
+    if (rules !== rulesFor(played.initialState.config)) {
+      throw new Error("A replay file cannot hold changed rules; use --rules tuned or original.");
     }
     const log = createReplayLog({
       initialState: played.initialState,
@@ -549,7 +550,7 @@ const rulesCommand = (): number => {
     readJson(argument);
     const { rules, why } = loadRules(argument);
     say(`${rules.name} is valid.${why === undefined ? "" : ` ${why}`}`);
-    for (const { path, from, to } of diffRules(ORIGINAL_RULES, rules)) {
+    for (const { path, from, to } of diffRules(TUNED_RULES, rules)) {
       say(`  ${path}: ${JSON.stringify(from)} -> ${JSON.stringify(to)}`);
     }
     return 0;

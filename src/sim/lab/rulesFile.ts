@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { SIMULATION_STEP_TICKS } from "../../engine/constants";
 import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import { TUNED_RULES } from "../../engine/tunedRules";
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 type MutableTree = Record<string, unknown>;
@@ -192,8 +193,15 @@ export const changeRules = (
   return rules;
 };
 
+/** What players can choose between: the game's own balance, and "Classic". */
+export const SHIPPED_RULES = { tuned: TUNED_RULES, original: ORIGINAL_RULES } as const;
+
+/** The shipped rules that a list of changes starts from. */
+export const baseSchema = z.enum(["tuned", "original"]).default("tuned");
+
 export const rulesFileSchema = z.strictObject({
   name: z.string().min(1),
+  base: baseSchema,
   /** What the change is meant to achieve; copied into reports. */
   why: z.string().optional(),
   changes: z.record(z.string(), z.unknown()),
@@ -218,11 +226,13 @@ export const readJson = (file: string): unknown => {
   }
 };
 
-/** Loads a variant; `original` stands for the shipped rules. */
+/** Loads a ruleset file, or one of the shipped rulesets by name. */
 export const loadRules = (file: string): LoadedRules => {
-  if (file === "original") return { rules: ORIGINAL_RULES, why: undefined };
+  if (file === "tuned" || file === "original") {
+    return { rules: SHIPPED_RULES[file], why: undefined };
+  }
   const parsed = rulesFileSchema.safeParse(readJson(file));
   if (!parsed.success) throw new Error(`${file}: ${z.prettifyError(parsed.error)}`);
-  const { name, why, changes } = parsed.data;
-  return { rules: changeRules(ORIGINAL_RULES, name, changes), why };
+  const { name, base, why, changes } = parsed.data;
+  return { rules: changeRules(SHIPPED_RULES[base], name, changes), why };
 };
