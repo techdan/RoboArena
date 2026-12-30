@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createHomeAreas } from "../engine/arena";
 import { ARENA_CATALOG } from "../lib/arenas/catalog";
 import {
+  FLOOR_GAP,
   frameBoard,
+  nearPlaneAt,
+  stillFramed,
   screenPoint,
   tileRegion,
   type BoardFrameInput,
@@ -125,5 +128,36 @@ describe("tileRegion", () => {
       ]),
     ).toEqual({ minX: 2, minZ: 3, maxX: 5, maxZ: 10 });
     expect(tileRegion([])).toBeNull();
+  });
+});
+
+describe("stillFramed", () => {
+  const framed = { position: { x: 12, y: 43, z: 12 }, target: { x: 12, y: 0, z: 12 } };
+
+  it("takes a camera that has settled as untouched", () => {
+    const settled = { ...framed, position: { x: 12.02, y: 42.97, z: 12 } };
+    expect(stillFramed(settled, framed)).toBe(true);
+  });
+
+  it("notices a zoom and a pan", () => {
+    expect(stillFramed({ ...framed, position: { x: 12, y: 38, z: 12 } }, framed)).toBe(false);
+    expect(stillFramed({ ...framed, target: { x: 14, y: 0, z: 12 } }, framed)).toBe(false);
+  });
+});
+
+describe("nearPlaneAt", () => {
+  /** Smallest height difference a 24-bit depth buffer tells apart that far away. */
+  const depthStep = (distance: number) => distance ** 2 / (nearPlaneAt(distance) * 2 ** 24);
+
+  it("keeps the floor clear of the ground under it, however far a whole arena needs", () => {
+    const distances = everyFraming.map(
+      ({ input }) => frameBoard({ ...input, region: null }).distance,
+    );
+    for (const distance of distances)
+      expect(depthStep(distance), `${distance.toFixed(0)} tiles up`).toBeLessThan(FLOOR_GAP / 4);
+  });
+
+  it("never cuts into walls at the closest zoom", () => {
+    expect(nearPlaneAt(2)).toBeLessThanOrEqual(0.1);
   });
 });

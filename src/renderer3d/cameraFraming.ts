@@ -177,3 +177,26 @@ export const screenPoint = (
     y: input.insets.top + open.height / 2 + v * Math.cos(polar) * scale,
   };
 };
+
+export interface CameraPose {
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly target: { readonly x: number; readonly y: number; readonly z: number };
+}
+
+/** True while the camera still stands where a framing put it, so the player has not moved it. */
+export const stillFramed = (now: CameraPose, framed: CameraPose, slack = 0.1): boolean =>
+  (["position", "target"] as const).every((part) =>
+    (["x", "y", "z"] as const).every(
+      (axis) => Math.abs(now[part][axis] - framed[part][axis]) <= slack,
+    ),
+  );
+
+/** The arena floor lies this far above the ground around it. */
+export const FLOOR_GAP = 0.01;
+
+/**
+ * The camera's near plane at a distance from the board. A fixed one close enough
+ * for the nearest zoom leaves too little depth precision when a whole arena is
+ * in view, and the ground shows through the floor in dark bands.
+ */
+export const nearPlaneAt = (distance: number): number => Math.max(0.1, distance * 0.05);

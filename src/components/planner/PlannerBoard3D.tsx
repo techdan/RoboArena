@@ -29,6 +29,7 @@ import {
 } from "../../renderer3d/support";
 import type { ArenaThemeId } from "../../renderer3d/themes";
 import { placeOrdersRing } from "../../planner/ordersRingPlacement";
+import type { Lanes } from "../../planner/trackLanes";
 import { targetingTileVisual } from "../../planner/targetingVisuals";
 import type { ArenaCanvasProps } from "./ArenaCanvas";
 import { TargetingLegend } from "./TargetingLegend";
@@ -77,6 +78,8 @@ export interface BoardInsets {
   readonly bottom: number;
   readonly left: number;
   readonly canvas: { readonly width: number; readonly height: number };
+  /** How much of the timeline the player keeps open; the board makes room when it changes. */
+  readonly lanes: Lanes;
 }
 
 export interface PlannerBoard3DProps extends ArenaCanvasProps {
@@ -381,6 +384,15 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
   useEffect(() => {
     if (status === "ready") reframe(false);
   }, [canvasKey, status]);
+  // Opening or folding the timeline covers or frees a third of the board. Make
+  // room for it, unless the player has chosen their own view.
+  const lanesKey = insets?.lanes;
+  const framedLanes = useRef(lanesKey);
+  useEffect(() => {
+    if (status !== "ready" || framedLanes.current === lanesKey) return;
+    framedLanes.current = lanesKey;
+    if (sceneRef.current?.planViewUntouched === true) reframe(true);
+  }, [lanesKey, status]);
 
   // Keep anchored content glued to its tile as the camera pans and zooms.
   useEffect(() => {

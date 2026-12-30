@@ -18,7 +18,15 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { arenaArtEnabled, beamMaterial } from "./arenaArt";
-import { frameBoard, PLANNER_LENS, type GroundRect, type PlannerCameraView } from "./cameraFraming";
+import {
+  frameBoard,
+  nearPlaneAt,
+  PLANNER_LENS,
+  stillFramed,
+  type CameraPose,
+  type GroundRect,
+  type PlannerCameraView,
+} from "./cameraFraming";
 import { CopyShader } from "three/examples/jsm/shaders/CopyShader.js";
 import type {
   Heading,
@@ -403,6 +411,8 @@ export class BattleScene3D {
   } | null = null;
   private readonly raycaster = new THREE.Raycaster();
   private viewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** Where `planView` last sent the camera. */
+  private planPose: CameraPose | null = null;
   private readonly floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   /**
    * While planning nothing moves on its own, so frames are drawn on demand:
@@ -588,7 +598,10 @@ export class BattleScene3D {
     this.controls.maxDistance = Math.max(width, height) * 2.2;
     this.controls.target.copy(this.lookCurrent);
     this.controls.addEventListener("start", () => this.setCameraMode("free"));
-    this.controls.addEventListener("change", () => this.requestDraw());
+    this.controls.addEventListener("change", () => {
+      this.fitPlanningDepth();
+      this.requestDraw();
+    });
     window.addEventListener(GRAPHICS_QUALITY_EVENT, this.qualityChanged);
     window.addEventListener("storage", this.qualityChanged);
   }
@@ -1318,14 +1331,31 @@ export class BattleScene3D {
     // bottom of the screen, so board North stays up for quarter 0.
     const polar = Math.max(0.0005, PLANNER_LENS[view].polar);
     const yaw = (quarter * Math.PI) / 2;
-    this.moveCamera(
-      new THREE.Vector3(
-        target.x + Math.sin(yaw) * Math.sin(polar) * distance,
-        Math.cos(polar) * distance,
-        target.z + Math.cos(yaw) * Math.sin(polar) * distance,
-      ),
-      new THREE.Vector3(target.x, 0, target.z),
-      animate,
+    const position = new THREE.Vector3(
+      target.x + Math.sin(yaw) * Math.sin(polar) * distance,
+      Math.cos(polar) * distance,
+      target.z + Math.cos(yaw) * Math.sin(polar) * distance,
+    );
+    const lookAt = new THREE.Vector3(target.x, 0, target.z);
+    this.planPose = { position: position.clone(), target: lookAt.clone() };
+    this.moveCamera(position, lookAt, animate);
+    this.fitPlanningDepth();
+  }
+
+  /** Keeps depth precise at any planning height; the movie's camera stays as it is. */
+  private fitPlanningDepth(): void {
+    if (this.planPose === null) return;
+    const near = nearPlaneAt(this.camera.position.distanceTo(this.controls.target));
+    if (Math.abs(near - this.camera.near) < near * 0.02) return;
+    this.camera.near = near;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Whether the planning camera is where `planView` left it, not moved by the player since. */
+  get planViewUntouched(): boolean {
+    return (
+      this.planPose !== null &&
+      stillFramed({ position: this.camera.position, target: this.controls.target }, this.planPose)
     );
   }
 

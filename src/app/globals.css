@@ -39,44 +39,6 @@
   background: var(--site-night);
 }
 
-.planner-sync-action,
-.planner-lock-action {
-  display: inline-flex;
-  white-space: nowrap;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  border-radius: 0.7rem;
-  border: 1px solid rgb(255 255 255 / 12%);
-  padding: 0.55rem 0.8rem;
-  font: 700 0.68rem/1 var(--site-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.planner-sync-action {
-  background: rgb(255 255 255 / 3%);
-  color: var(--site-ink-2);
-}
-
-.planner-lock-action {
-  border-color: var(--site-go);
-  background: var(--site-go);
-  color: var(--site-go-ink);
-  font-weight: 800;
-}
-
-.planner-lock-action:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.planner-sync-action:disabled,
-.planner-lock-action:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
 .match-panel h2 {
   font-weight: 800;
 }
@@ -428,6 +390,8 @@ canvas {
 }
 .planner-header-title .eyebrow {
   margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
 }
 .planner-header h1 {
   overflow: hidden;
@@ -443,23 +407,10 @@ canvas {
 }
 .planner-menu-button {
   position: relative;
-  display: grid;
-  width: 2.4rem;
-  height: 2.4rem;
-  cursor: pointer;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 0.7rem;
-  color: rgb(255 255 255 / 72%);
-  background: rgb(255 255 255 / 5%);
 }
-.planner-menu-button:hover,
-.planner-menu-button:focus-visible,
 .planner-menu-button[aria-expanded="true"] {
   border-color: rgb(238 242 248 / 45%);
   color: white;
-  outline: 2px solid var(--site-go);
-  outline-offset: 2px;
 }
 .planner-menu-button[data-alert="true"]::after {
   content: "";
@@ -488,32 +439,74 @@ canvas {
   background: var(--site-deck);
   box-shadow: 0 18px 50px rgb(0 0 0 / 55%);
 }
-.planner-menu-dropdown > * {
-  justify-content: flex-start;
+/* What this match is: plain text, set apart from the buttons. */
+.planner-menu-status {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 0.4rem 1rem;
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  padding: 0.2rem 0.35rem 0.65rem;
+  color: var(--site-ink-2);
+  font-size: 0.8125rem;
 }
-.planner-menu-item {
+.planner-menu-status span {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  border: 1px solid rgb(255 255 255 / 8%);
-  border-radius: 0.55rem;
-  padding: 0.5rem 0.65rem;
-  color: rgb(255 255 255 / 58%);
-  background: rgb(255 255 255 / 3%);
-  font-size: 0.65rem;
-  font-weight: 800;
-  text-decoration: none;
 }
-a.planner-menu-item,
-button.planner-menu-item {
+/* A full-size target that overlaps the plain lines around it. */
+.planner-menu-status a {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-height: 44px;
   cursor: pointer;
+  align-items: center;
+  justify-self: start;
+  margin-block: -0.8rem;
   color: var(--site-ink);
+  text-decoration: underline;
+  text-decoration-color: rgb(238 242 248 / 45%);
+  text-underline-offset: 3px;
 }
-a.planner-menu-item:hover,
-a.planner-menu-item:focus-visible,
-button.planner-menu-item:hover,
-button.planner-menu-item:focus-visible {
-  border-color: rgb(238 242 248 / 45%);
+.planner-menu-status a:hover {
+  text-decoration-color: currentColor;
+}
+.planner-menu-status a:focus-visible {
+  outline: 2px solid var(--site-go);
+  outline-offset: -8px;
+}
+.planner-menu-status [data-alert="true"] {
+  grid-column: 1 / -1;
+  color: var(--site-danger-ink);
+}
+/* One look for every action, whichever part of the game it comes from. */
+.planner-menu-actions {
+  display: grid;
+  gap: 0.45rem;
+}
+.planner-menu-actions > :is(.site-button, .planner-menu-item) {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 1px solid rgb(255 255 255 / 11%);
+  border-radius: 10px;
+  padding: 0 0.8rem;
+  color: var(--site-ink);
+  background: rgb(255 255 255 / 3%);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.planner-menu-actions > :is(.site-button, .planner-menu-item):hover {
+  border-color: rgb(255 255 255 / 24%);
+}
+.planner-menu-actions > .site-button[data-variant="danger"] {
+  border-color: rgb(255 138 122 / 35%);
+  color: var(--site-danger-ink);
+  background: rgb(255 138 122 / 7%);
 }
 .planner-timeline {
   position: relative;
@@ -534,7 +527,7 @@ button.planner-menu-item:focus-visible {
   border-radius: 0.5rem;
   color: rgb(255 255 255 / 50%);
   background: rgb(0 0 0 / 18%);
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   font-weight: 850;
 }
 
@@ -569,34 +562,7 @@ button.planner-menu-item:focus-visible {
 .timeline-empty {
   align-self: center;
   color: rgb(255 255 255 / 32%);
-  font-size: 0.7rem;
-}
-
-.planner-editing {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  border: 1px solid rgb(251 191 36 / 30%);
-  border-radius: 0.55rem;
-  padding: 0.5rem 0.6rem;
-  color: #fde68a;
-  background: rgb(120 53 15 / 24%);
-  font-size: 0.62rem;
-  font-weight: 800;
-}
-.planner-editing button {
-  display: grid;
-  cursor: pointer;
-  place-items: center;
-  border: 0;
-  border-radius: 0.3rem;
-  color: inherit;
-  background: transparent;
-}
-.planner-editing button:hover,
-.planner-editing button:focus-visible {
-  outline: 1px solid currentColor;
+  font-size: 0.75rem;
 }
 
 .planner-canvas {
@@ -630,7 +596,7 @@ button.planner-menu-item:focus-visible {
   gap: 0.75rem;
   margin-top: 0.45rem;
   color: rgb(255 255 255 / 35%);
-  font-size: 0.55rem;
+  font-size: 0.75rem;
   font-weight: 750;
   letter-spacing: 0.04em;
 }
@@ -647,7 +613,7 @@ button.planner-menu-item:focus-visible {
   color: rgb(255 255 255 / 72%);
   background: transparent;
   font-family: var(--site-mono);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 .camera-zoom-value:hover,
@@ -717,16 +683,16 @@ button.planner-menu-item:focus-visible {
   color: var(--site-ink);
   background: rgb(238 242 248 / 10%);
   font-family: var(--site-mono);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 900;
 }
 .planner-robot-selector strong {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
 }
 .planner-robot-selector small {
   color: rgb(255 255 255 / 35%);
   font-family: var(--site-mono);
-  font-size: 0.56rem;
+  font-size: 0.75rem;
 }
 .planner-timeline {
   flex: none;
@@ -766,12 +732,12 @@ button.planner-menu-item:focus-visible {
   white-space: nowrap;
 }
 .timeline-command strong {
-  font-size: 0.56rem;
+  font-size: 0.75rem;
 }
 .timeline-command small {
   color: rgb(255 255 255 / 38%);
   font-family: var(--site-mono);
-  font-size: 0.5rem;
+  font-size: 0.75rem;
 }
 /* One arrow per step, spread across the move's cell so a long walk reads as a
    walk instead of a tiny word lost in an empty block. Narrow cells clip. */
@@ -855,7 +821,7 @@ button.planner-menu-item:focus-visible {
   color: #cffafe;
   background: var(--site-deck);
   font-family: var(--site-mono);
-  font-size: 0.42rem;
+  font-size: 0.75rem;
   font-style: normal;
   font-weight: 900;
 }
@@ -874,7 +840,7 @@ button.planner-menu-item:focus-visible {
   color: rgb(255 255 255 / 72%);
   background: rgb(11 17 28 / 97%);
   box-shadow: 0 14px 36px rgb(0 0 0 / 55%);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
 }
 .timeline-command-detail small {
   color: rgb(255 255 255 / 40%);
@@ -933,7 +899,7 @@ button.planner-menu-item:focus-visible {
   align-items: center;
   gap: 0.15rem;
   color: rgb(255 255 255 / 42%);
-  font-size: 0.52rem;
+  font-size: 0.75rem;
   font-weight: 850;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -957,7 +923,7 @@ button.planner-menu-item:focus-visible {
   padding: 0 0.55rem;
   color: rgb(255 255 255 / 58%);
   background: rgb(255 255 255 / 4%);
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   font-weight: 800;
   text-transform: capitalize;
 }
@@ -1053,7 +1019,7 @@ button.planner-menu-item:focus-visible {
   color: white;
   background: var(--site-deck);
   font-family: var(--site-mono);
-  font-size: 0.5rem;
+  font-size: 0.75rem;
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -1069,7 +1035,7 @@ button.planner-menu-item:focus-visible {
   padding: 0 0.45rem;
   color: white;
   background: rgb(0 0 0 / 24%);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   line-height: 2.75rem;
 }
 .action-weapon-group select {
@@ -1078,7 +1044,7 @@ button.planner-menu-item:focus-visible {
 .action-weapon-group small {
   color: #fcd34d;
   font-family: var(--site-mono);
-  font-size: 0.52rem;
+  font-size: 0.75rem;
 }
 .action-fire-group {
   margin-left: auto;
@@ -1193,7 +1159,7 @@ button.planner-menu-item:focus-visible {
   background: rgb(11 17 28 / 92%);
   box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
   font-family: var(--site-mono);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1210,7 +1176,7 @@ button.planner-menu-item:focus-visible {
 }
 .planner-tile-tooltip span:first-child {
   color: var(--site-ink);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
 }
 .targeting-map-tools {
   position: absolute;
@@ -1242,7 +1208,7 @@ button.planner-menu-item:focus-visible {
 .targeting-map-posture legend {
   padding: 0;
   color: rgb(255 255 255 / 48%);
-  font-size: 0.64rem;
+  font-size: 0.75rem;
   font-weight: 850;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -1260,7 +1226,7 @@ button.planner-menu-item:focus-visible {
   padding: 0 0.7rem;
   color: rgb(255 255 255 / 68%);
   background: rgb(255 255 255 / 5%);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 850;
   text-transform: capitalize;
 }
@@ -1281,7 +1247,7 @@ button.planner-menu-item:focus-visible {
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.4rem 0.75rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 780;
   white-space: nowrap;
 }
@@ -1304,7 +1270,7 @@ button.planner-menu-item:focus-visible {
   place-items: center;
   background: var(--site-deck);
   color: rgb(255 255 255 / 45%);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1313,7 +1279,7 @@ button.planner-menu-item:focus-visible {
   gap: 0.5rem;
   margin-top: 0.45rem;
   color: rgb(255 255 255 / 58%);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
 }
 .planner-notice small {
   margin-left: auto;
@@ -1333,52 +1299,6 @@ button.planner-menu-item:focus-visible {
   cursor: not-allowed;
   opacity: 0.25;
 }
-.posture-grid,
-.heading-grid {
-  display: grid;
-  gap: 0.35rem;
-}
-.posture-grid {
-  grid-template-columns: repeat(3, 1fr);
-}
-.heading-grid {
-  grid-template-columns: repeat(4, 1fr);
-}
-.posture-grid button,
-.heading-grid button {
-  min-height: 2rem;
-  cursor: pointer;
-  border: 1px solid rgb(255 255 255 / 8%);
-  border-radius: 0.45rem;
-  color: rgb(255 255 255 / 48%);
-  background: rgb(0 0 0 / 18%);
-  font-size: 0.56rem;
-  font-weight: 850;
-  text-transform: uppercase;
-}
-.posture-grid button[data-active="true"],
-.heading-grid button[data-active="true"] {
-  border-color: rgb(238 242 248 / 42%);
-  color: var(--site-ink);
-  background: rgb(238 242 248 / 8%);
-}
-
-.fire-box {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.35rem;
-}
-.action-with-help {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.75rem;
-  gap: 0.25rem;
-}
-.action-with-help > button:first-child {
-  width: 100%;
-}
-.fire-box > small {
-  grid-column: 1 / -1;
-}
 
 .turn-explanation li {
   display: grid;
@@ -1394,50 +1314,6 @@ button.planner-menu-item:focus-visible {
   color: rgb(255 255 255 / 76%);
 }
 
-.fire-box button {
-  display: inline-flex;
-  min-height: 2.25rem;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  border: 1px solid rgb(255 255 255 / 9%);
-  border-radius: 0.5rem;
-  color: rgb(255 255 255 / 60%);
-  background: rgb(0 0 0 / 18%);
-  font-size: 0.58rem;
-  font-weight: 850;
-}
-.fire-box button[data-active="true"] {
-  border-color: rgb(238 242 248 / 55%);
-  color: var(--site-ink);
-  background: rgb(238 242 248 / 10%);
-}
-.fire-box button:focus-visible {
-  outline: 2px solid var(--site-go);
-  outline-offset: 2px;
-}
-.fire-box button:disabled {
-  cursor: not-allowed;
-  opacity: 0.35;
-}
-.fire-box small {
-  grid-column: 1 / -1;
-  min-height: 2.8em;
-  color: rgb(255 255 255 / 30%);
-  font-size: 0.55rem;
-  line-height: 1.4;
-}
-.planner-dialog-backdrop {
-  position: fixed;
-  z-index: 80;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 2rem;
-  background: rgb(11 17 28 / 76%);
-  backdrop-filter: blur(8px);
-}
 .aim-review-backdrop {
   position: absolute;
   z-index: 70;
@@ -1464,32 +1340,6 @@ button.planner-menu-item:focus-visible {
   color: white;
   background: linear-gradient(145deg, var(--site-line), var(--site-deck));
   box-shadow: 0 32px 90px rgb(0 0 0 / 65%);
-}
-.robot-command-dialog {
-  width: min(28rem, 100%);
-}
-.robot-command-sections {
-  display: grid;
-  gap: 0.85rem;
-}
-.robot-command-section {
-  border-top: 1px solid rgb(255 255 255 / 8%);
-  padding-top: 0.75rem;
-}
-.robot-command-section h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0 0 0.5rem;
-  color: rgb(255 255 255 / 42%);
-  font-size: 0.6rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.posture-icon-grid button {
-  display: grid;
-  min-height: 3rem;
-  place-items: center;
 }
 .planner-dialog > header,
 .planner-dialog > footer,
@@ -1538,7 +1388,7 @@ button.planner-menu-item:focus-visible {
   padding: 0.6rem 0.7rem;
   color: rgb(255 255 255 / 48%);
   background: rgb(0 0 0 / 16%);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
 }
 .fire-target-summary span:nth-of-type(2) {
   margin-left: auto;
@@ -1557,7 +1407,7 @@ button.planner-menu-item:focus-visible {
 .fire-preview-heading {
   gap: 0.4rem;
   color: var(--site-ink);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 .fire-estimates {
@@ -1583,24 +1433,24 @@ button.planner-menu-item:focus-visible {
 }
 .fire-estimates span {
   color: rgb(255 255 255 / 38%);
-  font-size: 0.52rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
 }
 .fire-estimates strong {
   margin-top: 0.2rem;
   color: var(--site-ink);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
 }
 .fire-estimates small {
   margin-top: 0.2rem;
   color: rgb(255 255 255 / 32%);
   font-family: var(--site-mono);
-  font-size: 0.48rem;
+  font-size: 0.75rem;
 }
 .fire-preview > p {
   margin: 0.65rem 0 0;
   color: rgb(255 255 255 / 38%);
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   line-height: 1.45;
 }
 .fire-blocked {
@@ -1611,7 +1461,7 @@ button.planner-menu-item:focus-visible {
   padding: 0.7rem;
   color: #fda4af;
   background: rgb(251 113 133 / 7%);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
 }
 
 .planner-conflict {
@@ -1624,22 +1474,11 @@ button.planner-menu-item:focus-visible {
   padding: 0.6rem 0.75rem;
   color: #fde68a;
   background: rgb(120 53 15 / 30%);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
 }
 .planner-conflict span {
   flex: 1;
 }
-.planner-conflict button {
-  cursor: pointer;
-  border: 1px solid currentColor;
-  border-radius: 0.4rem;
-  padding: 0.35rem 0.5rem;
-  color: inherit;
-  background: transparent;
-  font-size: 0.6rem;
-  font-weight: 800;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .transport-button,
   .speed-button,
@@ -1734,9 +1573,6 @@ button.planner-menu-item:focus-visible {
     min-width: 44px;
     height: 44px;
   }
-  .posture-grid button,
-  .heading-grid button,
-  .fire-box button,
   .transport-button,
   .speed-button {
     min-height: 44px;
@@ -1795,7 +1631,7 @@ button.planner-menu-item:focus-visible {
   color: rgb(255 255 255 / 78%);
   background: rgb(11 17 28 / 82%);
   font-family: var(--site-mono);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -1812,7 +1648,7 @@ button.planner-menu-item:focus-visible {
 }
 .planner-coord-chip span {
   color: rgb(255 255 255 / 42%);
-  font-size: 0.52rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -1872,13 +1708,13 @@ button.planner-menu-item:focus-visible {
 .planner-robot-health small {
   color: rgb(255 255 255 / 50%);
   font-family: var(--site-mono);
-  font-size: 0.52rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 .planner-robot-destroyed-label {
   color: #fb7185;
   font-family: var(--site-mono);
-  font-size: 0.52rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1893,11 +1729,11 @@ button.planner-menu-item:focus-visible {
   font-family: var(--site-mono);
 }
 .planner-program-summary > span {
-  font-size: 0.64rem;
+  font-size: 0.75rem;
 }
 .planner-program-summary small {
   color: rgb(255 255 255 / 32%);
-  font-size: 0.48rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1955,7 +1791,7 @@ button.planner-menu-item:focus-visible {
   padding: 0.5rem 0.6rem;
   color: var(--site-ink);
   background: rgb(238 242 248 / 7%);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 .timeline-expand-button {
@@ -1994,7 +1830,7 @@ button.planner-menu-item:focus-visible {
   border-left: 1px solid rgb(255 255 255 / 12%);
   color: rgb(255 255 255 / 42%);
   font-family: var(--site-mono);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
 }
 .timeline-ticks span:first-child {
   border-left: 0;
@@ -2071,7 +1907,7 @@ button.planner-menu-item:focus-visible {
   width: 100%;
   height: 0.8rem;
   margin: 0;
-  cursor: ew-resize;
+  cursor: pointer;
   background: transparent;
   touch-action: none;
 }
@@ -2111,7 +1947,7 @@ button.planner-menu-item:focus-visible {
   color: var(--site-deck);
   background: #a5f3fc;
   font-family: var(--site-mono);
-  font-size: 0.56rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 .timeline-band:focus-within .timeline-marker {
@@ -2124,7 +1960,7 @@ button.planner-menu-item:focus-visible {
   flex: none;
   color: rgb(255 255 255 / 42%);
   font-family: var(--site-mono);
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 .timeline-remaining[data-over="true"] {
@@ -2156,7 +1992,7 @@ button.planner-menu-item:focus-visible {
 }
 .all-programs-head strong {
   color: #a5f3fc;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 900;
 }
 .all-programs-head button {
@@ -2170,7 +2006,7 @@ button.planner-menu-item:focus-visible {
   padding: 0 0.55rem;
   color: rgb(255 255 255 / 72%);
   background: rgb(255 255 255 / 5%);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 .all-programs-body {
@@ -2215,7 +2051,7 @@ button.planner-menu-item:focus-visible {
   border-left: 1px solid rgb(255 255 255 / 12%);
   color: rgb(255 255 255 / 42%);
   font-family: var(--site-mono);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
 }
 .all-programs-rows {
   position: relative;
@@ -2232,7 +2068,7 @@ button.planner-menu-item:focus-visible {
   padding: 0.35rem 0.4rem;
   color: rgb(255 255 255 / 65%);
   background: rgb(0 0 0 / 22%);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 850;
   text-align: left;
   text-overflow: ellipsis;
@@ -2262,7 +2098,7 @@ button.planner-menu-item:focus-visible {
   width: 100%;
   height: 1.1rem;
   margin: 0;
-  cursor: ew-resize;
+  cursor: pointer;
   background: transparent;
   pointer-events: auto;
   touch-action: none;
@@ -2296,7 +2132,7 @@ button.planner-menu-item:focus-visible {
   left: 0.15rem;
   color: #a5f3fc;
   font-family: var(--site-mono);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -2325,7 +2161,7 @@ button.planner-menu-item:focus-visible {
   max-width: 4.8rem;
   overflow: hidden;
   color: rgb(255 255 255 / 52%);
-  font-size: 0.45rem;
+  font-size: 0.75rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2333,7 +2169,7 @@ button.planner-menu-item:focus-visible {
   min-width: 3.2rem;
   color: #fef08a;
   font-family: var(--site-mono);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 .fire-inline-number {
@@ -2341,7 +2177,7 @@ button.planner-menu-item:focus-visible {
   align-items: center;
   gap: 0.3rem;
   color: rgb(255 255 255 / 55%);
-  font-size: 0.52rem;
+  font-size: 0.75rem;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -2354,13 +2190,13 @@ button.planner-menu-item:focus-visible {
   color: white;
   background: rgb(0 0 0 / 28%);
   font-family: var(--site-mono);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
 }
 .fire-inline-shots {
   display: grid;
   color: #fcd34d;
   font-family: var(--site-mono);
-  font-size: 0.52rem;
+  font-size: 0.75rem;
 }
 .fire-inline-shots span {
   color: rgb(255 255 255 / 48%);
@@ -2385,7 +2221,7 @@ button.planner-menu-item:focus-visible {
   cursor: pointer;
   border-radius: 0.45rem;
   padding: 0 0.5rem;
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 .fire-inline-primary {
@@ -2426,7 +2262,7 @@ button.planner-menu-item:focus-visible {
   padding-right: 0.55rem;
 }
 .targeting-map-posture legend {
-  font-size: 0.5rem;
+  font-size: 0.75rem;
 }
 .targeting-map-posture > div {
   margin-top: 0.15rem;
@@ -2444,7 +2280,7 @@ button.planner-menu-item:focus-visible {
 }
 .targeting-map-legend {
   gap: 0.25rem 0.55rem;
-  font-size: 0.58rem;
+  font-size: 0.75rem;
 }
 .targeting-map-legend i {
   width: 0.75rem;
@@ -2477,7 +2313,7 @@ button.planner-menu-item:focus-visible {
   color: rgb(255 255 255 / 72%);
   background: rgb(11 17 28 / 90%);
   box-shadow: 0 8px 24px rgb(0 0 0 / 42%);
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   font-weight: 800;
   backdrop-filter: blur(7px);
 }
@@ -2521,7 +2357,7 @@ button.planner-menu-item:focus-visible {
 }
 .planner-robot-destroyed-label {
   color: #fda4af;
-  font-size: 0.52rem;
+  font-size: 0.75rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -2599,7 +2435,7 @@ button.planner-menu-item:focus-visible {
   padding: 0 0.7rem;
   border-radius: 999px;
   color: rgb(255 255 255 / 70%);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 750;
 }
 .planner-view-segment button:hover:not(:disabled) {
@@ -2627,7 +2463,7 @@ button.planner-menu-item:focus-visible {
   border-radius: 999px;
   background: rgb(11 17 28 / 82%);
   color: white;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 750;
 }
 @media (pointer: coarse) {
@@ -2700,7 +2536,12 @@ button.planner-menu-item:focus-visible {
   text-transform: uppercase;
 }
 .tactical-bar .eyebrow {
-  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+}
+/* Buttons over the board need a ground of their own to stay readable. */
+.tactical-bar .site-button:not([data-variant="go"], .planner-menu-dropdown *) {
+  background: rgb(11 17 28 / 82%);
 }
 .tactical-bar-actions {
   display: flex;
@@ -2714,7 +2555,8 @@ button.planner-menu-item:focus-visible {
   background: rgb(0 0 0 / 40%);
   color: rgb(255 255 255 / 62%);
   font-family: var(--site-mono);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 .tactical-rail {
   position: absolute;
@@ -2742,9 +2584,6 @@ button.planner-menu-item:focus-visible {
   overflow: hidden;
   border-radius: 0.8rem;
 }
-.tactical-history {
-  flex-shrink: 0;
-}
 .planner-board-3d:focus-visible {
   outline: 2px solid var(--site-go);
   outline-offset: -3px;
@@ -2753,12 +2592,6 @@ button.planner-menu-item:focus-visible {
   max-height: calc(100% - var(--tactical-track-h, 14rem) - 13rem);
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-.tactical-planner .shot-card footer {
-  position: sticky;
-  bottom: 0;
-  background: var(--site-deck);
-  z-index: 1;
 }
 .squad-card {
   position: relative;
@@ -2784,93 +2617,107 @@ button.planner-menu-item:focus-visible {
   background: rgb(17 26 41 / 92%);
   box-shadow: inset 3px 0 0 var(--site-flood);
 }
-.squad-card[data-destroyed="true"] .squad-card-select {
-  opacity: 0.45;
+/* Only the text dims: the card keeps its ground, or the stands show through it. */
+.squad-card[data-destroyed="true"] .squad-card-select > * {
+  opacity: 0.55;
 }
 .squad-card-key {
-  grid-row: span 2;
+  grid-row: 1 / span 4;
   align-self: center;
-  color: rgb(255 255 255 / 35%);
+  color: rgb(255 255 255 / 45%);
   font-family: var(--site-mono);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
 }
 .squad-card-name {
+  grid-column: 2;
   font: 800 18px/1 var(--site-display);
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 .squad-card-class {
+  grid-column: 2;
   color: rgb(255 255 255 / 55%);
   font-family: var(--site-mono);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
   text-transform: uppercase;
 }
-.squad-card-bars {
-  display: grid;
+.squad-card-health,
+.squad-card-time {
+  display: flex;
   grid-column: 2;
-  gap: 0.2rem;
-  margin-top: 0.25rem;
+  align-items: center;
+  gap: 0.4rem;
+  color: rgb(255 255 255 / 72%);
+  font-family: var(--site-mono);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .squad-card-bar {
   display: block;
+  min-width: 0;
   height: 0.28rem;
+  flex: 1;
   overflow: hidden;
   border-radius: 999px;
-  background: rgb(255 255 255 / 10%);
+  background: rgb(255 255 255 / 14%);
 }
 .squad-card-bar i {
   display: block;
   height: 100%;
   border-radius: inherit;
 }
-.squad-card-bar[data-kind="hp"] i {
-  background: var(--site-live);
+/* The same three colours as the health on the movie's name tags. */
+.squad-card-health {
+  --health: #a9c39a;
 }
-.squad-card-bar[data-kind="time"] i {
+.squad-card-health[data-band="worn"] {
+  --health: #c98d35;
+}
+.squad-card-health[data-band="low"] {
+  --health: #c4523f;
+}
+.squad-card-health svg {
+  flex: none;
+  color: var(--health);
+}
+.squad-card-health i {
+  background: var(--health);
+}
+.squad-card-health b {
+  color: white;
+}
+.squad-card-health[data-band="low"] b {
+  color: var(--site-danger-ink);
+}
+.squad-card-time i {
   background: var(--site-flood);
 }
-.squad-card-bar[data-kind="time"][data-over="true"] i {
+.squad-card-time[data-over="true"] {
+  color: #fca5a5;
+}
+.squad-card-time[data-over="true"] i {
   background: #f87171;
 }
-.squad-card-time {
-  grid-column: 2;
-  color: rgb(255 255 255 / 62%);
-  font-family: var(--site-mono);
-  font-size: 0.68rem;
+/* The clear button stands beside the card's text, never on it. */
+.squad-card[data-clearable="true"] .squad-card-select {
+  padding-right: 2.6rem;
 }
 .squad-card-clear {
   position: absolute;
   top: 0.45rem;
-  right: 0.45rem;
+  right: 0.35rem;
   display: grid;
   width: 1.9rem;
   height: 1.9rem;
   place-items: center;
   border-radius: 0.5rem;
-  color: rgb(255 255 255 / 60%);
+  color: rgb(255 255 255 / 72%);
 }
 .squad-card-clear:hover {
   color: white;
   background: rgb(255 255 255 / 10%);
-}
-.tactical-history {
-  display: flex;
-  gap: 0.35rem;
-}
-.tactical-history button {
-  display: grid;
-  width: 2.75rem;
-  height: 2.5rem;
-  place-items: center;
-  cursor: pointer;
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 0.65rem;
-  background: rgb(11 17 28 / 72%);
-  color: white;
-}
-.tactical-history button:disabled {
-  cursor: default;
-  opacity: 0.35;
 }
 .tactical-hint {
   position: absolute;
@@ -2934,16 +2781,6 @@ button.planner-menu-item:focus-visible {
   border-radius: 0.5rem;
   color: rgb(255 255 255 / 60%);
 }
-.scan-card {
-  border-color: rgb(103 232 249 / 30%);
-}
-.scan-card header .eyebrow {
-  color: rgb(165 243 252 / 85%);
-}
-.scan-card .fire-inline {
-  flex-wrap: wrap;
-  margin-top: 0.6rem;
-}
 .shot-card-weapons {
   display: flex;
   gap: 0.3rem;
@@ -2955,18 +2792,12 @@ button.planner-menu-item:focus-visible {
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 0.5rem;
   color: rgb(255 255 255 / 65%);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 .shot-card-weapons button[aria-pressed="true"] {
   border-color: #fcd34d;
   color: #fde68a;
-}
-.shot-card-empty {
-  margin: 0.6rem 0 0;
-  color: rgb(255 255 255 / 62%);
-  font-size: 0.8rem;
-  line-height: 1.45;
 }
 .shot-card-target {
   margin: 0.55rem 0 0;
@@ -2999,30 +2830,6 @@ button.planner-menu-item:focus-visible {
   color: #fca5a5;
   font-size: 0.82rem;
 }
-.shot-card-facts {
-  display: grid;
-  gap: 0.3rem;
-  margin: 0.7rem 0 0;
-  font-size: 0.76rem;
-}
-.shot-card-facts div {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.shot-card-facts dt {
-  color: rgb(255 255 255 / 48%);
-}
-.shot-card-facts dd {
-  margin: 0;
-  font-weight: 700;
-  text-align: right;
-}
-.shot-card footer {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.9rem;
-}
 .shot-card-stepper {
   display: flex;
   flex: 1;
@@ -3043,18 +2850,6 @@ button.planner-menu-item:focus-visible {
 .shot-card-stepper output {
   font-size: 0.75rem;
   font-weight: 800;
-}
-.shot-card-confirm {
-  padding: 0 1rem;
-  border-radius: 0.6rem;
-  background: #fcd34d;
-  color: #111;
-  font-size: 0.8rem;
-  font-weight: 900;
-}
-.shot-card-confirm:disabled {
-  cursor: default;
-  opacity: 0.35;
 }
 .tactical-track {
   position: absolute;
@@ -3098,7 +2893,7 @@ button.planner-menu-item:focus-visible {
 .turn-track-caption {
   color: rgb(255 255 255 / 48%);
   font-family: var(--site-mono);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
 }
@@ -3114,7 +2909,7 @@ button.planner-menu-item:focus-visible {
 .turn-track-name small {
   color: rgb(255 255 255 / 52%);
   font-family: var(--site-mono);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 .turn-track-name[data-over="true"] small {
@@ -3229,7 +3024,7 @@ button.planner-menu-item:focus-visible {
   padding: 0 0.4rem;
   border-radius: 999px;
   background: rgb(255 169 77 / 15%);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
 }
 .first-turn-coach-spacer {
   flex: 1;

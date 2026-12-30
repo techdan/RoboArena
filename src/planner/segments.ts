@@ -232,39 +232,6 @@ export const replaceTimeline = (
   };
 };
 
-export const appendSegment = (
-  orders: TurnOrders,
-  robotId: string,
-  segment: RobotCommandSegment,
-): TurnOrders => {
-  const timeline = timelineForRobot(orders, robotId);
-  return replaceTimeline(orders, robotId, [...timeline.segments, segment]);
-};
-
-export const deleteSegment = (orders: TurnOrders, robotId: string, index: number): TurnOrders => {
-  const timeline = timelineForRobot(orders, robotId);
-  return replaceTimeline(
-    orders,
-    robotId,
-    timeline.segments.filter((_, segmentIndex) => segmentIndex !== index),
-  );
-};
-
-export const replaceSegmentAt = (
-  orders: TurnOrders,
-  robotId: string,
-  index: number,
-  segment: RobotCommandSegment,
-): TurnOrders => {
-  const timeline = timelineForRobot(orders, robotId);
-  if (timeline.segments[index] === undefined) return orders;
-  return replaceTimeline(
-    orders,
-    robotId,
-    timeline.segments.map((current, segmentIndex) => (segmentIndex === index ? segment : current)),
-  );
-};
-
 const chebyshev = (from: TileCoord, to: TileCoord): number =>
   Math.max(Math.abs(from.x - to.x), Math.abs(from.y - to.y));
 
@@ -451,5 +418,3 @@ export const planMovement = (
   if (path === null) return { kind: "error", reason: "unreachable" };
   return { kind: "move", segment: { kind: "move", path, posture } };
 };
-
-export const ordersFingerprint = (orders: TurnOrders): string => JSON.stringify(orders);

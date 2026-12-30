@@ -20,7 +20,7 @@ export interface TurnTrackProps {
   readonly rehearsing: boolean;
   /** Every robot's lane, or only the selected robot's to leave room for the board. */
   readonly lanes: "all" | "selected";
-  /** Absent while an order is being set up, when only the selected lane shows. */
+  /** Absent while an order card needs the room, so the other lanes stay folded. */
   readonly onLanes?: (lanes: "all" | "selected") => void;
   readonly onPreviewTick: (tick: number) => void;
   readonly onRehearse: () => void;
@@ -70,8 +70,13 @@ export function TurnTrack({
   const rulerMarks = Array.from({ length: rulerSeconds + 1 }, (_, second) => second);
   const trackWidthPercent = timelineTrackWidthPercent(axisTicks, budgetTicks);
 
+  const lanesLabel =
+    lanes === "all"
+      ? `Show only ${names.get(selectedRobotId) ?? "this robot"}`
+      : `Show all ${robots.length} robots`;
+
   return (
-    <section className="turn-track" aria-label="Turn track" data-ordering={onLanes === undefined}>
+    <section className="turn-track" aria-label="Turn track">
       <header className="turn-track-head">
         <button
           type="button"
@@ -92,21 +97,24 @@ export function TurnTrack({
             ? `Rehearsing · ${formatGameTime(previewTick)}`
             : "Drag the time marker to preview every robot at once"}
         </span>
-        {onLanes === undefined || robots.length < 2 ? null : (
+        {robots.length < 2 ? null : (
           <button
             type="button"
             className="turn-track-lanes cursor-pointer"
-            aria-pressed={lanes === "all"}
-            onClick={() => onLanes(lanes === "all" ? "selected" : "all")}
+            aria-expanded={lanes === "all"}
+            aria-label={lanesLabel}
+            disabled={onLanes === undefined}
+            onClick={() => onLanes?.(lanes === "all" ? "selected" : "all")}
           >
             {lanes === "all" ? (
               <ChevronDown size={14} aria-hidden="true" />
             ) : (
               <ChevronUp size={14} aria-hidden="true" />
             )}
-            {lanes === "all"
-              ? `Show only ${names.get(selectedRobotId) ?? "this robot"}`
-              : `Show all ${robots.length} robots`}
+            <span className="turn-track-lanes-long">{lanesLabel}</span>
+            <span className="turn-track-lanes-short">
+              {lanes === "all" ? "Only 1" : `All ${robots.length}`}
+            </span>
           </button>
         )}
       </header>

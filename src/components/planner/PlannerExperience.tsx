@@ -88,7 +88,8 @@ import { LockCheckDialog } from "./LockCheckDialog";
 import { CHASSIS, SquadRail } from "./SquadRail";
 import { describeOrdersChange } from "../../planner/describeChange";
 import { idleRobotsMessage } from "../../planner/lockCheck";
-import { allLanesFit } from "../../planner/trackLanes";
+import { orderSlots } from "../../planner/orderSlots";
+import { lanesBesideCard, loadLanes, saveLanes, type Lanes } from "../../planner/trackLanes";
 import { formatGameTime } from "../../lib/formatTime";
 import { matchRulesChoice } from "../../lib/setup/rulesChoice";
 import { TurnTrack } from "./TurnTrack";
@@ -154,6 +155,7 @@ const NO_INSETS: BoardInsets = {
   bottom: 0,
   left: 0,
   canvas: { width: 0, height: 0 },
+  lanes: "selected",
 };
 /** Room kept under the top bar for the one-line hint, in CSS pixels. */
 const MESSAGE_LINE = 20;
@@ -338,10 +340,14 @@ export function PlannerExperience({
   const sideRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const [trackHeight, setTrackHeight] = useState(0);
-  // The player's choice of timeline lanes; until they choose, the window decides.
-  const [chosenLanes, setChosenLanes] = useState<"all" | "selected" | null>(null);
-  const [roomForLanes, setRoomForLanes] = useState(true);
-  const lanes = chosenLanes ?? (roomForLanes ? "all" : "selected");
+  const [lanes, setLanes] = useState<Lanes>("selected");
+  // With every lane open, whether an order card still fits above them.
+  const [lanesBeside, setLanesBeside] = useState<Lanes>("selected");
+  useEffect(() => setLanes(loadLanes(browserLocalStorage())), []);
+  const chooseLanes = (next: Lanes) => {
+    setLanes(next);
+    saveLanes(browserLocalStorage(), next);
+  };
   const [boardInsets, setBoardInsets] = useState<BoardInsets>(NO_INSETS);
   const squadSize = team.robots.length;
   useEffect(() => {
@@ -356,8 +362,8 @@ export function PlannerExperience({
         canvas.height = window.innerHeight;
         tallest = 0;
       }
-      setRoomForLanes(
-        allLanesFit({
+      setLanesBeside(
+        lanesBesideCard("all", {
           robots: squadSize,
           windowHeight: canvas.height,
           touch: window.matchMedia("(pointer: coarse)").matches,
@@ -375,6 +381,7 @@ export function PlannerExperience({
         bottom: tallest,
         left: Math.round(railRef.current?.getBoundingClientRect().right ?? 0),
         canvas: { ...canvas },
+        lanes,
       };
       setBoardInsets((current) =>
         JSON.stringify(current) === JSON.stringify(next) ? current : next,
@@ -464,6 +471,7 @@ export function PlannerExperience({
   };
   const zapAllowed = canProgramZap(plannerRules, projected);
   const bombAllowed = canProgramPlaceBomb(projected);
+  const slots = orderSlots(plannerRules, team.robots, rules);
   // Nothing can follow a Self Destruct, so a second one is never offered.
   const selfDestructAllowed =
     canProgramSelfDestruct(plannerRules, projected) &&
@@ -823,8 +831,10 @@ export function PlannerExperience({
         kind === "zap"
           ? "Robots in this formation can't zap."
           : kind === "place-bomb"
-            ? "This robot has no Time Bomb."
-            : "Only your last robot standing can self destruct.",
+            ? "This robot has no Time Bomb left."
+            : slots.selfDestruct
+              ? "Self destruct is already this robot's last order."
+              : "Only your last robot standing can self destruct.",
       );
       return;
     }
@@ -1387,12 +1397,12 @@ export function PlannerExperience({
             ? "Your saved orders changed in another tab or device. The plan on this screen is still here."
             : `Turn ${match.turnNumber} has started. Your unsent Turn ${state.conflictOrders.turnNumber} plan is still here.`}
         </span>
-        <button type="button" onClick={keepOrRecoverConflict}>
+        <button type="button" className="site-button" onClick={keepOrRecoverConflict}>
           {state.conflictOrders.turnNumber === match.turnNumber
             ? "Keep this plan"
             : "Bring over what still works"}
         </button>
-        <button type="button" onClick={acceptAuthoritative}>
+        <button type="button" className="site-button" onClick={acceptAuthoritative}>
           {state.conflictOrders.turnNumber === match.turnNumber
             ? "Use the saved orders"
             : "Start this turn fresh"}
@@ -1434,7 +1444,7 @@ export function PlannerExperience({
       {onSaveOrders === undefined ? null : (
         <button
           type="button"
-          className="planner-sync-action"
+          className="site-button"
           disabled={syncing}
           onClick={() => onSaveOrders(orders)}
         >
@@ -1445,7 +1455,8 @@ export function PlannerExperience({
         <span className="header-action-with-help">
           <button
             type="button"
-            className="planner-lock-action"
+            className="site-button planner-lock-action"
+            data-variant="go"
             disabled={syncing}
             onClick={requestLock}
           >
@@ -1538,6 +1549,7 @@ export function PlannerExperience({
           onCancel={() => cancelFire(`${SPECIAL_COMMAND_NAMES[specialDialog.kind]} canceled.`)}
         />
       ) : null;
+    const shownLanes = orderCard === null || lanesBeside === "all" ? lanes : "selected";
     // One line at a time under the top bar: what just happened, else what to do next.
     const hint =
       projected.position === "dock" ? (
@@ -1626,7 +1638,7 @@ export function PlannerExperience({
           <div className="tactical-history-bar" role="group" aria-label="Draft history">
             <button
               type="button"
-              className="history-action cursor-pointer"
+              className="site-button history-action"
               onClick={() => changeHistory("undo")}
               disabled={state.history.past.length === 0}
               aria-keyshortcuts="Control+Z"
@@ -1638,7 +1650,7 @@ export function PlannerExperience({
             </button>
             <button
               type="button"
-              className="history-action cursor-pointer"
+              className="site-button history-action"
               onClick={() => changeHistory("redo")}
               disabled={state.history.future.length === 0}
               aria-keyshortcuts="Control+Shift+Z"
@@ -1651,7 +1663,7 @@ export function PlannerExperience({
           </div>
           <div className="tactical-bar-actions">
             <span className="tactical-progress">
-              {plannedRobots} of {livingRobots} robots planned
+              {plannedRobots} of {livingRobots} <span>robots </span>planned
             </span>
             {syncActions}
           </div>
@@ -1731,11 +1743,19 @@ export function PlannerExperience({
                 setCoachOrdersOpened(true);
                 startScan();
               }}
-              {...(zapAllowed ? { onZap: () => startSpecial("zap") } : {})}
-              {...(bombAllowed ? { onPlaceBomb: () => startSpecial("place-bomb") } : {})}
-              {...(selfDestructAllowed
-                ? { onSelfDestruct: () => startSpecial("self-destruct") }
-                : {})}
+              zap={
+                slots.zap ? { ready: zapAllowed, onStart: () => startSpecial("zap") } : undefined
+              }
+              placeBomb={
+                slots.placeBomb
+                  ? { ready: bombAllowed, onStart: () => startSpecial("place-bomb") }
+                  : undefined
+              }
+              selfDestruct={
+                slots.selfDestruct
+                  ? { ready: selfDestructAllowed, onStart: () => startSpecial("self-destruct") }
+                  : undefined
+              }
               onPosture={(posture) => {
                 setCoachOrdersOpened(true);
                 addPosture(posture);
@@ -1753,8 +1773,8 @@ export function PlannerExperience({
             budgetTicks={budgetTicks}
             previewTick={previewTick}
             rehearsing={rehearsing}
-            lanes={orderCard === null ? lanes : "selected"}
-            {...(orderCard === null ? { onLanes: setChosenLanes } : {})}
+            lanes={shownLanes}
+            {...(orderCard === null || lanesBeside === "all" ? { onLanes: chooseLanes } : {})}
             onPreviewTick={(tick) => {
               setRehearsing(false);
               setPreviewTick(tick);
@@ -1785,7 +1805,7 @@ export function PlannerExperience({
           {onSaveOrders === undefined ? null : (
             <button
               type="button"
-              className="planner-sync-action"
+              className="site-button"
               disabled={syncing}
               onClick={() => onSaveOrders(orders)}
             >
@@ -1796,7 +1816,8 @@ export function PlannerExperience({
             <span className="header-action-with-help">
               <button
                 type="button"
-                className="planner-lock-action"
+                className="site-button planner-lock-action"
+                data-variant="go"
                 disabled={syncing}
                 onClick={requestLock}
               >
