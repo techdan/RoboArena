@@ -23,6 +23,20 @@
   pointer-events: auto;
 }
 
+/*
+ * On a short touch screen the first-turn guide needs the switches' row to show
+ * whole. They return once it is closed or an order card is open.
+ */
+.tactical-side {
+  container: tactical-side / size;
+}
+
+@container tactical-side (max-height: 22.5rem) {
+  .planner-camera-controls:has(~ .first-turn-coach:not([data-compact="true"])) .intel-toggles {
+    display: none;
+  }
+}
+
 .intel-card,
 .intel-legend {
   display: flex;
@@ -68,6 +82,14 @@
 
   .tile-inspector :is(.tile-travel, .tile-sides) {
     order: 1;
+  }
+}
+
+@container intel-column (max-height: 12rem) {
+  .intel-card.tile-inspector {
+    gap: 0.1rem;
+    padding-block: 0.3rem;
+    line-height: 1.25;
   }
 }
 
@@ -430,7 +452,7 @@
   border-radius: 0.6rem;
   padding: 0.4rem 0.55rem;
   color: rgb(255 240 214 / 92%);
-  background: rgb(58 38 10 / 78%);
+  background: #312413;
   font-size: 0.78rem;
   line-height: 1.35;
 }
@@ -450,6 +472,12 @@
   color: white;
 }
 
+/* On a short screen the card's middle scrolls; the warning stays in view. */
+.order-card-body > .blast-warnings {
+  position: sticky;
+  bottom: 0;
+}
+
 .blast-clear {
   display: flex;
   align-items: flex-start;
@@ -467,8 +495,14 @@
 
 /* ── Notes beside a robot ───────────────────────────────────────────────── */
 
+.squad-card {
+  isolation: isolate;
+}
+
 .squad-card > .robot-notes {
   /* Tucked under the card's round corners, so both read as one card. */
+  position: relative;
+  z-index: -1;
   margin-top: -0.8rem;
   border-radius: 0 0 0.8rem 0.8rem;
   padding: 1.15rem 0.7rem 0.45rem;
@@ -478,15 +512,12 @@
 /* Icons alone sit in the card's free corner, so the card keeps its height. */
 .squad-card > .robot-notes[data-compact="true"] {
   position: absolute;
+  z-index: auto;
   right: 0.65rem;
   bottom: 0.45rem;
   margin: 0;
   padding: 0;
   background: none;
-}
-
-.squad-card-select {
-  z-index: 1;
 }
 
 .robot-notes {

@@ -159,6 +159,8 @@ const MESSAGE_LINE = 20;
 /** Where the squad rail starts and how tall its full cards are, in CSS pixels. */
 const RAIL_TOP = 90;
 const FULL_CARD = 105;
+/** The lines of notes under the selected robot's card. */
+const NOTES_ROOM = 35;
 
 /** Short names for a posture order, as the command bar shows them. */
 const POSTURE_ORDERS: Readonly<Record<Posture, string>> = {
@@ -1635,7 +1637,8 @@ export function PlannerExperience({
             selectedRobotId={selectedRobot.id}
             budgetTicks={budgetTicks}
             compact={
-              boardInsets.canvas.height - boardInsets.bottom < RAIL_TOP + squadSize * FULL_CARD
+              boardInsets.canvas.height - boardInsets.bottom <
+              RAIL_TOP + squadSize * FULL_CARD + NOTES_ROOM
             }
             notesFor={tactics.notesFor}
             onSelect={selectRobot}

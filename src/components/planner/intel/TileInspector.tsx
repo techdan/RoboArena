@@ -29,10 +29,11 @@ const COVER_WORDS: Readonly<Record<CoverClass, string>> = {
 const POSTURES: readonly Posture[] = ["upright", "ducking", "crouching"];
 const FIRE_LINES = 4;
 
-const travelText = (travel: TravelReport, robotName: string): string => {
+/** Null for a robot still in its dock: its own card says so already. */
+const travelText = (travel: TravelReport, robotName: string): string | null => {
   switch (travel.kind) {
     case "docked":
-      return `${robotName} is not on the field yet`;
+      return null;
     case "here":
       return `${robotName} ends its orders here`;
     case "unreachable":
@@ -81,6 +82,7 @@ export function TileInspector({
 }) {
   const { tile, cover, sides, travel, fire, posture } = report;
   const covered = sides.filter((side) => side.cover !== "blocked").map((side) => side.heading);
+  const walk = travel === null || robotName === null ? null : travelText(travel, robotName);
   const walled = sides.filter((side) => side.cover === "blocked").map((side) => side.heading);
   return (
     <section
@@ -138,14 +140,14 @@ export function TileInspector({
           )}
         </>
       )}
-      {travel === null || robotName === null ? null : (
+      {walk === null ? null : (
         <p className="tile-travel">
           <Footprints size={14} aria-hidden="true" />
-          {travelText(travel, robotName)}
+          {walk}
         </p>
       )}
       {cover === null ? null : fire.length === 0 ? (
-        <p>No known enemy could fire here from where it stands.</p>
+        <p>No known enemy could fire here now.</p>
       ) : (
         <>
           <p>Chance to hit a {POSTURE_WORDS[posture]} robot here:</p>
