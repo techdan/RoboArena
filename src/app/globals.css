@@ -161,11 +161,10 @@ canvas {
 .movie-shell {
   /* Its layers stay inside it, so a panel from the header opens above them. */
   isolation: isolate;
-  width: fit-content;
+  width: 100%;
   overflow: hidden;
   border: 1px solid var(--site-line-2);
   border-radius: 16px;
-  padding: 19px;
   background: linear-gradient(180deg, rgb(17 26 41 / 94%), rgb(11 17 28 / 94%));
   box-shadow: 0 24px 70px rgb(0 0 0 / 35%);
 }
@@ -237,7 +236,7 @@ canvas {
   border-color: transparent;
   border-radius: 0.5rem;
   font-family: var(--site-mono);
-  font-size: 0.625rem;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -257,28 +256,18 @@ canvas {
   background: var(--site-night);
 }
 
-.movie-tick {
-  color: var(--site-flood);
-  font: 700 11px/1 var(--site-mono);
-  letter-spacing: 0.12em;
-}
-
 .movie-skip {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--site-ink-2);
-  font: 700 10.5px/1 var(--site-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .movie-skip-check {
+  cursor: inherit;
   accent-color: var(--site-go);
-}
-
-.movie-skip-icon {
-  color: var(--site-flood);
 }
 
 .movie-scrubber {
@@ -2338,13 +2327,6 @@ button.planner-menu-item:focus-visible {
 /* ============================================================
    3D cinematic movie (src/renderer3d)
    ============================================================ */
-.movie-shell-3d {
-  max-width: 100%;
-}
-.movie-shell-3d .movie-viewport {
-  max-width: 100%;
-  background: var(--site-night);
-}
 .movie-view-toolbar {
   position: absolute;
   top: 12px;
@@ -2371,10 +2353,9 @@ button.planner-menu-item:focus-visible {
   gap: 6px;
   padding: 6px 12px;
   color: rgb(255 255 255 / 62%);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
   cursor: pointer;
 }
 .movie-view-button:hover {

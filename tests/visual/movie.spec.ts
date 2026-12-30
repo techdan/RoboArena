@@ -8,7 +8,7 @@ test("movie transport controls select deterministic snapshots", async ({ page })
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("/movie/demo");
-  await expect(page.getByRole("heading", { name: "After-action playback" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Watch a turn" })).toBeVisible();
   await expect(
     page.locator("[data-movie-ready='true'] canvas[data-movie-canvas='true']"),
   ).toBeVisible({ timeout: 30_000 });

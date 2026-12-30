@@ -6,7 +6,15 @@ import type { MovieSnapshot } from "../../renderer/animations";
 import type { MovieFeed } from "../../renderer/movieFeed";
 import type { MovieStage } from "../../renderer/movieStage";
 import { CalloutPool, type Callout } from "./callouts";
-import { overlapArea, placeTags, type Box, type TagRequest } from "./tagLayout";
+import {
+  placeTags,
+  placeWords,
+  type Box,
+  type Post,
+  type TagPlace,
+  type TagRequest,
+  type TagSize,
+} from "./tagLayout";
 
 interface MovieOverlayProps {
   /** Null until the picture is ready. */
@@ -14,14 +22,28 @@ interface MovieOverlayProps {
   readonly feed: MovieFeed;
   readonly roster: MovieRoster;
   readonly snapshot: MovieSnapshot | undefined;
+  /** Changes whenever buttons over the picture (`data-movie-furniture`) come or go. */
+  readonly furniture: string;
 }
+
+/** What a tag shows: name, a shorter name, or only its health. */
+type TagForm = "full" | "short" | "bar";
 
 /** Below this many pixels a tile, enemy tags shorten to their number. */
 const SHORT_TAG_TILE_PX = 34;
 /** An own robot hit off screen keeps a tag at the picture's edge this long. */
 const AWAY_SECONDS = 2.5;
-const CALLOUT_GAP_PX = 5;
+/** A destroyed robot's tag has faded by then (see `movie-tag-gone`). */
+const GONE_MS = 2500;
 const RISE_SECONDS = 0.25;
+/** Tags follow their robots every frame, but look for better places only this often. */
+const LAYOUT_MS = 50;
+/** How quickly a tag glides to a new place over its robot. */
+const GLIDE_SECONDS = 0.045;
+/** The width of a letter in a call-out, as a share of its size. */
+const CALLOUT_LETTER = 0.56;
+/** Room beside a call-out, so that two in a row do not read as one word. */
+const CALLOUT_SPACE = 8;
 
 const healthBand = (share: number): "good" | "worn" | "low" =>
   share > 0.6 ? "good" : share > 0.3 ? "worn" : "low";
@@ -30,49 +52,75 @@ const healthBand = (share: number): "good" | "worn" | "low" =>
 const shortTag = (robot: RobotIdentity): string =>
   robot.own ? robot.tag : (robot.tag.split(" ").at(-1) ?? robot.tag);
 
-const calloutSize = (callout: Callout): number =>
-  callout.kind === "damage"
-    ? Math.round(16 + 16 * Math.sqrt(callout.weight))
-    : callout.kind === "down"
-      ? 17
-      : callout.kind === "spotted"
-        ? 15
-        : 13;
+/** What a tag may show, wordiest first. From afar an enemy's name starts short. */
+const formsOf = (robot: RobotIdentity, afar: boolean): readonly TagForm[] =>
+  robot.own ? ["full", "bar"] : afar ? ["short", "bar"] : ["full", "short", "bar"];
+
+/** Letter height for a hit, smaller where the arena is, so that it does not cover it. */
+const calloutSize = (callout: Callout, tilePx: number): number => {
+  const near =
+    callout.kind === "damage"
+      ? 16 + 16 * Math.sqrt(callout.weight)
+      : callout.kind === "down"
+        ? 17
+        : callout.kind === "spotted"
+          ? 15
+          : 13;
+  return Math.max(12, Math.round(near * Math.max(0.6, Math.min(1, tilePx / 36))));
+};
 
 /**
  * Names, health and hit results over the movie. React draws the tags once and
  * keeps their health current; every frame only moves them, so a full arena
  * costs a handful of style writes.
  */
-export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProps) {
+export function MovieOverlay({ stage, feed, roster, snapshot, furniture }: MovieOverlayProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const tagRefs = useRef(new Map<string, HTMLDivElement>());
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
   const robots = useMemo(() => [...roster.values()], [roster]);
+  const measureRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const root = rootRef.current;
     if (stage === null || root === null) return;
     const calls = new CalloutPool((id) => roster.get(id)?.own === true);
     const nodes = new Map<number, HTMLElement>();
+    /** Where at its robot's tag each call-out stands. */
+    const stands = new Map<number, number>();
     /** Seconds of play since each robot was last hit. */
     const sinceHit = new Map<string, number>();
-    const sizes = new Map<string, { full: number; short: number; height: number }>();
-    let slots = new Map<string, number>();
+    /** When each destroyed robot went down, so that its faded tag makes room. */
+    const downSince = new Map<string, number>();
+    const sizes = new Map<string, Readonly<Record<TagForm | "away", TagSize>>>();
+    let places: readonly TagPlace[] = [];
+    let laidOutAt = -Infinity;
+    let laidOutFor = "";
+    /** Where each tag is drawn: its lower edge's middle, from its robot's head. */
+    const drawn = new Map<string, { x: number; y: number }>();
+    const targets = new Map<string, { readonly x: number; readonly y: number }>();
     let bounds = { width: root.clientWidth, height: root.clientHeight };
     let taken: readonly Box[] = [];
 
     const measure = () => {
+      laidOutAt = -Infinity;
       bounds = { width: root.clientWidth, height: root.clientHeight };
       for (const [id, tag] of tagRefs.current) {
-        const shown = tag.dataset.short;
-        delete tag.dataset.short;
-        const full = tag.offsetWidth;
-        tag.dataset.short = "true";
-        const short = tag.offsetWidth;
-        sizes.set(id, { full, short, height: tag.offsetHeight });
-        if (shown === undefined) delete tag.dataset.short;
+        const { form, away } = tag.dataset;
+        const sizeAs = (as: TagForm, outside = false): TagSize => {
+          tag.dataset.form = as;
+          toggle(tag, "away", outside);
+          return { width: tag.offsetWidth, height: tag.offsetHeight };
+        };
+        sizes.set(id, {
+          full: sizeAs("full"),
+          short: sizeAs("short"),
+          bar: sizeAs("bar"),
+          away: sizeAs("full", true),
+        });
+        tag.dataset.form = form ?? "full";
+        toggle(tag, "away", away !== undefined);
       }
       const origin = root.getBoundingClientRect();
       taken = [
@@ -88,6 +136,7 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
       });
     };
     measure();
+    measureRef.current = measure;
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     void document.fonts.ready.then(measure);
@@ -115,31 +164,74 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
 
       // 1. Names and health.
       const requests: TagRequest[] = [];
-      const short = new Set<string>();
-      const away = new Set<string>();
+      const forms = new Map<string, readonly TagForm[]>();
       for (const robot of robots) {
         const now3 = snapshotRef.current?.robots[robot.id];
         const anchor = now3 === undefined ? null : stage.anchorOf(robot.id);
         const size = sizes.get(robot.id);
+        if (now3?.destroyed !== true) downSince.delete(robot.id);
+        else if (!downSince.has(robot.id)) downSince.set(robot.id, now);
         if (anchor === null || size === undefined || now3 === undefined) continue;
-        const hitAge = sinceHit.get(robot.id) ?? Infinity;
-        const outside = !anchor.inside;
-        if (outside && !(robot.own && hitAge < AWAY_SECONDS)) continue;
-        if (outside) away.add(robot.id);
-        const small = !robot.own && anchor.tile < SHORT_TAG_TILE_PX;
-        if (small) short.add(robot.id);
+        // A wreck keeps its place, so that no other tag seems to name it.
+        if (now - (downSince.get(robot.id) ?? now) > GONE_MS) {
+          requests.push({ id: robot.id, x: anchor.x, y: anchor.y, sizes: [], priority: 0 });
+          continue;
+        }
+        const away = !anchor.inside;
+        if (away && !(robot.own && (sinceHit.get(robot.id) ?? Infinity) < AWAY_SECONDS)) continue;
+        const shows = away ? (["full"] as const) : formsOf(robot, anchor.tile < SHORT_TAG_TILE_PX);
+        forms.set(robot.id, shows);
         requests.push({
           id: robot.id,
           x: anchor.x,
           y: anchor.y,
-          width: small ? size.short : size.full,
-          height: size.height,
-          priority: (robot.own ? 2 : 1) + (hitAge < 1 ? 2 : 0) - (now3.destroyed ? 4 : 0),
+          sizes: away ? [size.away] : shows.map((form) => size[form]),
+          // The player's own robots keep their names first.
+          priority: (robot.own ? 2 : 1) - (now3.destroyed ? 4 : 0),
+          away,
         });
       }
-      const places = placeTags(requests, bounds, slots, taken);
-      slots = new Map(places.map((place) => [place.id, place.slot]));
-      const placed = new Map(places.map((place) => [place.id, place]));
+      const waiting = requests
+        .map(({ id, away, sizes: { length } }) => `${id} ${length} ${away === true}`)
+        .join();
+      if (now - laidOutAt >= LAYOUT_MS || waiting !== laidOutFor) {
+        places = placeTags(
+          requests,
+          bounds,
+          new Map(places.map((place) => [place.id, place])),
+          taken,
+        );
+        laidOutAt = now;
+        laidOutFor = waiting;
+        for (const { id, x, y } of requests) {
+          const place = places.find((candidate) => candidate.id === id);
+          if (place === undefined) targets.delete(id);
+          else
+            targets.set(id, {
+              x: place.left + place.width / 2 - x,
+              y: place.top + place.height - y,
+            });
+        }
+      }
+      const glide = reducedMotion ? 1 : 1 - Math.exp(-seconds / GLIDE_SECONDS);
+      const placed = new Map<string, TagPlace & { readonly form: TagForm }>();
+      for (const place of places) {
+        const robot = requests.find(({ id }) => id === place.id);
+        const target = targets.get(place.id);
+        if (robot === undefined || target === undefined) continue;
+        const at = drawn.get(place.id) ?? { ...target };
+        at.x += (target.x - at.x) * glide;
+        at.y += (target.y - at.y) * glide;
+        drawn.set(place.id, at);
+        placed.set(place.id, {
+          ...place,
+          left: robot.x + at.x - place.width / 2,
+          top: robot.y + at.y - place.height,
+          form: forms.get(place.id)?.[place.level] ?? "full",
+        });
+      }
+      for (const id of drawn.keys()) if (!placed.has(id)) drawn.delete(id);
+      const awayIds = new Set(requests.flatMap(({ id, away }) => (away === true ? [id] : [])));
       for (const [id, tag] of tagRefs.current) {
         const place = placed.get(id);
         if (place === undefined) {
@@ -148,21 +240,18 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
         }
         tag.style.visibility = "visible";
         tag.style.transform = `translate3d(${Math.round(place.left)}px, ${Math.round(place.top)}px, 0)`;
-        toggle(tag, "short", short.has(id));
-        toggle(tag, "crowded", place.crowded);
-        toggle(tag, "away", away.has(id));
+        if (tag.dataset.form !== place.form) tag.dataset.form = place.form;
+        toggle(tag, "away", awayIds.has(id));
       }
 
       // 2. What landed, rising from above the tag it belongs to.
-      const used: Box[] = places.map((place) => {
-        const size = sizes.get(place.id);
-        return {
-          left: place.left,
-          top: place.top,
-          width: (short.has(place.id) ? size?.short : size?.full) ?? 0,
-          height: size?.height ?? 0,
-        };
-      });
+      const used: Box[] = [...taken, ...placed.values()];
+      const posts = new Map<string, Post>(
+        [...placed.values()].map(({ id, left, top, width, height }) => [
+          id,
+          { x: left + width / 2, top, bottom: top + height },
+        ]),
+      );
       for (const callout of calls.showing) {
         let node = nodes.get(callout.id);
         if (node === undefined) {
@@ -170,18 +259,20 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
           node.className = "movie-callout";
           node.dataset.kind = callout.kind;
           if (callout.own) node.dataset.own = "true";
+          if (callout.robotId !== null) node.dataset.robot = callout.robotId;
           root.appendChild(node);
           nodes.set(callout.id, node);
         }
         if (node.textContent !== callout.text) node.textContent = callout.text;
-        const size = calloutSize(callout);
         const place = callout.robotId === null ? undefined : placed.get(callout.robotId);
-        const tag = callout.robotId === null ? undefined : sizes.get(callout.robotId);
         const robotAnchor = callout.robotId === null ? null : stage.anchorOf(callout.robotId);
         const anchor = robotAnchor ?? stage.pointOf(callout.at);
-        const width = place === undefined || tag === undefined ? 0 : tag.full;
-        const x = place === undefined ? anchor.x : place.left + width / 2;
-        const top = place === undefined ? anchor.y : place.top;
+        const size = calloutSize(callout, anchor.tile);
+        const own = (callout.robotId === null ? undefined : posts.get(callout.robotId)) ?? {
+          x: anchor.x,
+          top: anchor.y,
+          bottom: anchor.y,
+        };
         const progress = callout.age / callout.life;
         // It rises into its free place and stays there: drifting on would carry it
         // into the name above.
@@ -189,11 +280,21 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
         const pop = reducedMotion ? 1 : 1 + 0.35 * Math.max(0, 1 - callout.age / 0.12);
         node.style.fontSize = `${size}px`;
         node.style.opacity = String(Math.min(1, (1 - progress) * 3));
-        const box = clearOf(used, x, Math.max(size, top - CALLOUT_GAP_PX), size, callout.text);
-        // Words the toolbar would half cover say nothing.
-        const covered = taken.some((other) => overlapArea(box, other) > 0);
+        const found = placeWords(
+          { width: callout.text.length * size * CALLOUT_LETTER + CALLOUT_SPACE, height: size },
+          own,
+          [...posts].flatMap(([id, post]) => (id === callout.robotId ? [] : [post])),
+          used,
+          bounds,
+          stands.get(callout.id),
+        );
         node.style.visibility =
-          !covered && (anchor.inside || place !== undefined) ? "visible" : "hidden";
+          found !== null && (anchor.inside || place !== undefined) ? "visible" : "hidden";
+        if (found === null) continue;
+        const { box } = found;
+        stands.set(callout.id, found.place);
+        used.push(box);
+        const x = box.left + box.width / 2;
         const y = box.top + size + below;
         node.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%) scale(${pop.toFixed(3)})`;
       }
@@ -201,16 +302,20 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
         if (!calls.showing.some((callout) => callout.id === id)) {
           node.remove();
           nodes.delete(id);
+          stands.delete(id);
         }
     };
     stage.onFrame = frame;
     return () => {
       if (stage.onFrame === frame) stage.onFrame = null;
+      measureRef.current = () => undefined;
       unsubscribe();
       observer.disconnect();
       for (const node of nodes.values()) node.remove();
     };
   }, [feed, robots, roster, stage]);
+
+  useEffect(() => measureRef.current(), [furniture]);
 
   return (
     <div ref={rootRef} className="movie-overlay" aria-hidden="true">
@@ -243,21 +348,6 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
     </div>
   );
 }
-
-/** The lowest free place for a call-out at or above `bottom`. */
-const clearOf = (used: Box[], x: number, bottom: number, size: number, text: string): Box => {
-  const width = text.length * size * 0.56;
-  const box = (at: number): Box => ({ left: x - width / 2, top: at - size, width, height: size });
-  let place = bottom;
-  for (let tries = 0; tries < 6; tries += 1) {
-    const hit = used.find((other) => overlapArea(box(place), other) > 0);
-    if (hit === undefined || hit.top - 2 < size) break;
-    place = hit.top - 2;
-  }
-  const found = box(place);
-  used.push(found);
-  return found;
-};
 
 const toggle = (element: HTMLElement, name: string, on: boolean): void => {
   if (on) {

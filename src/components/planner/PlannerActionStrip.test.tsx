@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import { makeRobot } from "../../engine/__fixtures__/match";
 import type { TurnOrders } from "../../engine/types";
 import { PlannerActionStrip } from "./PlannerActionStrip";
@@ -207,6 +208,7 @@ describe("Phase 11.8.2 glyph timeline", () => {
   it("renders glyph-only cells that keep full command detail in the accessible label", () => {
     const markup = renderToStaticMarkup(
       <Timeline
+        rules={ORIGINAL_RULES}
         robots={robots}
         orders={orders}
         selectedRobotId="r1"
@@ -237,6 +239,7 @@ describe("Phase 11.8.2 glyph timeline", () => {
     const overlayRobots = [robots[0]!, { ...robots[1]!, hp: 0, position: "dock" as const }];
     const markup = renderToStaticMarkup(
       <AllProgramsOverlay
+        rules={ORIGINAL_RULES}
         robots={overlayRobots}
         names={names}
         orders={orders}

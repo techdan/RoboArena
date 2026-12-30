@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import { AimFireControls, ScanFireControls } from "./FireControlStrip";
 import { TargetingLegend } from "./TargetingLegend";
 
@@ -9,6 +10,7 @@ describe("compact fire controls", () => {
   it("renders Scan's only inputs without a redundant weapon selector", () => {
     const html = renderToStaticMarkup(
       <ScanFireControls
+        rules={ORIGINAL_RULES}
         weapon="rifle"
         maxDistance={12}
         seconds={10}

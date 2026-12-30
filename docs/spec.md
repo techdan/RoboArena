@@ -588,7 +588,9 @@ posture, hidden orders, and the server RNG remain unknown.
 
 Firing controls live in the center of the stable board heading; activating Aim
 or Scan never creates a side rail or changes arena width. The single equipped
-weapon is read-only context. Scan exposes distance and duration while Aim
+weapon is read-only context. Scan opens at 12 tiles for a gun and at full range
+for a launcher; that is RoboArena's suggestion, not a rule and not the
+original's (`docs/balance/tuned-rules.md`). Scan exposes distance and duration while Aim
 exposes target and finite **Fire time** in seconds. Fire time advances in the
 weapon's exact Aim interval; the strip also shows the derived shot count, capped
 by remaining turn budget and finite ammunition. Burst counts distinguish firing

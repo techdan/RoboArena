@@ -60,8 +60,9 @@ Survival, pass-and-play on one device, phones.
 
 ## Quick start
 
-You need Node 22.13 or later. (The packages behind the Worker tests ask for 22.19;
-those tests also pass on 22.15.)
+You need Node 22.13 or later in the 22 line, or Node 24 or later: the local room
+service uses the built-in SQLite, and ESLint asks for the same. (The packages behind
+`npm run test:worker` ask for 22.19; those tests also pass on 22.15.)
 
 ```sh
 npm ci
