@@ -128,6 +128,36 @@
   padding: 14px 16px;
 }
 
+/* One line above a movie the player only follows, so the picture keeps its room. */
+.room-following {
+  padding: 10px 16px;
+}
+
+.room-following > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
+.room-following h2 {
+  margin: 0;
+}
+
+/* The picture gives up the height of what stands above it, or the play controls
+   would end up behind the bar at the bottom. */
+.room-away + .site-movie-stage .movie-viewport {
+  --movie-around: 382px;
+}
+
+.room-following + .site-movie-stage .movie-viewport {
+  --movie-around: 348px;
+}
+
+.room-away + .room-following + .site-movie-stage .movie-viewport {
+  --movie-around: 440px;
+}
+
 .site-results > .room-away {
   margin-bottom: 14px;
 }

@@ -142,7 +142,7 @@ export const spectatedMovieCopy = (turn: {
       : `Nothing to show for Turn ${turn.turnNumber}`,
     detail: shows
       ? "This movie shows only what every team still playing could see, so nobody can learn a hidden position from you."
-      : "No robot was in view of every team still playing, so the arena looks empty. That way nobody can learn a hidden position from you.",
+      : "No robot was in view of every team still playing, so the arena looks empty.",
   };
 };
 

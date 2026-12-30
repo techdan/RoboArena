@@ -81,7 +81,7 @@ export function MovieScreen({
         />
       )}
       {watching === null ? null : (
-        <section className="site-panel room-away" aria-label="Following the match">
+        <section className="site-panel room-away room-following" aria-label="Following the match">
           <div>
             <h2>{watching.title}</h2>
             <p>{watching.detail}</p>
