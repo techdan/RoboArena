@@ -7,13 +7,23 @@ RoboArena deploys as two Cloudflare Workers and needs no separate database:
   (`RoomObject`) that runs the same `RoomService`, protocol handler
   (`server/handler.ts`) and schema as the local server, with storage in the
   object's built-in SQLite (`server/sqlStorage.ts`). Players hold hibernatable
-  WebSockets, so an idle room costs nothing and wakes on the next message.
+  WebSockets, so idle rooms can hibernate without closing connections and wake on the next
+  message. Storage/request quotas still apply.
 - **`roboarena`** (config `wrangler.jsonc`) is the Next.js site, built with
   `@opennextjs/cloudflare`. Models, textures and other static files are served
   as Worker static assets.
 
 This replaces the earlier Vercel + Supabase plan. The local profile is
-unchanged: `npm run dev` plus `npm run dev:server` (Node `ws` + SQLite).
+Node `ws` + SQLite. Run `npm run dev:all` for both services; Ctrl+C stops both.
+Individual `npm run dev` and `npm run dev:server` commands remain available.
+The combined command checks ports 3000/3001 before starting and points the UI
+at its local room service. Stop existing services first, or set distinct
+`UI_PORT` and `ROOM_PORT` values. Only one Next.js dev instance can use a
+checkout at a time.
+
+Keep the two production Workers independently deployed so UI changes do not
+redeploy the Durable Object class. Room deployments can disconnect WebSockets,
+so reconnect and durable recovery remain required.
 
 ## How a browser reaches a room
 
@@ -24,8 +34,9 @@ A CreateRoom connects before its code exists, so it uses
 and gets its cached answer instead of a second room. A Durable Object only
 accepts messages for its own code. The local Node server ignores the path.
 
-A Durable Object processes one event at a time and `RoomService` still
-serializes each room, so there is no cross-instance locking. Turn resolution
+A room has one Durable Object identity, and `RoomService` serializes commands
+across async boundaries. Preserve that ordering and transactional storage;
+async event handlers can interleave at awaits. Turn resolution
 runs inside the object (30 s CPU budget per message), never in the front-door
 Worker (10 ms CPU per request on the Free plan).
 

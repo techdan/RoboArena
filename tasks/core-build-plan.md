@@ -13,7 +13,7 @@ phase ordering is ambiguous, use this file.
 
 Phases 1R through 7 and Phases 9-11 are draft-complete; Phase 8 is locally
 complete and its former external-WSS hosting work has moved to the redesigned
-Phase 12.5 Vercel/Supabase deployment gate. The engine now
+Phase 12.5 Cloudflare deployment gate. The engine now
 has binary-realigned primitives, a pure completion-driven turn resolver, and
 named projectile/blast events, per-Team visibility, Scan & Fire, and versioned
 replay recording/verification. The Next.js/PixiJS shell and verified Rubble
@@ -34,7 +34,7 @@ RE audit -> Phase 1R engine realignment -> Phase 1.5 toolchain
          -> renderer -> authoritative room/setup -> planner/online turn loop
          -> 3-/4-player FFA hardening -> Phase 12 resilience
          -> Phase 12.1 presentation polish -> Phase 12.2 local/device candidate
-         -> Vercel + Supabase deployment gate
+         -> Cloudflare Workers + Durable Objects deployment gate
 ```
 
 Phase 3 must preserve fire-time result locking and add deterministic
@@ -203,7 +203,7 @@ After engine/replay stability, follow the product phases in this order:
    Survival victory.
 7. Three-/four-player FFA integration plus local multi-browser/device closure.
 8. After the local release candidate freezes, migrate production authority to
-   Vercel HTTP Functions plus Supabase Postgres/Realtime and run real-network
+   Cloudflare Workers with per-room SQLite-backed Durable Objects and run real-network
    deployment tests.
 
 Use one arena and preset roster until the complete online match loop works.
@@ -244,9 +244,8 @@ playable end to end.
    fully intends to return to). Remaining: the real four-separate-session/
    local functional gate (consolidated into Phase 12.2). The deployed two-network
    repeat belongs to Phase 12.5.
-3. Only after Phase 12.2 freezes, execute Phase 12.5: extract transport-independent
-   command handling, add transactional Supabase Postgres storage, expose Vercel
-   HTTP command/projection routes, use private Supabase Realtime invalidation
-   and advisory Presence with polling fallback, then run concurrency/security,
-   cold-start/redeploy, two-network, four-player, and deployed-iPad gates. No VM
-   or custom production WebSocket host is required.
+3. After Phase 12.2 freezes, close Phase 12.5 acceptance: the shared handler and
+   Cloudflare SQLite-backed room adapter already exist. Run concurrency/security,
+   hibernation/wakeup, reconnect/redeploy, two-network, four-player, and
+   deployed-iPad gates. Keep UI and room Workers independently deployed;
+   no VM or external database is required.

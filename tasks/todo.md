@@ -174,8 +174,8 @@ High-effort review of 36af312 (authoritative turn loop). Five fixes landed:
   three hand-synced lists.
 
 Deferred (tracked for a rooms/matches refactor pass): move the two snapshot
-getters' `resolvePendingTurn` inside `#withLock` before storage goes async
-(Postgres); centralize the 4x-duplicated resolve-and-persist block in a
+getters' `resolvePendingTurn` inside `#withLock` if an async storage adapter is introduced
+(the current Cloudflare adapter uses synchronous SQLite); centralize the 4x-duplicated resolve-and-persist block in a
 `#mutateMatch` helper; drop the O(turns²) replay rebuild in `resolvePendingTurn`.
 Phase 12 storage work: playback-position side table; decide the orphaned
 `locked_orders` table's fate.

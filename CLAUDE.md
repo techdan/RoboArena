@@ -60,6 +60,8 @@ npx vitest run path/to/file.test.ts    # Single test file
 npx vitest run -t "floored Euclidean"  # Tests matching a name
 ```
 
+`dev:all` starts the local UI and room services together; Ctrl+C stops both.
+`dev` and `dev:server` remain available separately.
 `dev`, `build`, and `start` run the Next.js application. Playwright specs are
 retained but their package scripts and CI job are temporarily disabled; use
 manual browser/iPad checks and screenshots for UI validation.

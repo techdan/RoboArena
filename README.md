@@ -25,20 +25,27 @@ free-for-all Survival. See
 - Next.js 16 + React 19 + Tailwind v4
 - PixiJS 8 terrain/movie renderer + GSAP presentation effects
 - Vitest 4 unit tests; retained Playwright specs are temporarily disabled
-- Long-lived WebSocket room service; SQLite local/test storage with Supabase
-  Postgres as the production target
+- Two independent Cloudflare Workers: Next.js UI via OpenNext, and room authority
+  with one SQLite-backed Durable Object per room and hibernatable WebSockets
+- Node WebSockets + SQLite WAL for local development/tests
 
 ## Quick start
 
 ```sh
 npm install
-npm run dev
-npm run dev:server       # second terminal; ws://localhost:3001
+npm run dev:all          # UI :3000 + rooms :3001; Ctrl+C stops both
 npm test
 npm run typecheck
 npm run lint
 npm run build
 ```
+
+Use `npm run dev` and `npm run dev:server` individually when needed. The combined
+command checks both ports and points the UI at its local room service. Stop
+existing services first, or set distinct `UI_PORT` and `ROOM_PORT` values.
+Only one Next.js dev process can use a checkout at a time. On Windows use
+`npm.cmd` if PowerShell blocks `npm.ps1`. See
+[Cloudflare deployment](docs/room-service-deployment.md) for runtime previews.
 
 Playwright specs and reviewed baselines remain in `tests/`, but their package
 scripts and CI job are disabled. Use manual browser/iPad testing and attach

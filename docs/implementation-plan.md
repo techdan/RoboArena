@@ -58,14 +58,17 @@ Browser (one Team/player)                    Authoritative room service
 **Phase 12.5 deployed profile**:
 
 ```text
-Browser (one Team/player)                 Vercel Next.js Functions
-  Next.js/React UI  -- HTTP command -->  validate/authenticate/resolve
-  private projection <-- HTTP fetch --   participant-specific projection
-           ^                                         |
-           | room-changed / presence                 | transaction
-           |                                         v
-  Supabase Realtime <---------------------- Supabase Postgres
-                                             canonical room/match/replay
+Browser (one Team/player)
+  UI <-- pages/assets -- roboarena (Next.js/OpenNext Worker)
+  commands and private projections
+           | WebSocket
+           v
+  roboarena-rooms (routing Worker)
+           |
+           v
+  RoomObject named by room code (one Durable Object per room)
+    RoomService + protocol handler + deterministic resolver
+    built-in SQLite: room/match/orders/results/replay
 
 src/engine/ remains the pure deterministic resolver in both profiles.
 ```
@@ -82,8 +85,8 @@ development and tests; neither profile changes engine or match semantics.
 - `src/app/`, `src/components/` are React UI. They orchestrate planner/renderer.
 - `src/lib/net/` owns the versioned room protocol plus transport adapters. The
   server-side command handler is authoritative: clients never resolve shared
-  turns or receive opponents' unsubmitted plans or hidden state. Supabase
-  Realtime carries invalidation/presence only, never authoritative match data.
+  turns or receive opponents' unsubmitted plans or hidden state. Room objects
+  send only authorized participant-specific projections.
 
 **Determinism contract**: every probabilistic decision in the engine goes
 through a seedable RNG (`createRng(seed)`). Replay =
@@ -153,7 +156,7 @@ Some directories don't exist yet — they appear in their phase. The plan says w
 | Formatter    | Prettier                                                                                             | Standard. `format:check` in CI is enough for v1; pre-commit hooks are optional later.                                                                       |
 | E2E test     | Retained Playwright specs (automation paused)                                                        | Specs/baselines remain available, but package scripts and CI execution are disabled; current UI validation is manual browser/iPad testing with screenshots. |
 | CI           | GitHub Actions                                                                                       | Repo will eventually live on GitHub. Workflow: typecheck + lint + test on push to main; build joins once Next.js lands.                                     |
-| Deploy       | Vercel Next.js Functions + Supabase Postgres/Realtime                                                | Phase 12.5 migrates the local long-lived WS/SQLite profile to stateless HTTP authority, transactional Postgres, and private realtime invalidations; no VM.  |
+| Deploy       | Cloudflare Workers + SQLite-backed Durable Objects                                                | Separate UI and room Workers; per-room SQLite and hibernatable WebSockets reuse shared authority.  |
 | Branching    | **Trunk with frequent commits** (current). PR-based later when multi-agent review is needed.         |
 | Commit style | Conventional-ish; first line ≤ 72 chars; bodies describe _why_ + tests. Co-authored where AI-paired. |
 
@@ -732,9 +735,9 @@ automated four-browser flow are verified. Phase 8 is complete for the local
 profile.
 
 **Migrated deployment work**: the former external-WSS/VM hosting gate is
-superseded by Phase 12.5. That phase replaces the production transport with
-Vercel HTTP Functions plus Supabase Postgres/Realtime, implements shared
-transactional concurrency, and owns the two-real-network deployment checks.
+superseded by Phase 12.5. The Cloudflare adapter is implemented with one
+SQLite-backed Durable Object per room. Runtime recovery and two-real-network
+deployment acceptance remain open.
 
 **Effort**: L.
 
@@ -2081,125 +2084,76 @@ candidate complete**; deployed v1 is Phase 12.5.
 
 ---
 
-### Phase 12.5 — Vercel + Supabase architecture migration and deployment [⬜ V1 DEPLOYMENT GATE]
+### Phase 12.5 — Cloudflare deployment [🟡 IMPLEMENTED / ACCEPTANCE OPEN]
 
-**Goal**: deploy the frozen Phase 12.2 release candidate without a VM or
-long-lived custom room-service host. Vercel owns all application compute;
-Supabase provides durable Postgres and managed Realtime. The migration may
-change transport, storage, concurrency, and presence implementation, but must
-not change protocol meaning, match rules, participant projections, or replay
-bytes.
+**Goal**: deploy online FFA Survival using two independently deployed Workers:
+`roboarena` serves Next.js through OpenNext; `roboarena-rooms` routes WebSockets
+to one SQLite-backed `RoomObject` per room. The adapter exists; this does not
+close the Phase 12.2 local or Phase 12.5 deployed acceptance gates.
 
-**Dependencies**: completed Phase 12.2 local release candidate. Do not begin
-this migration while local polish/evidence is still moving underneath it. Phase
-13 polish is not a dependency unless a specific Phase 12.2 playtest defect is
-explicitly promoted into the v1 gate.
+**Dependencies**: complete Phase 12.2 local release-candidate evidence before
+claiming v1 deployment acceptance. Phase 13 polish is not a dependency unless a
+specific playtest defect is promoted into the v1 gate.
 
 **Deployed architecture contract**:
 
-- Next.js route handlers on Vercel accept schema-validated HTTP commands and
-  return authenticated participant-specific room/match projections;
-- Supabase Postgres is the sole deployed authority for rooms, token hashes,
-  request idempotency, locked orders, pending resolutions, acknowledgements,
-  canonical turns, and replays; SQLite remains the local/test adapter;
-- every gameplay mutation goes through Vercel server code. Browsers never write
-  authoritative game tables or run shared resolution through Supabase APIs;
-- Supabase Realtime Broadcast carries only a room-changed invalidation such as
-  `{ roomCode, revision }`. On receipt, each browser refetches its private
-  projection from Vercel; orders, contacts, events, and match state never enter
-  broadcast payloads;
-- Supabase Presence may supply best-effort online indicators, but presence is
-  never authority for readiness, locking, resolution, acknowledgement,
-  resignation, or seat ownership;
-- the existing opaque rejoin token remains the seat credential. After Vercel
-  validates it, Vercel issues a short-lived room-scoped Realtime JWT; private
-  channel RLS permits that participant to receive Broadcast/Presence only for
-  the authorized room. Clients may publish Presence but not Broadcast;
-- no Vercel WebSocket Function, Redis fan-out layer, VM, container host, sticky
-  process, or in-memory cross-request connection map is required.
+- Keep UI and room Workers independently deployable so UI releases do not
+  redeploy room authority. Browsers connect directly using
+  `NEXT_PUBLIC_ROOM_WS_URL`, baked into the UI build.
+- Route rooms by code and creation retries by deterministic request-id routing.
+  Reject protocol commands for another room.
+- Each object runs shared `RoomService`, `server/handler.ts`, and the pure
+  engine. Built-in SQLite owns room configuration, token hashes, idempotent
+  results, private orders, pending resolution, acknowledgements, and replays.
+- Authenticate seat ownership and validate commands inside the authority.
+  Send participant-specific projections; never broadcast hidden orders/state.
+  Presence is advisory, never authority for locks, readiness, or ownership.
+- Use hibernatable WebSockets. Rebuild presence from serialized socket
+  attachments after wakeup and reload durable state from SQLite.
+- Preserve per-room serialization and transactional persistence. Async handlers
+  can interleave at awaits; object identity alone does not replace ordering.
+- Persist pending seed/nonce/orders before resolution; recover deterministically
+  after interruption without duplicate canonical turns.
+- Keep Node WebSocket/SQLite WAL for local development and tests. No VM or
+  external production database is required.
 
-**Transactional storage and exactly-once work**:
+**Implemented files**:
 
-- replace `RoomService.#locks` in the deployed path with a Postgres row lock
-  (`SELECT ... FOR UPDATE`) or transaction-scoped advisory lock per room;
-- make room/match revision monotonic and use it for conditional writes and
-  client refresh suppression;
-- commit the mutation and its idempotent `(principal, requestId)` response in
-  one transaction; enforce unique locked-order and canonical-turn keys;
-- preserve the existing durable pending-resolution pattern: transactionally
-  persist seed, nonce, and combined orders before running the pure resolver,
-  then apply the result only when the pending nonce/revision still matches.
-  Concurrent Functions may compute the same deterministic candidate, but only
-  one may commit it;
-- emit the room-changed invalidation only after the authoritative transaction
-  commits. A failed broadcast cannot lose state and is repaired by refetch;
-- preserve the previous canonical room state if resolution or commit fails and
-  return a safe error id without exposing hidden data.
+- `worker/index.ts`, `worker/routing.ts` — routing and RoomObject lifecycle.
+- `server/handler.ts`, `server/rooms.ts` — shared protocol and authority.
+- `server/store.ts`, `server/sqlStorage.ts` — schema and DO SQLite adapter.
+- `worker/wrangler.jsonc` — room binding and SQLite class migration.
+- `wrangler.jsonc`, `scripts/deploy-site.mjs` — independent OpenNext deployment.
 
-**HTTP + Realtime client migration**:
+**Remaining runtime and security acceptance**:
 
-- extract the current WebSocket message dispatcher into a transport-independent
-  command handler so local WS tests and Vercel HTTP routes exercise the same
-  schemas and room transitions;
-- replace the deployed `RoomSocket` path with an HTTP request adapter while
-  preserving the existing typed message/request-id contract and, where useful,
-  the `requestOnce()` call shape to limit component churn;
-- add a private Realtime subscription adapter that refetches after subscribe,
-  reconnect, tab focus/visibility return, and room-changed notifications;
-- add a slow 10–15 second revision poll while a room is actively waiting so a
-  missed or delayed Realtime message affects latency only, never correctness;
-- writes return the caller's fresh projection immediately; other participants
-  refresh through Broadcast or the polling fallback;
-- reconnect UI distinguishes HTTP reachability from Realtime notification
-  health. A temporary Realtime failure must degrade to polling rather than make
-  the match unusable.
-
-**Expected files**:
-
-- `src/app/api/rooms/command/route.ts` — authenticated command endpoint;
-- `src/app/api/rooms/[code]/snapshot/route.ts` — private projection/refetch;
-- `src/app/api/rooms/[code]/realtime-token/route.ts` — short-lived scoped JWT;
-- `server/command-handler.ts` — transport-independent protocol dispatch;
-- `server/postgres-storage.ts` — async transactional Postgres adapter;
-- `src/lib/net/http-client.ts`, `src/lib/net/realtime.ts` — deployed transport;
-- `supabase/migrations/` — room/idempotency/locked-order schema, indexes,
-  Realtime trigger, and private-channel RLS policies.
-
-**Migration and security tests**:
-
-- run the existing room/match/projection/replay contract suite against SQLite
-  and Postgres adapters;
-- race duplicate start, submit, lock, resolve, acknowledge, resign, playback,
-  and resume requests across independent handler instances; exactly one
-  canonical transition may commit;
-- prove a client cannot subscribe to another room, publish a fake Broadcast,
-  read database tables directly, or obtain another participant's projection;
-- inspect Broadcast payload fixtures/traffic to prove they contain revision
-  invalidation only and no private orders, contacts, events, or token material;
-- drop/delay Broadcast messages and restart browser subscriptions; focus,
-  reconnect, and polling must converge on the current canonical revision;
-- verify an ordinary Vercel cold start or redeploy requires no special recovery
-  beyond loading the committed Postgres state.
+- Exercise room/match/projection/replay contracts in the Cloudflare runtime,
+  including concurrent duplicate start/lock/acknowledge/resume requests.
+- Verify exactly-once transitions, cross-room and invalid-token rejection,
+  private orders, and hidden-state filtering.
+- Hibernate and wake rooms; verify attachments, presence, ownership, and state.
+- Redeploy room code and verify reconnect, request retries, unseen-turn playback,
+  and pending-resolution recovery. Room deployments can disconnect WebSockets;
+  hibernation alone must not disconnect them.
+- Deploy UI-only changes independently and verify room authority stays usable.
+- Validate failed resolution/recovery without leaking private state or corrupting
+  the previous canonical turn.
 
 **Deployment and real-network gate**:
 
-- apply checked-in migrations to a hosted Supabase project and configure only
-  server-side Postgres/signing credentials in Vercel; publishable Realtime
-  configuration may be exposed, but database/service secrets may not;
-- deploy one Next.js application to Vercel; there is no second room-service
-  deployment or `NEXT_PUBLIC_ROOM_WS_URL`;
-- verify private Realtime subscription, polling fallback, Vercel cold
-  start/redeploy, durable rejoin ownership, private orders, and unseen-turn
-  playback across two real networks/devices;
-- complete one full four-player match without state, result, replay, projection,
-  or visibility divergence, then repeat the critical room-to-results path on
-  physical iPad Safari against the deployed application.
+- Deploy the room Worker with its SQLite class migration, then the UI with the
+  correct room URL. Keep deployment credentials out of browser code.
+  See `docs/room-service-deployment.md` for commands.
+- Complete a four-player match across two real networks/devices, including
+  leave/rejoin, unseen-turn playback, replay verification, and results.
+- Repeat the critical room-to-results path on physical iPad Safari.
+- Record runtime recovery and quota observations; local Node tests and deployment
+  configuration alone do not establish deployed acceptance.
 
-**Acceptance gate**: Vercel is the only application host; Supabase Postgres and
-private Realtime are the only deployed state/realtime services; no VM is
-required; concurrency/idempotency and hidden-information tests pass; reconnect
-and missed-notification recovery pass; and the two-network four-player/iPad
-checks pass. Passing this phase means **online FFA Survival v1 deployed**.
+**Acceptance gate**: both Workers operate correctly, room SQLite survives
+runtime restarts, privacy/idempotency/reconnect checks pass, and two-network
+four-player/physical-iPad evidence is recorded. Passing this gate means
+**online FFA Survival v1 deployed**.
 
 **Effort**: XL.
 
@@ -2559,7 +2513,7 @@ snapshots.**
 | State kind                                                          | Where it lives                                                                                               | Mutability                                     | Notes                                                         |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------- |
 | **Engine state** (`MatchState`, accepted `TurnOrders`, `ReplayLog`) | Server room process                                                                                          | Immutable; engine returns new instances        | Canonical source of truth                                     |
-| **Server-authoritative room/match state**                           | Server memory cache backed by transactional storage (SQLite local/test; Supabase Postgres production target) | Mutated only by validated protocol transitions | v1 authority, async recovery, and hidden-information boundary |
+| **Server-authoritative room/match state**                           | Server memory cache backed by transactional storage (SQLite WAL locally; Durable Object SQLite deployed) | Mutated only by validated protocol transitions | v1 authority, async recovery, and hidden-information boundary |
 | **Client UI state** (planner draft, selected robot, dialog open)    | Zustand stores                                                                                               | Mutable; React subscribes via hooks            | Per-tab, per-session                                          |
 | **Client persistent state** (settings, rejoin token)                | Zustand + localStorage (`zustand/middleware/persist`)                                                        | Mutable; auto-synced to localStorage           | Token restores only the owned room seat                       |
 | **Renderer state** (Pixi sprite positions, tweens, current frame)   | Pixi-internal                                                                                                | Mutable; React reads only via refs             | Animation; not in Zustand                                     |
@@ -2641,57 +2595,34 @@ FirstTimeHint local key // (Phase 11.5) whether planner basics were dismissed
 ## 9. Persistence model
 
 **v1 locked**: no accounts, but asynchronous rooms require durable storage.
-Use Supabase Postgres for the Phase 12.5 deployed profile. SQLite WAL remains
-the zero-setup local/test adapter; it must not be deployed inside a Vercel
-Function. Store room
+Use each room Durable Object's built-in SQLite for the deployed profile.
+SQLite WAL remains the zero-setup Node local/test adapter. Persist room
 configuration/state, token hashes, accepted orders, per-player
-`seenThroughTurn`, canonical turn results, and replay digests transactionally.
-The browser stores only settings, room references, and opaque rejoin tokens;
-completed replays can be exported as JSON.
+`seenThroughTurn`, canonical results, and replay digests.
+The browser stores settings, room references, opaque rejoin tokens, and local
+planning drafts; completed replays can be exported as JSON.
 
-Vercel server-side route handlers are the only deployed authoritative database
-client. Browsers receive only participant-specific HTTP projections and private
-Supabase Realtime invalidations/presence. Database URLs, service credentials,
-and Realtime-signing credentials are server-only. Room semantics must remain
-independent of transport and storage adapters.
+Only room authority accesses its database. Browsers send validated commands and
+receive participant-specific projections over WebSockets. Deployment credentials
+stay outside browser code. Room semantics are shared across both adapters.
 
 ### What lives where
 
 | Kind                                        | Where                                                              | Lifetime                                                                  |
 | ------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| Active rooms/matches                        | Supabase Postgres deployed; SQLite in local/test profile           | Indefinite; no automatic deletion. A player may resign a match explicitly |
+| Active rooms/matches                        | Durable Object SQLite deployed; SQLite WAL locally           | Indefinite; no automatic deletion. A player may resign a match explicitly |
 | Own room rejoin token                       | Client localStorage                                                | Until room expires or storage is cleared                                  |
-| Canonical turn/replay data                  | Supabase Postgres; completed export JSON                           | Room lifetime; export is player-owned                                     |
+| Canonical turn/replay data                  | Durable Object SQLite; completed export JSON                           | Room lifetime; export is player-owned                                     |
 | Saved teams                                 | v1 built-in presets; post-v1 local/shared library                  | Presets only in v1                                                        |
 | User settings                               | Client localStorage (`useSettingsStore` with `persist` middleware) | Until cleared                                                             |
 | Participant token (anonymous room identity) | Client localStorage                                                | Per room; opaque and server-issued                                        |
 | Last-played-config                          | Client localStorage                                                | Until overwritten                                                         |
 
-### Post-v1 shared-storage schema sketch
+### Post-v1 shared libraries
 
-```sql
-CREATE TABLE replays (
-  id            TEXT PRIMARY KEY,            -- 10-char nanoid
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  config        JSONB NOT NULL,              -- GameConfig
-  data          JSONB NOT NULL,              -- ReplayLog
-  format_version INT NOT NULL DEFAULT 1,
-  owner_token   TEXT,                        -- anonymous identity
-  team_names    TEXT[] NOT NULL              -- denormalized for listing
-);
-
-CREATE TABLE teams (
-  id          TEXT PRIMARY KEY,
-  owner_token TEXT NOT NULL,
-  name        TEXT NOT NULL,
-  data        JSONB NOT NULL,                -- team composition
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_replays_owner ON replays(owner_token);
-CREATE INDEX idx_teams_owner   ON teams(owner_token);
-```
+Shared replay/team libraries remain deferred. Choose their cross-room indexing
+and storage design when scheduled; they do not require an external database for
+v1. The current room schema lives in `server/store.ts`.
 
 ### v1 exactly-once resolution storage rule
 
@@ -2705,16 +2636,11 @@ double RNG consumption, score, or replay entries.
 
 ### v1 local database setup
 
-The Supabase CLI reports the local connection string after `npx supabase start`.
-The default is:
-
-```
-DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
-```
-
-Keep SQL migrations in `supabase/migrations/`. The room service reads
-`DATABASE_URL` only on the server. Local and hosted Supabase projects use the
-same migrations; only the connection string changes.
+Run `npm run dev:all` for the UI and Node room service.
+The service creates `data/roboarena.sqlite` automatically; set
+`ROOM_DATABASE_PATH` to choose another database. No database service is needed.
+Run `npm run dev:rooms -- --port 8788` for a Cloudflare runtime preview with
+separate Wrangler-managed storage; it does not import Node or production rooms.
 
 ### Post-v1 shared-library API endpoints
 
@@ -3015,7 +2941,7 @@ post-v1. iPad touch support is part of the v1 ship gate.
 | Stealth × Scan-and-Fire interaction                | Post-main-game Phase 14         | Do not introduce it into Phase 4 or any Phase 1-11 acceptance gate                                                                                                 |
 | Arena import accuracy                              | Phase 6                         | Verify generated row-major MAP output and exact generated home rectangles                                                                                          |
 | iPad touch playability                             | local/deployed gates (§12/12.5) | Validate the complete loop locally and then against the deployed app on real iPadOS Safari in landscape; phones and native apps remain post-v1                     |
-| Serverless transport/reliability                   | Phase 12.5                      | Vercel HTTP commands + private Supabase Realtime invalidations/presence, with Postgres authority and polling fallback; no custom long-lived WS host                |
+| Serverless transport/reliability                   | Phase 12.5                      | Hibernatable WebSockets and per-room Durable Object SQLite; reconnect, wakeup, and redeploy recovery                |
 | Absent player stalls orders                        | Inherent asynchronous tradeoff  | Show exactly who is pending; support voluntary resign/host abandonment; do not invent AI orders or silent auto-forfeits in v1                                      |
 | Replay format breaking changes                     | Phase 5+                        | Version 1 rejects unknown versions; add migrations and old-fixture CI when version 2 exists (§9)                                                                   |
 | Named weapon mapping for binary damage/fire tables | Closed in Phase 1R              | Selector dispatch and live callers are source-locked in the claim ledger                                                                                           |
@@ -3032,9 +2958,9 @@ post-v1. iPad touch support is part of the v1 ship gate.
 | Account system                                     | Out of v1                       | No accounts; opaque server-issued rejoin token owns one room seat                                                                                                  |
 | Achievements / progression                         | Out of v1                       | Original had none; matches are standalone                                                                                                                          |
 | Visual regression testing                          | Out of v1                       | Add when art breakage actually causes pain                                                                                                                         |
-| Server scaling                                     | Out of v1                       | Stateless Vercel handlers plus Supabase Postgres/Realtime are friend-scale; multi-region tuning and production-scale load work remain later                        |
+| Server scaling                                     | Out of v1                       | Per-room Durable Objects isolate match coordination; production-scale load work remains later                        |
 | Spectator / live spectating                        | Out of v1                       | Public replay URLs cover the main case                                                                                                                             |
-| Hosting platform choice                            | Closed for Phase 12.5           | Vercel hosts Next.js application compute; Supabase hosts Postgres and Realtime; no VM or custom WebSocket host                                                     |
+| Hosting platform choice                            | Closed for Phase 12.5           | Two Cloudflare Workers: Next.js/OpenNext UI and SQLite-backed room Durable Objects; no VM                                                     |
 | Original-game source files                         | Cleanup                         | Keep manual dumps, screenshots, and original packages local and gitignored; publish summarized research notes only                                                 |
 
 ---
@@ -3186,7 +3112,7 @@ All movie durations below scale with playback speed (`speed` divides them), so
 | 12      | ✅ IMPLEMENTED                     | L      | Local resilience, projection validation, recovery UI, support ids, and idempotency/trust-boundary coverage                                                           |
 | 12.1    | ✅ IMPLEMENTED                     | S–M    | Bounded v1 presentation polish for home/setup, match-flow context, authorized movie handoff, and Final Ceremony/results                                              |
 | 12.2    | ⬜ MANUAL GATE                     | S      | Automated preflight plus local visual, four-session, restart, desktop, and physical-iPad release-candidate evidence                                                  |
-| 12.5    | ⬜ V1 DEPLOYMENT GATE              | XL     | Vercel HTTP authority + Supabase Postgres/Realtime migration, concurrency, security, and real-network validation                                                     |
+| 12.5    | 🟡 IMPLEMENTED / ACCEPTANCE OPEN              | XL     | Cloudflare adapter implemented; runtime recovery, security, and real-network acceptance open                                                     |
 | 13      | ⏸ POST-v1                          | L      | Core-battle polish, art refinement, usability enhancements, and expanded performance work                                                                            |
 | 13.5    | ⏸ POST-v1 CORE BATTLE              | L      | Online alliance and shared-Side modes on separate devices                                                                                                            |
 | 14      | ⏸ POST-MAIN-GAME                   | L      | Stealth class gameplay, visibility, Scan & Fire interactions, setup, and tests                                                                                       |
@@ -3196,8 +3122,8 @@ All movie durations below scale with playback speed (`speed` divides them), so
 **Critical path to v1 online FFA**: RE mapping pass → 1R → 1.5 → 2 → 3 → 4 →
 5 → 6 → 7 → 8 → 9 → 10 → 11 → 11.5 → 11.6 → 11.7 → 11.8 → 11.8.1 → 11.8.2 →
 12 resilience → 12.1 bounded presentation polish → 12.2 local release
-candidate → 12.5 Vercel/Supabase deployment. Phase 12.2 freezes gameplay/UX
-locally before Phase 12.5 changes transport and storage. The concise
+candidate → 12.5 Cloudflare deployment acceptance. Phase 12.2 freezes gameplay/UX
+locally before Phase 12.5 closes Cloudflare runtime and deployment acceptance. The concise
 gate-by-gate sequence is in `tasks/core-build-plan.md`. Phase 13 presentation
 polish and Phases 13.5–16 are post-v1 and are not on this path unless a specific
 Phase 12.2 defect is explicitly promoted. The post-v1 core-battle sequence is

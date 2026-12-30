@@ -58,7 +58,7 @@ Deferred deliberately:
 - Full original weapon-system parity. v1 uses the core weapon set currently represented in `catalog.ts`; do not add extra original weapon systems without a new phase.
 - Production-scale database operations, accounts, observability, deployment
   automation, and full help/tutorial systems. Durable v1 room persistence is
-  required; production uses managed Postgres without adding account features.
+  required; production uses each room Durable Object's built-in SQLite without adding account features.
 
 ### Closed audit boundary and deferred content
 

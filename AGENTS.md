@@ -61,8 +61,8 @@ as Phase 12.5; Phase 1.5 tooling is complete:
 - Event-driven movie playback supports deterministic scrub/step/play, speed, and idle compression.
 - The authoritative WebSocket room service, SQLite WAL local/test storage, and
   2-4 player setup UI are built. They remain the Phase 12–12.2 local profile. Phase
-  12.5 migrates production authority to Vercel HTTP Functions plus Supabase
-  Postgres/Realtime; no VM or custom production WebSocket host is planned.
+  12.5 uses separate Cloudflare UI and room Workers, with one SQLite-backed
+  Durable Object per room and hibernatable WebSockets.
 - The movement/posture/scan planner, exact per-selector timeline preview,
   tick-cost routing, versioned/reload-safe local draft recovery, direct
   legal-prefix editing, undo/redo, firing dialogs, repeat fire, authorized
@@ -84,7 +84,7 @@ as Phase 12.5; Phase 1.5 tooling is complete:
   presentation polish are implemented. Phase 12.2 owns manual visual review,
   a local four-session match, local restart/rejoin, desktop regression, and
   physical iPad Safari as the local release-candidate evidence gate. Phase 12.5
-  then owns the Vercel/Supabase migration and deployed two-network acceptance.
+  then owns the Cloudflare runtime validation and deployed two-network acceptance.
 
 The UI stack is Next.js 16, React 19, Tailwind CSS v4, PixiJS, GSAP, and lucide-react;
 Phase 9 uses an immutable local reducer; Zustand is not required yet.
@@ -110,7 +110,9 @@ Current scripts:
 - `npm run typecheck` - `tsc --noEmit`.
 - `npm run lint` - ESLint plus engine nondeterminism bans.
 - `npm run format:check` - Prettier verification.
-- `npm run dev` - run the Next.js development server.
+- `npm run dev:all` - start UI and room services; Ctrl+C stops both.
+- `npm run dev` - run only the Next.js development server.
+- `npm run dev:server` - run only the local room service.
 - `npm run build` - build the production Next.js application.
 - `npm run start` - serve the production Next.js build.
 
@@ -137,14 +139,15 @@ Future architecture:
 - `src/renderer/` consumes `ResolutionEvent[]` and animates the movie, likely through PixiJS.
 - `src/app/` and `src/components/` host the Next.js/React UI.
 - `src/lib/net/` owns the v1 typed room protocol plus local-WS and deployed
-  HTTP/Realtime transport adapters; `server/` owns transport-independent
+  Cloudflare WebSocket transport adapters; `server/` owns transport-independent
   authoritative room/match orchestration.
 
-Phase 12.5 deployment uses Vercel for Next.js application compute and Supabase
-for production Postgres plus private Realtime invalidation/Presence. Browsers
-send gameplay mutations only to Vercel and refetch participant-specific
-projections after Realtime invalidations. Never expose database URLs, service
-credentials, or signing credentials to browser code.
+Phase 12.5 uses two independently deployed Cloudflare Workers: Next.js via
+OpenNext and the room service in `worker/`. Each room is one SQLite-backed
+Durable Object running the shared `RoomService` and protocol handler. Browsers
+send commands over WebSockets and receive participant-specific projections.
+Keep private orders and hidden state inside the authority and deployment
+credentials outside browser code. See `docs/room-service-deployment.md`.
 
 Dependency direction is one way: UI/planner/renderer may import engine code; engine must not import them.
 

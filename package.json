@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:all": "node scripts/dev-local.mjs",
     "dev:server": "tsx watch server/index.ts",
     "build": "next build",
     "start": "next start",
