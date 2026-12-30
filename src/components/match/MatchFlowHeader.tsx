@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { MatchSnapshotMessage } from "../../lib/net/protocol";
 import { FieldGuideButton } from "../help/HelpProvider";
+import { SoundControl } from "../sound/SoundControl";
 
 /** Slim match bar: who you are, which room, which turn, and that the server holds the state. */
 export function MatchFlowHeader({
@@ -50,11 +51,14 @@ export function MatchFlowHeader({
         </span>
       )}
       {children}
-      <span className="site-matchbar-saved" title={`Match ${matchId}`}>
-        <ShieldCheck size={14} aria-hidden="true" /> Room state saved
+      <span className="site-matchbar-tools">
+        <span className="site-matchbar-saved" title={`Match ${matchId}`}>
+          <ShieldCheck size={14} aria-hidden="true" /> Room state saved
+        </span>
+        {devices}
+        <FieldGuideButton />
+        <SoundControl />
       </span>
-      {devices}
-      <FieldGuideButton />
     </header>
   );
 }

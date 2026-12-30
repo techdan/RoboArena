@@ -33,11 +33,16 @@ This writes `out/sound-review/` (ignored by git):
 ## Use it on a screen
 
 ```tsx
-<SoundControl />; // mute button and volume panel
-<SoundControl compact />; // one button, with mute inside the panel
+<SoundControl />; // mute button and volume panel, last in the page's header
 playInterfaceSound("order-added"); // any button; safe when sound is off
 useMovieSound(feed, story.timeline, arena); // the whole turn movie
 ```
+
+The match page keeps audio ready for as long as it is open (`useSoundReady` in
+`MatchGate`), so a sound carries on when one screen gives way to the next.
+`matchSounds.ts` decides which change in a match is heard: orders locked, a movie
+that becomes ready while the page is open, and a win. Nothing is heard for hover,
+selection or dragging.
 
 The movie needs nothing more: `feed` tells the soundtrack about beats, jumps,
 speed and slow motion, where a tile is on screen, and what time it is for the

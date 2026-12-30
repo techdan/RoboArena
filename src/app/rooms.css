@@ -185,20 +185,21 @@
   background: var(--site-deck);
 }
 
-/* With turns to rewatch, a tablet's match bar needs the room of its less useful words. */
-@media (max-width: 1280px) {
+/* With turns to rewatch, the match bar needs the room of its less useful words. */
+@media (max-width: 1500px) {
+  .site-matchbar:has(.site-reel) .site-matchbar-saved {
+    display: none;
+  }
+}
+
+@media (max-width: 1439px) {
   .site-matchbar:has(.site-reel) {
     column-gap: 13px;
   }
 
-  .site-matchbar:has(.site-reel) .site-matchbar-saved,
   .site-matchbar:has(.site-reel) .site-matchbar-room,
   .site-matchbar .site-reel .site-label {
     display: none;
-  }
-
-  .site-matchbar .site-reel {
-    margin-right: auto;
   }
 
   .site-matchbar:has(.site-reel) .site-matchbar-team {
@@ -212,6 +213,30 @@
   .site-matchbar:has(.site-reel) .site-matchbar-team .site-lamp {
     display: inline-block;
     margin-right: 8px;
+  }
+}
+
+/* The smallest tablets: one row each for the lobby's header and the match bar,
+   where the list already marks the turn on screen. */
+@media (max-width: 1100px) {
+  .site-lobby .site-header-nav {
+    gap: 4px;
+  }
+
+  .site-lobby .site-header-nav .site-button {
+    padding-inline: 10px;
+  }
+
+  .site-matchbar:has(.site-reel) {
+    column-gap: 10px;
+  }
+
+  .site-matchbar:has(.site-reel) .site-turnplate {
+    display: none;
+  }
+
+  .site-matchbar:has(.site-reel) .site-matchbar-team {
+    max-width: 130px;
   }
 }
 

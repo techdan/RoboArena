@@ -8,6 +8,7 @@ import { BootCampLink } from "../help/BootCampPrompt";
 import { FieldGuideButton } from "../help/HelpProvider";
 import { RoomCode } from "../site/RoomCode";
 import { SiteHeader } from "../site/SiteHeader";
+import { SoundControl } from "../sound/SoundControl";
 import { TeamColorPicker } from "../site/TeamColorPicker";
 
 /** For a device without a seat: join as a new team, or open a seat held on another device. */
@@ -65,6 +66,7 @@ export function ClaimSeat({
       <SiteHeader>
         <BootCampLink returnTo={`/room/${code}`} />
         <FieldGuideButton />
+        <SoundControl />
       </SiteHeader>
       <div className="site-center">
         <section className="site-panel site-claim" aria-labelledby="claim-title">

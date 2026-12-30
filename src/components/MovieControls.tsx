@@ -3,7 +3,6 @@
 import { ListChecks, Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 import { formatClock } from "../lib/explain/events";
 import { CameraControls } from "./CameraControls";
-import { SoundControl } from "./sound/SoundControl";
 
 export type MovieSpeed = 0.5 | 1 | 2 | 4;
 
@@ -91,7 +90,6 @@ export function MovieControls(props: MovieControlsProps) {
         >
           <SkipForward aria-hidden="true" className="size-4" />
         </button>
-        <SoundControl compact opens="up" align="start" />
       </div>
 
       <div className="movie-track">

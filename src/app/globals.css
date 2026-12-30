@@ -197,6 +197,8 @@ canvas {
 }
 
 .movie-shell {
+  /* Its layers stay inside it, so a panel from the header opens above them. */
+  isolation: isolate;
   width: fit-content;
   overflow: hidden;
   border: 1px solid var(--site-line-2);
