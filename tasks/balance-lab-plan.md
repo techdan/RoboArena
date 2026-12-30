@@ -174,6 +174,9 @@ The owner chose tuned rules as the default, with the original's numbers as
   - [ ] Field Guide and Boot Camp (`src/lib/help/content.ts`, `bootCamp.ts`) show
         the numbers of the match they are opened from, and the tuned ones
         elsewhere.
+  - [ ] "Why your shots missed" in the movie (`src/lib/explain/missReasons.ts`):
+        pass the match's rules through `buildTurnStory` in place of the four
+        constants it reads now.
   - [ ] `defaultScanSettings`: 10 for the three guns, unchanged for explosives.
   - [ ] Tests: a stored revision 5 match keeps its rules across a restart; both
         choices create, resolve and verify; the guide matches the rules.

@@ -4,10 +4,10 @@ Two numbers differ from the original. Everything else plays exactly as in
 "Classic" (revision 5). The baseline they answer is `baseline-2026-12-30.md`;
 `docs/balance-lab.md` explains the bots and the terms.
 
-| Number              | Original | Tuned | Why                                               |
-| ------------------- | -------- | ----- | ------------------------------------------------- |
-| Rifle damage        | 10–17    | 22–29 | Four Rifles won 20-36% against the standard roster |
-| Missile robot armor | 100      | 130   | Four Missile robots won 12-26%                    |
+| Number              | Original | Tuned | Does the original show it?                                       |
+| ------------------- | -------- | ----- | ---------------------------------------------------------------- |
+| Rifle damage        | 10–17    | 22–29 | Not on its robot dialog; known from the program itself           |
+| Missile robot armor | 100      | 130   | **Yes**: "Armor: 100" on its robot dialog, and beside the robot |
 
 The Rifle is also the Missile robot's second gun, so the first change helps both.
 
@@ -15,10 +15,62 @@ It keeps the original's idea of each gun: the Rifle still fires slowest, but now
 each hit counts. The Missile robot is no longer as fragile as the Auto, though
 the Rifle robot (140) still has the most armor.
 
-## What changes
+## What changes, over all 24 maps
 
-Win rate of the first roster, from 38,160 matches on the same seeds under both
-rulesets (30 blocks per match-up, seed `release`, commit `4e032fa`):
+Win rate of four of one class against the standard roster, original → tuned.
+82,944 matches, 8 blocks per match-up on every map, seed `release`, commit
+`de665e2`. The "±" is taken from the spread between maps.
+
+|         | rush            | hold            | cover           |
+| ------- | --------------- | --------------- | --------------- |
+| Rifle   | 32% → 44% ±3.8  | 34% → 44% ±2.7  | 30% → 44% ±3.6  |
+| Burst   | 50% → 39% ±5.2  | 63% → 55% ±2.4  | 50% → 42% ±4.3  |
+| Auto    | 52% → 43% ±5.2  | 64% → 56% ±3.0  | 51% → 43% ±4.5  |
+| Missile | 27% → 50% ±6.1  | 28% → 46% ±2.3  | 26% → 48% ±2.7  |
+
+What each number does alone, in points of win rate:
+
+|         | Rifle damage alone (rush / hold / cover) | Armor on top of it (rush / hold / cover) |
+| ------- | ---------------------------------------- | ---------------------------------------- |
+| Rifle   | +16.4 ±3.0 / +12.8 ±2.0 / +16.0 ±2.2     | -4.8 ±1.2 / -3.3 ±1.0 / -2.5 ±1.3        |
+| Burst   | -6.5 ±1.8 / -5.2 ±1.3 / -4.8 ±1.2        | -4.1 ±0.9 / -3.2 ±1.4 / -3.3 ±1.2        |
+| Auto    | -5.5 ±1.8 / -4.4 ±0.8 / -5.5 ±1.3        | -3.5 ±0.9 / -3.4 ±1.2 / -2.5 ±1.0        |
+| Missile | +10.1 ±2.4 / +8.4 ±1.4 / +9.6 ±1.9       | +12.3 ±1.8 / +9.2 ±2.5 / +12.0 ±1.7      |
+
+Armor lowers the other classes because the standard roster they face contains a
+Missile robot too. With the Rifle change alone, four Missile robots would still
+win only 36-37%.
+
+- Every class now averages 44-48% over all maps and styles. Before, it was 32%
+  (Rifle), 54% (Burst), 56% (Auto) and 27% (Missile).
+- Four of one class now usually does a little worse than the mixed standard
+  roster. That is a good place to be: a mixed team is worth building.
+- Under the original rules, Rifle and Missile robots are clearly weak on all 24
+  maps. Under the tuned rules most of that is gone.
+
+### Single maps still favour a class
+
+Taking each class on each map, all styles together:
+
+|                              | Original | Tuned   |
+| ---------------------------- | -------- | ------- |
+| Range over 96 combinations   | 16-69%   | 33-60%  |
+| Outside 40-60%               | 63 of 96 | 20 of 96 |
+| Average distance from even   | 14 points | 6 points |
+
+- **Charging Missile teams are strong on large maps with long streets.** When
+  both sides use `rush`, four Missile robots win 74% ±8 on Suburb Four, 73% ±12
+  on Computer Four, 69% ±10 on Suburb Eight and 68% ±4 on Suburb Five. With `hold`
+  or `cover` on Suburb Four, Suburb Five and Computer Four they win 44-55%.
+- **They are weak on others**: 33% on Rubble Five and 37% on Rubble Four.
+- So less armor would trade one set of maps for another. The maps differed as
+  much before, only around a lower average.
+- Auto and Burst fall to 33-36% on Rubble Six and Suburb Four.
+
+## The first measurement, on Rubble Two
+
+The numbers were chosen here. These 38,160 matches (30 blocks per match-up, seed
+`release`, commit `4e032fa`) also pit the classes against each other:
 
 |                     | rush            | hold            | cover           |
 | ------------------- | --------------- | --------------- | --------------- |
@@ -33,14 +85,23 @@ rulesets (30 blocks per match-up, seed `release`, commit `4e032fa`):
 | Missile vs Burst    | 5% → 43% ±4.6   | 23% → 44% ±4.3  | 27% → 53% ±5.0  |
 | Missile vs Auto     | 7% → 50% ±5.2   | 26% → 45% ±3.5  | 27% → 51% ±4.3  |
 
-- The spread shrinks from 5-89% to 39-58%, and all three styles agree on the
-  direction. Of the 27 match-ups that contain a changed robot, 24 moved clearly
-  after correcting for the 431 numbers compared.
-- Four of one class now usually does a little worse than the mixed standard
-  roster. That is a good place to be: a mixed team is worth building.
-- On two other maps (12 blocks each) the four classes against the standard
-  roster go from 18-69% to 37-63% (Suburb One) and from 22-65% to 42-60%
-  (Computer Six).
+On this map the spread shrinks from 5-89% to 39-58%. Of the 27 match-ups that
+contain a changed robot, 24 moved clearly after correcting for the 431 numbers
+compared.
+
+## Home corners
+
+All 24 maps together, equal teams, original → tuned on the same seeds (8 blocks).
+Even is 50%:
+
+|       | NW              | NE              | SE              | SW              |
+| ----- | --------------- | --------------- | --------------- | --------------- |
+| rush  | 53% → 54% ±6.0  | 46% → 46% ±6.0  | 49% → 49% ±5.7  | 51% → 50% ±4.6  |
+| hold  | 52% → 52% ±2.7  | 51% → 51% ±2.8  | 47% → 48% ±2.2  | 50% → 49% ±3.0  |
+| cover | 51% → 52% ±7.0  | 51% → 51% ±6.9  | 45% → 46% ±5.7  | 52% → 51% ±4.1  |
+
+The tuned rules do not move the corners. On Rubble Two alone they stay lopsided:
+in `rush` NW wins 74% ±7.3 before and 79% ±6.8 after.
 
 ## What does not change
 
@@ -109,9 +170,8 @@ are unknown.
 
 - **Explosives.** Friendly fire takes 7-11% of blast damage when players check
   who is in the blast. The planner's warnings will do more than a rule change.
-- **Corners.** They even out over all 24 maps (46-54% with the tuned rules, 8
-  blocks per match-up). The maps that favour a corner need a map fix, or random
-  seats, not a rule.
+- **Corners.** They even out over all 24 maps (table above). The maps that favour a
+  corner need a map fix, or random seats, not a rule.
 - **Match length.** This is the one limit that `check` fails. Aggressive matches on Rubble Two take 2.2 turns, under the
   lab's own lower limit of 2.5 (`rulesets/targets.json`), with either ruleset.
   Making them longer means weakening every gun, a much larger change that should
@@ -122,6 +182,8 @@ are unknown.
 
 ## Limits
 
-The limits of the baseline apply here too: these are bots, mostly on one map,
-with the Standard formation and 15-second turns. Zap, Time Bombs, Self Destruct
+The limits of the baseline apply here too: these are bots, with the Standard
+formation and 15-second turns. Class strength and corners were measured on every
+map; scan distance, habits and match-ups between two single classes only on
+Rubble Two. Zap, Time Bombs, Self Destruct
 and Beginner were not measured.

@@ -66,10 +66,16 @@ both played by `cover`. A **suite** is a group of cells:
 | `no-explosives` | The same without missiles and grenades                         |
 | `styles`        | Does the better style win?                                     |
 | `rosters`       | Four of one class against the standard roster and each other   |
+| `roster-maps`   | Four of one class against the standard roster on all 24 maps   |
 | `traits`        | What each habit is worth                                       |
 | `scan-distance` | What a fixed scan distance is worth                            |
 | `maps`          | Corners and match length on all 24 maps                        |
 | `four-player`   | Four equal teams                                               |
+
+`roster-maps` is as much work as all the others together, so `baseline` plays it
+only when asked: `baseline --suite roster-maps --blocks 8`. Run it before you ship
+a change to a class. One map is not enough: the first tuned numbers looked even on
+Rubble Two while four charging Missile robots won 74% on Suburb Four.
 
 Cells are played in **blocks**. A block seats both sides in all 12 ordered pairs
 of corners, so no side gains from its corner. A match without a winner after 30
