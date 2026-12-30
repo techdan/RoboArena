@@ -21,23 +21,34 @@ fragile as the Auto (100), and the Rifle robot (140) still has the most armor.
 Win rate of four of one class against the standard roster, original → tuned, with
 whole maps as the evidence. Measured on seeds that played no part in choosing the
 numbers: 55,296 matches, 8 blocks per match-up on every map, seed `confirm`, commit
-`8f5165a`. Every change in this table is clear after correction.
+`af93125`. Every change in this table is clear after correction.
 
 |         | rush                   | hold                   | cover                  |
 | ------- | ---------------------- | ---------------------- | ---------------------- |
-| Rifle   | 31.9 ±5.5 → 46.1% ±3.8 | 34.0 ±2.5 → 45.0% ±1.8 | 31.2 ±2.9 → 45.1% ±2.6 |
-| Burst   | 51.9 ±6.3 → 42.0% ±5.6 | 62.5 ±2.3 → 53.9% ±2.8 | 50.2 ±4.9 → 42.9% ±4.4 |
-| Auto    | 52.3 ±5.8 → 44.2% ±5.3 | 63.4 ±2.7 → 56.0% ±2.9 | 50.0 ±5.0 → 43.8% ±4.9 |
-| Missile | 27.0 ±7.0 → 44.7% ±6.2 | 28.8 ±2.3 → 44.8% ±2.9 | 25.5 ±2.4 → 43.5% ±1.9 |
+| Rifle   | 31.9 ±5.5 → 46.3% ±3.7 | 34.0 ±2.5 → 45.5% ±2.1 | 31.2 ±2.9 → 44.6% ±2.5 |
+| Burst   | 51.9 ±6.3 → 41.9% ±5.5 | 62.5 ±2.3 → 54.6% ±2.7 | 50.2 ±4.9 → 43.2% ±4.1 |
+| Auto    | 52.3 ±5.8 → 44.6% ±5.4 | 63.4 ±2.7 → 56.4% ±2.7 | 50.0 ±5.0 → 42.6% ±4.7 |
+| Missile | 27.0 ±7.0 → 44.5% ±6.1 | 28.8 ±2.3 → 43.8% ±2.8 | 25.5 ±2.4 → 43.4% ±1.9 |
 
-- Averaged over the styles, the classes now win 45% (Rifle), 46% (Burst), 48%
+- Averaged over the styles, the classes now win 45% (Rifle), 47% (Burst), 48%
   (Auto) and 44% (Missile). Before, it was 32, 55, 55 and 27%.
 - Four of one class now usually does a little worse than the mixed standard
   roster. That is a good place to be: a mixed team is worth building. It also means
   that not every number can reach 50%.
 - **The aim of 45-55% in every style is missed** by up to 3 points: the result is
-  42-56%. Burst and Auto are 10-13 points stronger when both sides wait than when both charge, before and
-  after, and neither of these two numbers changes that.
+  42-56%. Burst and Auto are 11-13 points stronger when both sides wait than when both
+  charge, before and after, and neither of these two numbers changes that.
+
+**The marker rule does not move the balance.** The table was first measured without it,
+at commit `8f5165a`, on the same seeds. With it, no win rate differs by more than 1.2
+points, well inside the intervals, and the original's side came out identical.
+
+It does shorten matches between two waiting sides, by 0.3-0.6 turns, and 2.5-3.5% of
+them now have no winner after 30 turns, instead of 4.2-4.7%. The bots go by the
+markers, so they now keep looking for an enemy that died unseen and stop looking for
+one they saw destroyed. Which of the two shortens matches was not measured.
+
+A table below that does not mention the markers was measured without the rule.
 
 What each number does, in points of win rate (rush / hold / cover, seed `release`):
 
@@ -58,29 +69,30 @@ Taking each class on each map, all styles together, 40 of 96 results were outsid
 
 | Map and class        | Win rate   |
 | -------------------- | ---------- |
-| Rubble Six, Burst    | 26.2% ±5.8 |
-| Rubble Five, Missile | 32.1% ±6.4 |
-| Suburb Four, Burst   | 32.6% ±7.6 |
-| Rubble Four, Missile | 33.2% ±6.2 |
-| Suburb Five, Auto    | 34.5% ±6.5 |
-| Computer Five, Burst | 34.5% ±5.8 |
+| Rubble Six, Burst    | 26.7% ±6.6 |
+| Suburb Four, Burst   | 31.9% ±7.6 |
+| Suburb Five, Auto    | 34.2% ±6.7 |
+| Rubble One, Missile  | 34.7% ±6.1 |
+| Rubble Five, Missile | 34.7% ±5.9 |
+| Computer Five, Burst | 34.9% ±6.0 |
 
 Taking each style on its own, 49 of 288 are outside, down from 153. These figures
-have wide intervals (±4 to ±15), so some are chance. The strong ones are:
+have wide intervals (±3 to ±15), so some are chance. The strong ones are:
 
-- **Missile, charging, on large maps with long streets:** Suburb Five 71%, Suburb
-  Four 69%, Computer Four 66%.
-- **Auto:** Rubble One waiting 72%, Rubble Four charging 70%, Rubble Five charging
-  68%, Suburb One waiting 65%.
+- **Missile, charging, on large maps with long streets:** Suburb Five 70%, Suburb
+  Four 68%, Computer Four 67%.
+- **Auto:** Rubble Four charging 71%, Rubble One waiting 70%, Rubble Five charging
+  70%, Suburb One waiting 65%.
+- **Burst:** Rubble One and Rubble Eight, both waiting, 66%.
 
 The weak ones, all under 35%:
 
-| Class   | rush                                                                                     | hold                       | cover                                                                |
-| ------- | ---------------------------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------- |
-| Rifle   | Rubble Four, Rubble Five                                                                 | Suburb Four                | Suburb Four                                                          |
-| Burst   | Rubble Three and Six; Suburb Four, Five, Seven and Eight; Computer Four, Seven and Eight | none                       | Rubble Four and Six; Suburb Four, Five, Six and Seven; Computer Five |
-| Auto    | Rubble Three; Suburb Four, Five, Seven and Eight; Computer Four and Seven                | none                       | Rubble Six; Suburb Four and Five; Computer Five and Eight            |
-| Missile | Rubble Two, Four, Five and Eight; Suburb One and Two; Computer One                       | Rubble One, Computer Three | Rubble Five                                                          |
+| Class   | rush                                                                                     | hold         | cover                                                      |
+| ------- | ---------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------- |
+| Rifle   | Rubble Four, Rubble Five                                                                 | Suburb Eight | Suburb Four, Computer Five                                 |
+| Burst   | Rubble Three and Six; Suburb Four, Five, Seven and Eight; Computer Four, Seven and Eight | none         | Rubble Four and Six; Suburb Four and Six; Computer Five    |
+| Auto    | Rubble Three; Suburb Four, Five, Seven and Eight; Computer Four and Seven                | none         | Rubble Three and Six; Suburb Five; Computer Five and Eight |
+| Missile | Rubble Two, Four, Five and Eight; Suburb One and Two; Computer One and Three             | Rubble One   | none                                                       |
 
 On Suburb Four with the seeds of the review (`coordinator-check`), four Missile
 robots go from 53 to 70% ±7 in `rush`, from 32 to 56% ±12 in `hold` and from 20 to
