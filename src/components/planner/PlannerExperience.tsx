@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  AlertTriangle,
-  CloudOff,
-  GraduationCap,
-  LockKeyhole,
-  Redo2,
-  Save,
-  ShieldCheck,
-  Undo2,
-  UploadCloud,
-} from "lucide-react";
-import Link from "next/link";
+import { AlertTriangle, LockKeyhole, Redo2, Undo2, UploadCloud } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -81,7 +70,7 @@ import {
 import { AimFireControls, ScanFireControls, SpecialCommandControls } from "./FireControlStrip";
 import { PlannerActionStrip } from "./PlannerActionStrip";
 import { PlannerMenu } from "./PlannerMenu";
-import { GraphicsQualityControl } from "../GraphicsQualityControl";
+import { PlannerMenuItems } from "./PlannerMenuItems";
 import { FirstTurnCoach } from "./FirstTurnCoach";
 import {
   coachFinished,
@@ -110,9 +99,8 @@ import {
 import { DEFAULT_ARENA_THEME, type ArenaThemeId } from "../../renderer3d/themes";
 import { openingRegion } from "../../planner/openingRegion";
 import { Timeline } from "./Timeline";
-import { FieldGuideButton, HelpButton } from "../help/HelpProvider";
+import { HelpButton } from "../help/HelpProvider";
 import { FirstTimeHint } from "../help/FirstTimeHint";
-import { ResignControl } from "../match/ResignControl";
 
 const routeTiles = (segments: readonly RobotCommandSegment[]): readonly TileCoord[] => {
   const route: TileCoord[] = [];
@@ -203,6 +191,8 @@ export interface PlannerExperienceProps {
   readonly onSaveOrders?: (orders: TurnOrders) => void;
   readonly onLockOrders?: (orders: TurnOrders) => void;
   readonly onResign?: () => void;
+  /** Extra items for the planner menu, shown just above Resign. */
+  readonly menuExtras?: ReactNode;
 }
 
 export function PlannerExperience({
@@ -217,6 +207,7 @@ export function PlannerExperience({
   onSaveOrders,
   onLockOrders,
   onResign,
+  menuExtras,
   arenaTheme,
 }: PlannerExperienceProps) {
   // 3D board wherever WebGL2 runs, unless the player chose 2D. Decided after
@@ -1371,28 +1362,14 @@ export function PlannerExperience({
     ) : null;
   const plannerMenu = (
     <PlannerMenu alert={draftStorageStatus === "error"}>
-      <GraphicsQualityControl />
-      <FieldGuideButton />
-      {boardKind === "3d" ? (
-        <button type="button" className="planner-menu-item cursor-pointer" onClick={replayCoach}>
-          <GraduationCap size={14} aria-hidden="true" /> First turn guide
-        </button>
-      ) : null}
-      <Link className="planner-menu-item" href={`/room/${roomCode}`}>
-        Room {roomCode}
-      </Link>
-      <span className="planner-menu-item">
-        <ShieldCheck size={14} aria-hidden="true" /> Seat verified
-      </span>
-      <span className="planner-menu-item" role="status" aria-live="polite">
-        {draftStorageStatus === "saved" ? (
-          <Save size={14} aria-hidden="true" />
-        ) : (
-          <CloudOff size={14} aria-hidden="true" />
-        )}
-        {draftStorageStatus === "saved" ? "Saved locally" : "Memory only — storage unavailable"}
-      </span>
-      {onResign === undefined ? null : <ResignControl onResign={onResign} disabled={syncing} />}
+      <PlannerMenuItems
+        roomCode={roomCode}
+        savedLocally={draftStorageStatus === "saved"}
+        syncing={syncing}
+        onReplayCoach={boardKind === "3d" ? replayCoach : undefined}
+        extras={menuExtras}
+        onResign={onResign}
+      />
     </PlannerMenu>
   );
   // Locking is final for the turn, so ask first when a robot would do nothing.
@@ -1751,28 +1728,7 @@ export function PlannerExperience({
       <div className="ambient-grid" aria-hidden="true" />
       <header className="planner-header">
         <div className="planner-header-lead">
-          <PlannerMenu alert={draftStorageStatus === "error"}>
-            <FieldGuideButton />
-            <Link className="planner-menu-item" href={`/room/${roomCode}`}>
-              Room {roomCode}
-            </Link>
-            <span className="planner-menu-item">
-              <ShieldCheck size={14} aria-hidden="true" /> Seat verified
-            </span>
-            <span className="planner-menu-item" role="status" aria-live="polite">
-              {draftStorageStatus === "saved" ? (
-                <Save size={14} aria-hidden="true" />
-              ) : (
-                <CloudOff size={14} aria-hidden="true" />
-              )}
-              {draftStorageStatus === "saved"
-                ? "Saved locally"
-                : "Memory only — storage unavailable"}
-            </span>
-            {onResign === undefined ? null : (
-              <ResignControl onResign={onResign} disabled={syncing} />
-            )}
-          </PlannerMenu>
+          {plannerMenu}
           <div className="planner-header-title">
             <p className="eyebrow">Turn {match.turnNumber} · Private draft</p>
             <h1>{team.name} command board</h1>
