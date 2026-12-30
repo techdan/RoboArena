@@ -57,6 +57,7 @@ export default async function SheetPage({ params, searchParams }: MoviePageProps
         <MovieExperience
           initialState={movie.initialState}
           events={movie.events}
+          viewerTeamId={null}
           initialTick={Number.isFinite(requestedTick) ? Math.max(0, requestedTick) : 0}
         />
       </div>
