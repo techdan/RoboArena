@@ -45,12 +45,19 @@ const listed = (paths) => {
   return shown.join("\n");
 };
 
+/**
+ * Tracked, but generated: `next dev` points it at .next/dev and the build points
+ * it back, so a local session alone must not block a release.
+ */
+const REWRITTEN_BY_NEXT = " M next-env.d.ts";
+
 /** One message per reason to stop; none means the checkout is safe to release. */
 export function releaseBlockers({ changed, ignoredInPublic, envFiles }) {
   const blockers = [];
-  if (changed.length > 0) {
+  const uncommitted = changed.filter((entry) => entry !== REWRITTEN_BY_NEXT);
+  if (uncommitted.length > 0) {
     blockers.push(
-      `There are uncommitted changes. Commit or discard them first:\n${listed(changed)}`,
+      `There are uncommitted changes. Commit or discard them first:\n${listed(uncommitted)}`,
     );
   }
   if (ignoredInPublic.length > 0) {

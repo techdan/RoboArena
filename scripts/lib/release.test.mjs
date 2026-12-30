@@ -17,7 +17,7 @@ const write = (root, path, text = "x") => {
 };
 
 /** A throwaway repository shaped like this one: tracked assets, ignored strays. */
-function checkout() {
+function checkout(tracked = {}) {
   const root = mkdtempSync(join(tmpdir(), "roboarena-release-"));
   scratch.push(root);
   const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
@@ -25,6 +25,7 @@ function checkout() {
   write(root, ".gitignore", "public/spike/\npublic/compare-*.png\n.env.local\n");
   write(root, "public/assets/robot.glb");
   write(root, ".env.example");
+  for (const [path, text] of Object.entries(tracked)) write(root, path, text);
   git("add", ".");
   const author = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid"];
   git(...author, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "fixture");
@@ -53,6 +54,12 @@ test("refuses edited and untracked files", () => {
     blockersAfter((root) => write(root, "src/new file.ts")),
     /uncommitted[\s\S]*src\/new file\.ts/,
   );
+});
+
+test("overlooks next-env.d.ts, which `next dev` rewrites and the build restores", () => {
+  const root = checkout({ "next-env.d.ts": 'import "./.next/types/routes.d.ts";' });
+  write(root, "next-env.d.ts", 'import "./.next/dev/types/routes.d.ts";');
+  assert.deepEqual(releaseBlockers(inspectCheckout(root)), []);
 });
 
 test("refuses git-ignored files under public/, which a build would upload", () => {
