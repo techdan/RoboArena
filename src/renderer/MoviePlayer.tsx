@@ -2,8 +2,26 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Application, Texture } from "pixi.js";
-import { Box, Clapperboard, Map as MapIcon, Move3d, Square } from "lucide-react";
+import {
+  Box,
+  Clapperboard,
+  FastForward,
+  ListChecks,
+  Map as MapIcon,
+  Move3d,
+  Square,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { MovieControls, type MovieSpeed } from "../components/MovieControls";
+import { LeadInCard, PlayCard } from "../components/replay/MovieCards";
+import { MovieOverlay } from "../components/replay/MovieOverlay";
+import { TurnLog } from "../components/replay/TurnLog";
+import { TurnRecap } from "../components/replay/TurnRecap";
+import { formatClock } from "../lib/explain/events";
+import { buildRecap } from "../lib/explain/recap";
+import { indexAtTick, type TurnStory } from "../lib/explain/turnStory";
+import { planCamera } from "../renderer3d/movieDirector";
 import type { BattleScene3D, CameraMode } from "../renderer3d/BattleScene3D";
 import {
   MOVIE_2D_CHOICE_ENABLED,
@@ -12,7 +30,7 @@ import {
 } from "../renderer3d/support";
 import { GraphicsQualityControl } from "../components/GraphicsQualityControl";
 import { DEFAULT_ARENA_THEME, isArenaThemeId, type ArenaThemeId } from "../renderer3d/themes";
-import type { MatchState, Terrain, TileCoord } from "../engine/types";
+import type { Terrain, TileCoord } from "../engine/types";
 import type { ParticipantResolutionEvent } from "../lib/net/protocol";
 import {
   EFFECT_ASSET_URLS,
@@ -21,10 +39,14 @@ import {
   TERRAIN_ASSETS,
   TERRAIN_ASSET_URLS,
 } from "./assets";
-import { ANIMATION_CUES, buildMovieTimeline, presentationDelayMs } from "./animations";
+import { ANIMATION_CUES, presentationDelayMs } from "./animations";
 import { clampContentOffset } from "../lib/fitTransform";
 import { renderMovieEffects } from "./effects/effects";
 import { drawBombMarker } from "./effects/bombMarker";
+import { cuesForBeat } from "./movieCues";
+import type { MovieFeedSource, MovieStatus } from "./movieFeed";
+import { openingFor, rememberPaused, wasPaused } from "./movieOpening";
+import type { MovieStage, ScreenAnchor } from "./movieStage";
 import { applyRobotReactions, resetRobotReactions } from "./reactions";
 import {
   movedBeyondGestureThreshold,
@@ -41,8 +63,14 @@ import {
 } from "./RobotSprite";
 
 export interface MoviePlayerProps {
-  readonly initialState: MatchState;
-  readonly events: readonly ParticipantResolutionEvent[];
+  /** The turn as this viewer may know it. */
+  readonly story: TurnStory;
+  /** The server's own events, for the log's technical view. */
+  readonly sent: readonly ParticipantResolutionEvent[];
+  /** Announces what is on screen and when; sound listens here too. */
+  readonly feed: MovieFeedSource;
+  /** Tells this movie from others when remembering that it was paused. */
+  readonly movieKey: string;
   readonly fps?: number;
   readonly initialTick?: number;
   readonly onTickChange?: (tick: number) => void;
@@ -51,6 +79,15 @@ export interface MoviePlayerProps {
   /** The room's arena look for the 3D movie, chosen by the host in the lobby. */
   readonly arenaTheme?: ArenaThemeId | undefined;
 }
+
+/** What lies over the picture: the turn's title, a play button, or the recap. */
+type Curtain = "none" | "lead-in" | "play" | "recap";
+
+/** The camera buttons lie along the top of the picture; framings stay below them. */
+const TOOLBAR_INSET = { top: 58, right: 0, bottom: 0, left: 0 };
+const LEAD_IN_MS = 1700;
+/** The last picture stays this long before the recap covers it. */
+const END_HOLD_MS = 1600;
 
 /** Zoom bounds shared by buttons, wheel, and pinch clamping. */
 const MIN_ZOOM = 0.5;
@@ -87,14 +124,17 @@ const clampView = (view: ViewTransform, content: Size, viewport: Size): ViewTran
 });
 
 export function MoviePlayer({
-  initialState,
-  events,
+  story,
+  sent,
+  feed,
+  movieKey,
   fps = 12,
   initialTick = 0,
   onTickChange,
   renderer: rendererOverride,
   arenaTheme: roomArenaTheme,
 }: MoviePlayerProps) {
+  const { initialState, timeline, turnNumber } = story;
   const [rendererKind, setRendererKind] = useState<MovieRendererKind | null>(
     rendererOverride ?? null,
   );
@@ -126,19 +166,18 @@ export function MoviePlayer({
   const hostRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
-  const renderSnapshotRef = useRef<(index: number, animate: boolean) => void>(() => undefined);
-  const timeline = useMemo(() => buildMovieTimeline(initialState, events), [initialState, events]);
-  const initialIndex = useMemo(() => {
-    let index = 0;
-    while (
-      index + 1 < timeline.ticks.length &&
-      (timeline.ticks[index + 1] ?? Infinity) <= initialTick
-    )
-      index += 1;
-    return index;
-  }, [initialTick, timeline.ticks]);
+  const shellRef = useRef<HTMLElement>(null);
+  const renderSnapshotRef = useRef<(index: number, animate: boolean, jump: boolean) => void>(
+    () => undefined,
+  );
+  const lastIndex = timeline.ticks.length - 1;
+  const [initialIndex] = useState(() => indexAtTick(timeline.ticks, initialTick));
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [playing, setPlaying] = useState(false);
+  const [curtain, setCurtain] = useState<Curtain>("none");
+  /** The recap has been shown, so the way back to it can be offered. */
+  const [recapSeen, setRecapSeen] = useState(false);
+  const [stage, setStage] = useState<MovieStage | null>(null);
   const [speed, setSpeed] = useState<MovieSpeed>(1);
   const [compressIdle, setCompressIdle] = useState(true);
   const [rendererStatus, setRendererStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -208,13 +247,192 @@ export function MoviePlayer({
     return () => media.removeEventListener("change", updatePreference);
   }, []);
 
-  const seek = useCallback(
-    (index: number) => {
-      setPlaying(false);
-      setCurrentIndex(Math.max(0, Math.min(timeline.ticks.length - 1, index)));
-    },
-    [timeline.ticks.length],
+  const recap = useMemo(() => buildRecap(story), [story]);
+  const plan = useMemo(
+    () => planCamera(story, { fps, speed, compressIdle }),
+    [compressIdle, fps, speed, story],
   );
+  const planRef = useRef(plan);
+  planRef.current = plan;
+  useEffect(() => sceneRef.current?.setCameraPlan(plan), [plan]);
+
+  /** Set while the next index change is a jump rather than the movie moving on. */
+  const jumpRef = useRef(false);
+  const goTo = useCallback(
+    (index: number, jump: boolean) => {
+      const next = Math.max(0, Math.min(lastIndex, index));
+      if (next === currentIndexRef.current) return;
+      jumpRef.current = jump;
+      setCurrentIndex(next);
+    },
+    [lastIndex],
+  );
+  const step = useCallback(
+    (by: number) => {
+      setPlaying(false);
+      setCurtain("none");
+      goTo(currentIndexRef.current + by, by !== 1);
+    },
+    [goTo],
+  );
+  const scrub = useCallback(
+    (index: number) => {
+      setCurtain("none");
+      goTo(index, true);
+    },
+    [goTo],
+  );
+  const play = useCallback(() => {
+    rememberPaused(movieKey, false);
+    if (currentIndexRef.current >= lastIndex) goTo(0, true);
+    setCurtain("none");
+    setPlaying(true);
+  }, [goTo, lastIndex, movieKey]);
+  const pause = useCallback(() => {
+    rememberPaused(movieKey, true);
+    setCurtain("none");
+    setPlaying(false);
+  }, [movieKey]);
+  const watchAgain = useCallback(() => {
+    goTo(0, true);
+    play();
+  }, [goTo, play]);
+  const showRecap = useCallback(() => {
+    rememberPaused(movieKey, false);
+    setPlaying(false);
+    goTo(lastIndex, true);
+    setRecapSeen(true);
+    setCurtain("recap");
+  }, [goTo, lastIndex, movieKey]);
+  /** Links in the recap and the log: play from there, with the picture in view. */
+  const jumpTo = useCallback(
+    (tick: number) => {
+      rememberPaused(movieKey, false);
+      goTo(indexAtTick(timeline.ticks, tick), true);
+      setCurtain("none");
+      setPlaying(true);
+      shellRef.current?.scrollIntoView({ block: "nearest" });
+    },
+    [goTo, movieKey, timeline.ticks],
+  );
+  /** A drag on the time line holds the movie, then lets it carry on. */
+  const heldRef = useRef(false);
+  const holdForScrub = useCallback(() => {
+    heldRef.current = playingRef.current;
+    if (playingRef.current) setPlaying(false);
+  }, []);
+  const releaseScrub = useCallback(() => {
+    if (heldRef.current && currentIndexRef.current < lastIndex) setPlaying(true);
+    heldRef.current = false;
+  }, [lastIndex]);
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+
+  // Decide how to open once, when there is a picture to show.
+  const openedRef = useRef(false);
+  useEffect(() => {
+    if (rendererStatus !== "ready" || openedRef.current) return;
+    openedRef.current = true;
+    if (new URLSearchParams(window.location.search).has("capture")) return;
+    const opening = openingFor({
+      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      pausedEarlier: wasPaused(movieKey),
+      index: initialIndex,
+      lastIndex,
+    });
+    if (opening === "recap") setRecapSeen(true);
+    setCurtain(opening === "play" ? "lead-in" : opening === "wait" ? "play" : "recap");
+  }, [initialIndex, lastIndex, movieKey, rendererStatus]);
+
+  // The title gives way to the movie, but not while the page is in a background tab.
+  useEffect(() => {
+    if (curtain !== "lead-in") return;
+    let timer: number | undefined;
+    const begin = () => {
+      if (document.hidden || timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        setCurtain("none");
+        setPlaying(true);
+      }, LEAD_IN_MS);
+    };
+    begin();
+    document.addEventListener("visibilitychange", begin);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", begin);
+    };
+  }, [curtain]);
+
+  // Reaching the end by playing (not by scrubbing there) brings up the recap.
+  const wasPlayingRef = useRef(false);
+  useEffect(() => {
+    if (playing) {
+      wasPlayingRef.current = true;
+      return;
+    }
+    if (!wasPlayingRef.current || heldRef.current) return;
+    wasPlayingRef.current = false;
+    if (currentIndexRef.current < lastIndex) return;
+    const timer = window.setTimeout(() => {
+      setRecapSeen(true);
+      setCurtain("recap");
+    }, END_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [lastIndex, playing]);
+
+  const status: MovieStatus =
+    rendererStatus !== "ready"
+      ? "loading"
+      : curtain === "lead-in"
+        ? "lead-in"
+        : playing
+          ? "playing"
+          : curtain === "recap" || (currentIndex >= lastIndex && curtain === "none")
+            ? "ended"
+            : "paused";
+  const publish = useCallback(
+    (index: number, jump: boolean) => {
+      const at = timeline.ticks[index] ?? 0;
+      feed.update(
+        {
+          status,
+          turnNumber,
+          tick: at,
+          seconds: at / 60,
+          durationSeconds: (timeline.ticks.at(-1) ?? 0) / 60,
+          speed,
+          reducedMotion,
+        },
+        jump,
+      );
+    },
+    [feed, reducedMotion, speed, status, timeline.ticks, turnNumber],
+  );
+  const publishRef = useRef(publish);
+  publishRef.current = publish;
+  useEffect(() => publish(currentIndexRef.current, false), [publish]);
+
+  // Space plays and pauses, the arrows step, unless a control has the keyboard.
+  useEffect(() => {
+    if (rendererStatus !== "ready") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      const free =
+        target === document.body ||
+        (target instanceof Element &&
+          shellRef.current?.contains(target) === true &&
+          target.closest("button, input, select, summary, a") === null);
+      if (!free) return;
+      if (event.key === " ") (playingRef.current ? pause : play)();
+      else if (event.key === "ArrowLeft") step(-1);
+      else if (event.key === "ArrowRight") step(1);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pause, play, rendererStatus, step]);
 
   // Zoom about a viewport-local focal point, keeping that point stationary
   // on screen. The CSS transform is `translate(x,y) scale(s)` with a 0,0
@@ -301,15 +519,18 @@ export function MoviePlayer({
     return () => window.clearTimeout(timeout);
   }, [compressIdle, currentIndex, fps, is3d, playing, rendererStatus, speed, timeline.ticks]);
 
+  useEffect(() => {
+    const jump = jumpRef.current;
+    jumpRef.current = false;
+    publishRef.current(currentIndex, jump);
+    renderSnapshotRef.current(currentIndex, !reducedMotion && !jump, jump);
+  }, [currentIndex, reducedMotion]);
+
   // Starting playback on the first snapshot plays its beat (the deploy drop).
+  // After the effect above, so that "Watch again" is back at the start by then.
   useEffect(() => {
     if (playing && currentIndexRef.current === 0) sceneRef.current?.playOpening(speedRef.current);
   }, [playing]);
-
-  useEffect(
-    () => renderSnapshotRef.current(currentIndex, !reducedMotion),
-    [currentIndex, reducedMotion],
-  );
 
   useEffect(() => {
     if (!is3d) return;
@@ -331,6 +552,7 @@ export function MoviePlayer({
       scene = await BattleScene3D.create(host, initialState, timeline, {
         manualClock: capture,
         theme: arenaTheme,
+        namesOverlaid: true,
         ...(isRobotFamily(requestedFamily) ? { robotFamily: requestedFamily } : {}),
       });
       if (disposed) {
@@ -338,25 +560,31 @@ export function MoviePlayer({
         return;
       }
       sceneRef.current = scene;
+      scene.setViewInsets(TOOLBAR_INSET);
+      scene.setCameraPlan(planRef.current);
+      scene.onCue = (cue) => feed.cue(cue);
       scene.onCameraModeChange = setCameraMode;
       setCameraMode(scene.mode);
       const observer = new ResizeObserver(() => scene?.resize());
       observer.observe(host);
       const created = scene;
-      renderSnapshotRef.current = (index, animate) =>
+      renderSnapshotRef.current = (index, animate, jump) =>
         created.render(index, {
           animate,
+          jump,
           speed: speedRef.current,
           reducedMotion: reducedMotionRef.current,
         });
-      renderSnapshotRef.current(currentIndexRef.current, false);
+      renderSnapshotRef.current(currentIndexRef.current, false, true);
       if (capture) {
         (window as unknown as { __movie3d?: unknown }).__movie3d = {
           scene: created,
           ticks: timeline.ticks,
-          show: (index: number, animate: boolean) => renderSnapshotRef.current(index, animate),
+          show: (index: number, animate: boolean) =>
+            renderSnapshotRef.current(index, animate, !animate),
         };
       }
+      setStage(created);
       setRendererStatus("ready");
       return () => observer.disconnect();
     };
@@ -375,18 +603,19 @@ export function MoviePlayer({
       cleanupObserver?.();
       renderSnapshotRef.current = () => undefined;
       sceneRef.current = null;
+      setStage(null);
       scene?.dispose();
     };
-  }, [is3d, initialState, timeline, arenaTheme]);
+  }, [is3d, feed, initialState, timeline, arenaTheme]);
 
   useEffect(() => {
     if (rendererKind !== "2d") return;
     let disposed = false;
     let app: Application | undefined;
     let destroyApp: (() => void) | undefined;
+    let cueTimers: number[] = [];
     setRendererStatus("loading");
     setPlaying(false);
-    setCurrentIndex(initialIndex);
 
     const initialize = async () => {
       const { Application, Assets, Container, Graphics, Sprite } = await import("pixi.js");
@@ -470,10 +699,19 @@ export function MoviePlayer({
       // to a tick that is no longer on screen.
       let renderedIndex: number | null = null;
 
-      renderSnapshotRef.current = (index, animate) => {
+      renderSnapshotRef.current = (index, animate, jump) => {
         const snapshot = timeline.snapshots[index];
         if (snapshot === undefined) return;
-        const advanced = renderedIndex !== null && index === renderedIndex + 1;
+        const advanced = !jump && renderedIndex !== null && index === renderedIndex + 1;
+        if (advanced)
+          for (const { cue, delay } of cuesForBeat(timeline, index))
+            cueTimers.push(
+              window.setTimeout(() => feed.cue(cue), (delay * 1000) / speedRef.current),
+            );
+        else {
+          for (const timer of cueTimers) window.clearTimeout(timer);
+          cueTimers = [];
+        }
         renderedIndex = index;
         const robotPositions: Record<string, TileCoord | "dock"> = {};
         for (const visual of visuals.values()) visual.container.visible = false;
@@ -530,7 +768,31 @@ export function MoviePlayer({
           { reducedMotion: reducedMotionRef.current, speed: speedRef.current },
         );
       };
-      renderSnapshotRef.current(currentIndexRef.current, false);
+      renderSnapshotRef.current(currentIndexRef.current, false, true);
+      /** A point on the unzoomed board, as the pan and zoom show it. */
+      const onScreen = (x: number, y: number): ScreenAnchor => {
+        const view = viewTransformRef.current;
+        const at = { x: x * view.scale + view.x, y: y * view.scale + view.y };
+        const { width, height } = viewportSizeRef.current;
+        return {
+          ...at,
+          tile: MOVIE_TILE_SIZE * view.scale,
+          inside: at.x >= 0 && at.y >= 0 && at.x <= width && at.y <= height,
+        };
+      };
+      const flat: MovieStage = {
+        onFrame: null,
+        anchorOf: (id) => {
+          const container = visuals.get(id)?.container;
+          return container?.visible === true
+            ? onScreen(container.x, container.y - MOVIE_TILE_SIZE * 0.5)
+            : null;
+        },
+        pointOf: (tile) =>
+          onScreen((tile.x + 0.5) * MOVIE_TILE_SIZE, (tile.y + 0.3) * MOVIE_TILE_SIZE),
+      };
+      app.ticker.add(() => flat.onFrame?.());
+      setStage(flat);
       setRendererStatus("ready");
     };
 
@@ -543,10 +805,12 @@ export function MoviePlayer({
     return () => {
       disposed = true;
       renderSnapshotRef.current = () => undefined;
+      for (const timer of cueTimers) window.clearTimeout(timer);
+      setStage(null);
       appRef.current = null;
       destroyApp?.();
     };
-  }, [initialIndex, initialState, timeline, rendererKind]);
+  }, [feed, initialState, timeline, rendererKind]);
 
   // The CSS zoom transform stretches the finished canvas bitmap, so the
   // backing store must grow with zoom or the movie goes blocky. Follow the
@@ -573,227 +837,348 @@ export function MoviePlayer({
   ]);
 
   const tick = timeline.ticks[currentIndex] ?? 0;
-  useEffect(() => onTickChange?.(tick), [onTickChange, tick]);
+  // Told only when the movie moves: the page passes a new function on every
+  // update, and each call saves the position on the server.
+  const onTickChangeRef = useRef(onTickChange);
+  onTickChangeRef.current = onTickChange;
+  const toldTickRef = useRef(tick);
+  useEffect(() => {
+    if (toldTickRef.current === tick) return;
+    toldTickRef.current = tick;
+    onTickChangeRef.current?.(tick);
+  }, [tick]);
   const animationCues = (timeline.eventsByTick.get(tick) ?? [])
     .map((event) => ANIMATION_CUES[event.kind])
     .filter((cue) => cue !== "none")
     .join(" ");
-  const cinemaWidth = Math.max(initialState.arena.width * MOVIE_TILE_SIZE, 900);
+  // Where a tile is on screen, for sound that pans with the picture.
+  useEffect(() => {
+    feed.locate =
+      stage === null
+        ? null
+        : (at) => {
+            const point = stage.pointOf(at);
+            const width = Math.max(1, viewportSizeRef.current.width);
+            return {
+              pan: Math.max(-1, Math.min(1, (point.x / width) * 2 - 1)),
+              nearness: Math.max(0, Math.min(1, (point.tile - 14) / 80)),
+            };
+          };
+  }, [feed, stage]);
+
+  const marks = useMemo(
+    () =>
+      recap.moments.map(
+        (moment) => indexAtTick(timeline.ticks, moment.tick) / Math.max(1, lastIndex),
+      ),
+    [lastIndex, recap.moments, timeline.ticks],
+  );
+  const followable = is3d && cameraMode !== "director" && curtain === "none";
   return (
-    <section
-      className={is3d ? "movie-shell movie-shell-3d" : "movie-shell"}
-      data-movie-ready={rendererStatus === "ready" ? "true" : "false"}
-      data-movie-renderer={rendererKind}
-      data-animation-cues={animationCues}
-    >
-      <div
-        ref={viewportRef}
-        className="movie-viewport"
-        style={
-          is3d
-            ? { width: cinemaWidth, aspectRatio: "16 / 10", touchAction: "none" }
-            : {
-                width: initialState.arena.width * MOVIE_TILE_SIZE,
-                height: initialState.arena.height * MOVIE_TILE_SIZE,
-                touchAction: "none",
-                cursor: grabbing ? "grabbing" : viewTransform.scale > 1 ? "grab" : "default",
-              }
-        }
-        onPointerDown={(event) => {
-          if (is3d) return;
-          // Capturing a toolbar pointer retargets its click to the viewport,
-          // swallowing the renderer button instead of switching back to 3D.
-          if (event.target instanceof Element && event.target.closest(".movie-view-toolbar"))
-            return;
-          // Mouse: only the primary button drags. Touch/pen: always pan/pinch.
-          if (event.pointerType === "mouse" && event.button !== 0) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          const point = { x: event.clientX, y: event.clientY };
-          viewPointersRef.current.set(event.pointerId, point);
-          const points = [...viewPointersRef.current.values()];
-          if (points.length === 1) {
-            panRef.current = {
-              pointerId: event.pointerId,
-              start: point,
-              transform: viewTransformRef.current,
-              moved: false,
-            };
-            if (event.pointerType !== "touch") setGrabbing(true);
-          } else if (points.length === 2) {
-            const [first, second] = points;
-            if (first === undefined || second === undefined) return;
-            const bounds = event.currentTarget.getBoundingClientRect();
-            pinchRef.current = {
-              distance: pointDistance(first, second),
-              midpoint: {
-                x: (first.x + second.x) / 2 - bounds.left,
-                y: (first.y + second.y) / 2 - bounds.top,
-              },
-              transform: viewTransformRef.current,
-            };
-            if (panRef.current !== null) panRef.current.moved = true;
-          }
-        }}
-        onPointerMove={(event) => {
-          if (is3d || !viewPointersRef.current.has(event.pointerId)) return;
-          const point = { x: event.clientX, y: event.clientY };
-          viewPointersRef.current.set(event.pointerId, point);
-          const points = [...viewPointersRef.current.values()];
-          if (points.length >= 2) {
-            const [first, second] = points;
-            const pinch = pinchRef.current;
-            if (first === undefined || second === undefined || pinch === null) return;
-            const bounds = event.currentTarget.getBoundingClientRect();
-            const midpoint = {
-              x: (first.x + second.x) / 2 - bounds.left,
-              y: (first.y + second.y) / 2 - bounds.top,
-            };
-            commitView(
-              transformForPinch({
-                initialTransform: pinch.transform,
-                initialMidpoint: pinch.midpoint,
-                currentMidpoint: midpoint,
-                initialDistance: pinch.distance,
-                currentDistance: pointDistance(first, second),
-                clampScale: clampZoom,
-              }),
-            );
-            return;
-          }
-          const pan = panRef.current;
-          if (
-            pan === null ||
-            pan.pointerId !== event.pointerId ||
-            !movedBeyondGestureThreshold(pan.start, point)
-          )
-            return;
-          pan.moved = true;
-          commitView({
-            ...pan.transform,
-            x: pan.transform.x + point.x - pan.start.x,
-            y: pan.transform.y + point.y - pan.start.y,
-          });
-        }}
-        onPointerUp={(event) => {
-          viewPointersRef.current.delete(event.pointerId);
-          if (viewPointersRef.current.size < 2) pinchRef.current = null;
-          if (panRef.current?.pointerId === event.pointerId) panRef.current = null;
-          if (viewPointersRef.current.size === 0) setGrabbing(false);
-        }}
-        onPointerCancel={(event) => {
-          viewPointersRef.current.delete(event.pointerId);
-          panRef.current = null;
-          pinchRef.current = null;
-          setGrabbing(false);
-        }}
+    <div className="movie-theater">
+      <section
+        ref={shellRef}
+        className={is3d ? "movie-shell movie-shell-3d" : "movie-shell"}
+        data-movie-ready={rendererStatus === "ready" ? "true" : "false"}
+        data-movie-renderer={rendererKind}
+        data-animation-cues={animationCues}
       >
         <div
-          key={rendererKind}
-          className="movie-canvas-content"
+          ref={viewportRef}
+          className="movie-viewport"
           style={
             is3d
               ? undefined
               : {
-                  transform: `translate(${viewTransform.x}px, ${viewTransform.y}px) scale(${viewTransform.scale})`,
+                  width: initialState.arena.width * MOVIE_TILE_SIZE,
+                  height: initialState.arena.height * MOVIE_TILE_SIZE,
+                  touchAction: "none",
+                  cursor: grabbing ? "grabbing" : viewTransform.scale > 1 ? "grab" : "default",
                 }
           }
+          onPointerDown={(event) => {
+            if (is3d) return;
+            // Capturing a toolbar pointer retargets its click to the viewport,
+            // swallowing the renderer button instead of switching back to 3D.
+            if (
+              event.target instanceof Element &&
+              event.target.closest("button, .movie-view-toolbar, .turn-recap")
+            )
+              return;
+            // Mouse: only the primary button drags. Touch/pen: always pan/pinch.
+            if (event.pointerType === "mouse" && event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            const point = { x: event.clientX, y: event.clientY };
+            viewPointersRef.current.set(event.pointerId, point);
+            const points = [...viewPointersRef.current.values()];
+            if (points.length === 1) {
+              panRef.current = {
+                pointerId: event.pointerId,
+                start: point,
+                transform: viewTransformRef.current,
+                moved: false,
+              };
+              if (event.pointerType !== "touch") setGrabbing(true);
+            } else if (points.length === 2) {
+              const [first, second] = points;
+              if (first === undefined || second === undefined) return;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              pinchRef.current = {
+                distance: pointDistance(first, second),
+                midpoint: {
+                  x: (first.x + second.x) / 2 - bounds.left,
+                  y: (first.y + second.y) / 2 - bounds.top,
+                },
+                transform: viewTransformRef.current,
+              };
+              if (panRef.current !== null) panRef.current.moved = true;
+            }
+          }}
+          onPointerMove={(event) => {
+            if (is3d || !viewPointersRef.current.has(event.pointerId)) return;
+            const point = { x: event.clientX, y: event.clientY };
+            viewPointersRef.current.set(event.pointerId, point);
+            const points = [...viewPointersRef.current.values()];
+            if (points.length >= 2) {
+              const [first, second] = points;
+              const pinch = pinchRef.current;
+              if (first === undefined || second === undefined || pinch === null) return;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              const midpoint = {
+                x: (first.x + second.x) / 2 - bounds.left,
+                y: (first.y + second.y) / 2 - bounds.top,
+              };
+              commitView(
+                transformForPinch({
+                  initialTransform: pinch.transform,
+                  initialMidpoint: pinch.midpoint,
+                  currentMidpoint: midpoint,
+                  initialDistance: pinch.distance,
+                  currentDistance: pointDistance(first, second),
+                  clampScale: clampZoom,
+                }),
+              );
+              return;
+            }
+            const pan = panRef.current;
+            if (
+              pan === null ||
+              pan.pointerId !== event.pointerId ||
+              !movedBeyondGestureThreshold(pan.start, point)
+            )
+              return;
+            pan.moved = true;
+            commitView({
+              ...pan.transform,
+              x: pan.transform.x + point.x - pan.start.x,
+              y: pan.transform.y + point.y - pan.start.y,
+            });
+          }}
+          onPointerUp={(event) => {
+            viewPointersRef.current.delete(event.pointerId);
+            if (viewPointersRef.current.size < 2) pinchRef.current = null;
+            if (panRef.current?.pointerId === event.pointerId) panRef.current = null;
+            if (viewPointersRef.current.size === 0) setGrabbing(false);
+          }}
+          onPointerCancel={(event) => {
+            viewPointersRef.current.delete(event.pointerId);
+            panRef.current = null;
+            pinchRef.current = null;
+            setGrabbing(false);
+          }}
         >
-          <div ref={hostRef} className="absolute inset-0" />
-        </div>
-        <div className="movie-view-toolbar" role="toolbar" aria-label="Movie view">
-          {is3d ? <GraphicsQualityControl /> : null}
-          {MOVIE_2D_CHOICE_ENABLED ? (
-            <div className="movie-view-group" role="group" aria-label="Renderer">
-              <button
-                type="button"
-                className="movie-view-button"
-                aria-pressed={is3d}
-                onClick={() => chooseRenderer("3d")}
-                title="Cinematic 3D arena"
-              >
-                <Box aria-hidden="true" className="size-3.5" />
-                3D
-              </button>
-              <button
-                type="button"
-                className="movie-view-button"
-                aria-pressed={!is3d}
-                onClick={() => chooseRenderer("2d")}
-                title="Top-down tactical board"
-              >
-                <Square aria-hidden="true" className="size-3.5" />
-                2D
-              </button>
-            </div>
-          ) : null}
-          {is3d ? (
-            <div className="movie-view-group" role="group" aria-label="Camera">
-              <button
-                type="button"
-                className="movie-view-button"
-                aria-pressed={cameraMode === "director"}
-                onClick={() => sceneRef.current?.setCameraMode("director")}
-                title="Director camera follows the action"
-              >
-                <Clapperboard aria-hidden="true" className="size-3.5" />
-                Director
-              </button>
-              <button
-                type="button"
-                className="movie-view-button"
-                aria-pressed={cameraMode === "overview"}
-                onClick={() => sceneRef.current?.setCameraMode("overview")}
-                title="Whole-arena overview"
-              >
-                <MapIcon aria-hidden="true" className="size-3.5" />
-                Overview
-              </button>
-              <button
-                type="button"
-                className="movie-view-button"
-                aria-pressed={cameraMode === "free"}
-                onClick={() => sceneRef.current?.setCameraMode("free")}
-                title="Free camera: drag to pan, right-drag to orbit, scroll to zoom"
-              >
-                <Move3d aria-hidden="true" className="size-3.5" />
-                Free
-              </button>
-            </div>
-          ) : null}
-        </div>
-        {rendererStatus !== "ready" ? (
-          <div className="absolute inset-0 grid place-items-center bg-[#151816]/95">
-            <p className="eyebrow">
-              {rendererStatus === "error" ? "Renderer unavailable" : "Spooling turn movie…"}
-            </p>
+          <div
+            key={rendererKind}
+            className="movie-canvas-content"
+            style={
+              is3d
+                ? undefined
+                : {
+                    transform: `translate(${viewTransform.x}px, ${viewTransform.y}px) scale(${viewTransform.scale})`,
+                  }
+            }
+          >
+            <div ref={hostRef} className="absolute inset-0" />
           </div>
-        ) : null}
-      </div>
-      <MovieControls
-        disabled={rendererStatus !== "ready"}
-        playing={playing}
-        currentIndex={currentIndex}
-        maxIndex={timeline.ticks.length - 1}
-        tick={tick}
-        speed={speed}
-        compressIdle={compressIdle}
-        zoom={is3d ? 1 : viewTransform.scale}
-        canZoomIn={is3d || viewTransform.scale < MAX_ZOOM}
-        canZoomOut={is3d || viewTransform.scale > MIN_ZOOM}
-        onTogglePlaying={() => setPlaying((value) => !value)}
-        onStepBack={() => seek(currentIndex - 1)}
-        onStepForward={() => seek(currentIndex + 1)}
-        onRestart={() => seek(0)}
-        onScrub={seek}
-        onSpeedChange={setSpeed}
-        onCompressIdleChange={setCompressIdle}
-        onZoomIn={() => (is3d ? sceneRef.current?.dolly(1 / ZOOM_STEP) : zoomByStep(ZOOM_STEP))}
-        onZoomOut={() => (is3d ? sceneRef.current?.dolly(ZOOM_STEP) : zoomByStep(1 / ZOOM_STEP))}
-        onZoomReset={() => (is3d ? sceneRef.current?.setCameraMode("director") : resetView())}
-      />
-      <p className="sr-only" aria-live="polite">
-        Movie at tick {tick}
-      </p>
-    </section>
+          <MovieOverlay
+            stage={stage}
+            feed={feed}
+            roster={story.roster}
+            snapshot={timeline.snapshots[currentIndex]}
+          />
+          <div
+            className="movie-view-toolbar"
+            role="toolbar"
+            aria-label="Movie view"
+            data-movie-furniture
+          >
+            {is3d ? <GraphicsQualityControl /> : null}
+            {MOVIE_2D_CHOICE_ENABLED ? (
+              <div className="movie-view-group" role="group" aria-label="Renderer">
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  aria-pressed={is3d}
+                  onClick={() => chooseRenderer("3d")}
+                  title="Cinematic 3D arena"
+                >
+                  <Box aria-hidden="true" className="size-3.5" />
+                  3D
+                </button>
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  aria-pressed={!is3d}
+                  onClick={() => chooseRenderer("2d")}
+                  title="Top-down tactical board"
+                >
+                  <Square aria-hidden="true" className="size-3.5" />
+                  2D
+                </button>
+              </div>
+            ) : null}
+            {is3d ? (
+              <div className="movie-view-group" role="group" aria-label="Camera">
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  aria-pressed={cameraMode === "director"}
+                  onClick={() => sceneRef.current?.setCameraMode("director")}
+                  title="The camera goes where the action is"
+                >
+                  <Clapperboard aria-hidden="true" className="size-3.5" />
+                  Follow
+                </button>
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  aria-pressed={cameraMode === "overview"}
+                  onClick={() => sceneRef.current?.setCameraMode("overview")}
+                  title="The whole arena at once"
+                >
+                  <MapIcon aria-hidden="true" className="size-3.5" />
+                  Arena
+                </button>
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  aria-pressed={cameraMode === "free"}
+                  onClick={() => sceneRef.current?.setCameraMode("free")}
+                  title="Your own view: drag to move, right-drag to turn, scroll to zoom"
+                >
+                  <Move3d aria-hidden="true" className="size-3.5" />
+                  Free
+                </button>
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  onClick={() => sceneRef.current?.dolly(ZOOM_STEP)}
+                  aria-label="Zoom out"
+                >
+                  <ZoomOut aria-hidden="true" className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  onClick={() => sceneRef.current?.dolly(1 / ZOOM_STEP)}
+                  aria-label="Zoom in"
+                >
+                  <ZoomIn aria-hidden="true" className="size-4" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+          {rendererStatus === "ready" && curtain === "none" ? (
+            <div className="movie-prompts">
+              {followable ? (
+                <button
+                  type="button"
+                  className="site-button"
+                  data-variant="go"
+                  onClick={() => sceneRef.current?.setCameraMode("director")}
+                >
+                  <Clapperboard size={15} aria-hidden="true" /> Follow the action
+                </button>
+              ) : null}
+              {recapSeen ? (
+                <button type="button" className="site-button" onClick={showRecap}>
+                  <ListChecks size={15} aria-hidden="true" /> Back to the recap
+                </button>
+              ) : recap.anyFighting ? null : (
+                <button type="button" className="site-button" onClick={showRecap}>
+                  <FastForward size={15} aria-hidden="true" /> No fighting this turn. Skip to the
+                  end
+                </button>
+              )}
+            </div>
+          ) : null}
+          {curtain === "lead-in" ? (
+            <LeadInCard
+              turnNumber={turnNumber}
+              quiet={!recap.anyFighting}
+              resuming={initialIndex > 0}
+              onSkip={showRecap}
+            />
+          ) : null}
+          {curtain === "play" ? (
+            <PlayCard turnNumber={turnNumber} resuming={initialIndex > 0} onPlay={play} />
+          ) : null}
+          {curtain === "recap" ? (
+            <TurnRecap
+              recap={recap}
+              onJump={jumpTo}
+              onWatchAgain={watchAgain}
+              onLook={() => setCurtain("none")}
+            />
+          ) : null}
+          {rendererStatus !== "ready" ? (
+            <div className="absolute inset-0 grid place-items-center bg-[#151816]/95">
+              <p className="eyebrow">
+                {rendererStatus === "error"
+                  ? "Renderer unavailable"
+                  : "Getting your turn movie ready…"}
+              </p>
+            </div>
+          ) : null}
+        </div>
+        <MovieControls
+          disabled={rendererStatus !== "ready"}
+          playing={playing}
+          currentIndex={currentIndex}
+          maxIndex={lastIndex}
+          tick={tick}
+          lastTick={timeline.ticks.at(-1) ?? 0}
+          marks={marks}
+          speed={speed}
+          compressIdle={compressIdle}
+          zoom={
+            is3d
+              ? null
+              : {
+                  scale: viewTransform.scale,
+                  canZoomIn: viewTransform.scale < MAX_ZOOM,
+                  canZoomOut: viewTransform.scale > MIN_ZOOM,
+                  onZoomIn: () => zoomByStep(ZOOM_STEP),
+                  onZoomOut: () => zoomByStep(1 / ZOOM_STEP),
+                  onZoomReset: resetView,
+                }
+          }
+          onTogglePlaying={playing ? pause : play}
+          onStepBack={() => step(-1)}
+          onStepForward={() => step(1)}
+          onRestart={watchAgain}
+          onScrub={scrub}
+          onScrubStart={holdForScrub}
+          onScrubEnd={releaseScrub}
+          onSpeedChange={setSpeed}
+          onCompressIdleChange={setCompressIdle}
+          onRecap={curtain === "recap" ? null : showRecap}
+        />
+        <p className="sr-only" aria-live="polite">
+          {status === "paused" ? `Paused at ${formatClock(tick)}` : ""}
+        </p>
+      </section>
+      <TurnLog story={story} sent={sent} tick={tick} onJump={jumpTo} />
+    </div>
   );
 }

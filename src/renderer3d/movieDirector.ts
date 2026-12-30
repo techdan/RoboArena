@@ -70,8 +70,6 @@ const READABLE_HALF_Z = 6;
 const CHANGE_COST = 0.8;
 const CHANGE_COST_PER_TILE = 0.03;
 const SQUAD_VALUE = 0.12;
-/** A new contact is framed with the robot that is this close to it. */
-const FOUND_WITHIN_TILES = 16;
 const MIN_REFRAME_SECONDS = 1.5;
 /** How far ahead the player's own walking robots are given room. */
 const OWN_LOOKAHEAD_SECONDS = 2;
@@ -150,8 +148,31 @@ const holds = (outer: GroundFrame, inner: GroundFrame): boolean =>
   Math.abs(inner.x - outer.x) + inner.halfX - MARGIN_TILES <= outer.halfX - 0.4 &&
   Math.abs(inner.z - outer.z) + inner.halfZ - MARGIN_TILES <= outer.halfZ - 0.4;
 
+const readable = (frame: GroundFrame): boolean =>
+  frame.halfX <= READABLE_HALF_X && frame.halfZ <= READABLE_HALF_Z;
+
+const fitsReadably = (tiles: readonly TileCoord[]): boolean => {
+  const frame = boxOf(tiles);
+  return frame !== null && readable(frame);
+};
+
+/** Falls off quickly past the readable size: a wide shot has to earn it. */
 const readability = (frame: GroundFrame): number =>
-  Math.min(1, READABLE_HALF_X / frame.halfX, READABLE_HALF_Z / frame.halfZ);
+  Math.min(1, READABLE_HALF_X / frame.halfX, READABLE_HALF_Z / frame.halfZ) ** 2;
+
+/** The same framing moved so it shows as little as possible beyond the arena's edge. */
+export const keepOnBoard = (
+  frame: GroundFrame,
+  arena: { readonly width: number; readonly height: number },
+): GroundFrame => {
+  const inside = (centre: number, half: number, size: number): number =>
+    half * 2 >= size ? size / 2 : Math.min(Math.max(centre, half - 1), size + 1 - half);
+  return {
+    ...frame,
+    x: inside(frame.x, frame.halfX, arena.width),
+    z: inside(frame.z, frame.halfZ, arena.height),
+  };
+};
 
 export const planCamera = (story: TurnStory, options: CameraPlanOptions): CameraPlan => {
   const { timeline, roster, viewerTeamId } = story;
@@ -243,13 +264,15 @@ export const planCamera = (story: TurnStory, options: CameraPlanOptions): Camera
     if (contact.kind !== "spotted" || met.has(contact.robotId)) continue;
     met.add(contact.robotId);
     const at = secondsAt(contact.tick);
-    // Shown with the player's nearest robot, so the find has a place on the map.
+    // Shown with the player's nearest robot, so the find has a place on the map,
+    // unless that would make both too small to read.
     const nearest = Object.values(snapshotAt(at)?.robots ?? {})
       .flatMap((robot) =>
         own(robot.id) && !robot.destroyed && robot.position !== "dock"
           ? [
               {
                 id: robot.id,
+                at: robot.position,
                 away: Math.hypot(robot.position.x - contact.at.x, robot.position.y - contact.at.y),
               },
             ]
@@ -262,9 +285,11 @@ export const planCamera = (story: TurnStory, options: CameraPlanOptions): Camera
       WEIGHT.spotted,
       [
         { robotId: contact.robotId },
-        ...(nearest === undefined || nearest.away > FOUND_WITHIN_TILES
-          ? []
-          : [{ robotId: nearest.id }]),
+        // Where it was seen stays in the picture if it is gone in a blink.
+        { tile: contact.at, knownFrom: at },
+        ...(nearest !== undefined && fitsReadably([contact.at, nearest.at])
+          ? [{ robotId: nearest.id }]
+          : []),
       ],
       "viewer",
     );
@@ -415,8 +440,39 @@ export const planCamera = (story: TurnStory, options: CameraPlanOptions): Camera
         value: now.reduce((sum, interest) => sum + interest.weight, 0) * readability(frame),
       });
     };
+    /** A fight too wide to read is also offered close up, around each robot in it. */
+    const offerClose = (fight: (typeof active)[number]) => {
+      const whole = activeFrame(fight.now, seconds);
+      if (whole === null || readable(whole)) return;
+      const anchors = new Set(
+        fight.now.flatMap((interest) =>
+          interest.subjects.flatMap((subject) =>
+            "robotId" in subject && placeOf(subject, seconds) !== null ? [subject.robotId] : [],
+          ),
+        ),
+      );
+      for (const anchor of anchors) {
+        const around = (interest: Interest) =>
+          interest.subjects.some((subject) => "robotId" in subject && subject.robotId === anchor);
+        const kept: Interest[] = [];
+        const others = fight.now.filter((interest) => !around(interest));
+        for (const interest of [...fight.now.filter(around), ...others]) {
+          const frame = activeFrame([...kept, interest], seconds);
+          if (frame !== null && readable(frame)) kept.push(interest);
+        }
+        const frame = activeFrame(kept, seconds);
+        if (frame !== null)
+          found.push({
+            key: `${fight.id}@${anchor}`,
+            kind: "action",
+            frame,
+            value: kept.reduce((sum, interest) => sum + interest.weight, 0),
+          });
+      }
+    };
     active.forEach((first, index) => {
       offer([first]);
+      offerClose(first);
       for (const second of active.slice(index + 1)) offer([first, second]);
     });
     if (active.length > 2) offer(active);

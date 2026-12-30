@@ -8,6 +8,7 @@ import { buildTurnStory, type TurnStory } from "../lib/explain/turnStory";
 import type { ParticipantResolutionEvent } from "../lib/net/protocol";
 import {
   distanceForFrame,
+  keepOnBoard,
   movieTimes,
   planCamera,
   shotAt,
@@ -224,6 +225,13 @@ describe("the camera keeps hidden robots hidden", () => {
           ...story.shots
             .filter((fired) => own.includes(fired.shooterId))
             .map((fired) => fired.aimedAt),
+          // Where an enemy has already been seen.
+          ...story.contacts
+            .filter(
+              (contact) =>
+                contact.kind === "spotted" && contact.tick <= (story.timeline.ticks[now] ?? 0),
+            )
+            .map((contact) => contact.at),
           // Shots already in the air or landed.
           ...story.shots
             .filter((fired) => fired.firedAt <= (story.timeline.ticks[now] ?? 0))
@@ -353,5 +361,25 @@ describe("camera distance", () => {
       // No further back than it has to be.
       expect(closest).toBeCloseTo(1, 5);
     }
+  });
+});
+
+describe("framings near the arena's edge", () => {
+  const arena = { width: 32, height: 24 };
+  it("move inward, and still hold what they were made for", () => {
+    const corner = keepOnBoard({ x: 0.5, z: 23.5, halfX: 4, halfZ: 2.8 }, arena);
+    expect(corner.x).toBe(3);
+    expect(corner.z).toBeCloseTo(22.2);
+    expect(Math.abs(0.5 - corner.x)).toBeLessThan(4);
+    expect(Math.abs(23.5 - corner.z)).toBeLessThan(2.8);
+  });
+
+  it("leave the middle of the board alone and centre a framing wider than it", () => {
+    const middle = { x: 16, z: 12, halfX: 5, halfZ: 4 };
+    expect(keepOnBoard(middle, arena)).toEqual(middle);
+    expect(keepOnBoard({ x: 3, z: 3, halfX: 20, halfZ: 14 }, arena)).toMatchObject({
+      x: 16,
+      z: 12,
+    });
   });
 });
