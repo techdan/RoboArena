@@ -19,9 +19,12 @@ export const shotSteps = (shots: number): readonly number[] => {
 export function ShotValuePanel({
   value,
   targetName,
+  named = false,
 }: {
   readonly value: ShotValue;
   readonly targetName: string;
+  /** The card already names the robot on the aimed tile. */
+  readonly named?: boolean;
 }) {
   if (value.status !== "eligible") return null;
   const shots = value.outcomes.length;
@@ -32,7 +35,7 @@ export function ShotValuePanel({
       <p className="shot-value-head">
         <strong>{chanceText(total.destroyChance)}</strong>
         <span>
-          to destroy {targetName} with {shots === 1 ? "1 shot" : `${shots} shots`}
+          to destroy {named ? "it" : targetName} with {shots === 1 ? "1 shot" : `${shots} shots`}
         </span>
       </p>
       {shots > 1 ? (
@@ -48,11 +51,13 @@ export function ShotValuePanel({
           })}
         </ol>
       ) : null}
-      <p>
+      <p className="shot-value-expect">
         Expect {Math.round(total.expectedDamage)} of its {value.targetHp} health
-        {value.damagePerHit === null ? "" : `, ${damageText(value.damagePerHit)} per hit`}
+        {value.damagePerHit === null ? null : (
+          <span className="shot-value-per-hit">, {damageText(value.damagePerHit)} per hit</span>
+        )}
+        <span className="intel-assumes">, if it stays there and keeps its posture.</span>
       </p>
-      <p className="intel-assumes">If it stays there and keeps its posture.</p>
     </section>
   );
 }

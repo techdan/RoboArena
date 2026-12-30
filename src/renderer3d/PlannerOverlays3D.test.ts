@@ -47,8 +47,8 @@ describe("PlannerOverlays3D", () => {
 
   describe("area marks", () => {
     const styles = [
-      { color: "#ffcf8a", tint: 0.1, mark: "lines", perTile: 1, strength: 0.6 },
-      { color: "#dfe4f2", tint: 0.05, mark: "dots", perTile: 2, strength: 0.6 },
+      { color: "#ffcf8a", wash: "#ffcf8a", tint: 0.1, mark: "lines", perTile: 1, strength: 0.6 },
+      { color: "#dfe4f2", wash: "#4a7fd0", tint: 0.05, mark: "dots", perTile: 2, strength: 0.6 },
     ] as const;
     const markSize = { line: 0.26, dot: 0.24 };
     const positionsOf = (mesh: THREE.Mesh) => {

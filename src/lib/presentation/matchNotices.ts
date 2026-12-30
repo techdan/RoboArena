@@ -12,6 +12,8 @@ export interface MatchNotice {
   readonly detail: string;
   /** Offered as a button. Everything else resolves by itself. */
   readonly action?: "retry" | "reload";
+  /** Good news leaves by itself after a moment, or after this long. */
+  readonly showForMs?: number;
 }
 
 const UNEXPLAINED = "That did not work";
@@ -37,6 +39,14 @@ export const RECONNECTED_NOTICE: MatchNotice = {
   tone: "good",
   title: "Reconnected",
   detail: "This page is up to date again.",
+};
+
+/** Stays longer than other good news: the player is looking at the other device. */
+export const SEAT_OPENED_NOTICE: MatchNotice = {
+  tone: "good",
+  title: "Your seat is open on another device",
+  detail: "This device keeps it too, so you can go back and forth.",
+  showForMs: 12_000,
 };
 
 /** The planner closed because the turn was locked on another device, or before a dropped connection. */
@@ -87,8 +97,9 @@ export const requestNotice = (error: unknown, action: RoomAction = "other"): Mat
           detail: "This page now shows the current one.",
         };
       case "WRONG_PHASE":
-      case "ROOM_STARTED":
         return { tone: "problem", title: "The match has moved on", detail: error.message };
+      case "ROOM_STARTED":
+        return { tone: "problem", title: "The match has already started", detail: error.message };
       case "ORDERS_LOCKED":
         return {
           tone: "problem",
@@ -103,6 +114,12 @@ export const requestNotice = (error: unknown, action: RoomAction = "other"): Mat
         };
       case "PLAY_ON_CHANGED":
         return { tone: "problem", title: "The vote has changed", detail: error.message };
+      case "ROOM_NOT_FOUND":
+        return {
+          tone: "problem",
+          title: "There is no room with this code",
+          detail: "Check it with whoever sent it.",
+        };
       case "RATE_LIMITED":
         return {
           tone: "problem",
@@ -171,7 +188,7 @@ export const seatProblemCopy = (
       return {
         title: "This device has no seat in this match",
         detail:
-          "On the device you play on, choose “Use on another device”, then open the link here.",
+          "Match links open only for the teams in the match. If someone sent you this one to invite you, ask them for the room link. If you play on another device, choose “Use on another device” there and open its link here.",
       };
     case "seat-invalid":
       return {

@@ -1,10 +1,10 @@
 "use client";
 
 import { Footprints, X } from "lucide-react";
-import type { CoverClass, Posture, Terrain } from "../../../engine/types";
+import type { Posture, Terrain } from "../../../engine/types";
 import { formatGameTime } from "../../../lib/formatTime";
 import type { EnemyFire } from "../../../planner/intel/danger";
-import type { TileReport, TravelReport } from "../../../planner/intel/tileReport";
+import { COVER_WORDS, type TileReport, type TravelReport } from "../../../planner/intel/tileReport";
 import { PostureIcon } from "../PostureIcon";
 import { keepFromBoard, POSTURE_WORDS, TeamLamp } from "./shared";
 
@@ -16,14 +16,6 @@ const TERRAIN_WORDS: Readonly<Record<Terrain, string>> = {
   wall: "Wall",
   "outer-wall": "Outer Wall",
   crevice: "Crevice",
-};
-
-/** Cover classes run from 4, none at all, to 1, the best there is. */
-const COVER_WORDS: Readonly<Record<CoverClass, string>> = {
-  4: "None",
-  3: "Light",
-  2: "Good",
-  1: "Best",
 };
 
 const POSTURES: readonly Posture[] = ["upright", "ducking", "crouching"];

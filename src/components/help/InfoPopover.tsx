@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { helpTopic, type HelpTopicId } from "../../lib/help/content";
 import { NEW_ROOM_RULES, rulesetFor } from "../../lib/setup/rulesChoice";
 import type { RulesChoice } from "../../lib/setup/validate";
+import { FloorSwatch } from "../planner/intel/shared";
 
 export interface PopoverAnchor {
   readonly x: number;
@@ -104,7 +105,20 @@ export function InfoPopover({
           {topic.facts.map((fact) => (
             <div key={fact.label}>
               <dt>{fact.label}</dt>
-              <dd>{fact.value}</dd>
+              <dd>
+                {fact.marks === undefined ? (
+                  fact.value
+                ) : (
+                  <ul className="info-popover-marks">
+                    {fact.marks.map(({ style, label }) => (
+                      <li key={style}>
+                        <FloorSwatch style={style} />
+                        {label}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </dd>
             </div>
           ))}
         </dl>

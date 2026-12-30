@@ -58,7 +58,7 @@ export function RematchPanel({
     } catch (caught) {
       setError(
         caught instanceof RoomRequestError && caught.code === "ROOM_STARTED"
-          ? "The rematch has already started without your team."
+          ? "The rematch has already started."
           : caught instanceof RoomRequestError && caught.code === "ROOM_FULL"
             ? "All four seats in the rematch are taken."
             : requestNotice(caught).title,
@@ -84,7 +84,7 @@ export function RematchPanel({
       <p className="site-fine" role="status">
         {error ??
           (rematch === undefined
-            ? "Opens a new room with the same settings. Everyone in this match sees an invitation here."
+            ? "Opens a new room with the same settings. Every player in this match sees an invitation here."
             : `${opener === undefined || opener.id === selfPlayerId ? "You opened" : `${opener.name} opened`} a new room with the same settings: ${rematch.code}. It starts once everyone who joins is ready.`)}
       </p>
     </div>

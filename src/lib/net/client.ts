@@ -10,6 +10,12 @@ const MATCH_ROOM_PREFIX = "roboarena.match-room.";
 const PLANNER_DRAFT_PREFIX = "roboarena.planner-draft";
 
 /**
+ * Sent with ResumeRoom by a page that has no seat, to learn whether the room
+ * exists: the server answers ROOM_NOT_FOUND if not, and UNAUTHORIZED if it does.
+ */
+export const NO_SEAT_TOKEN = "no-seat-".repeat(4);
+
+/**
  * Each room is served at its own path so the deployed service can route it to
  * that room's Durable Object; the local Node server accepts any path. A
  * CreateRoom connects before its code exists, so it routes by request id.

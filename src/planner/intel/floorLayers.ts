@@ -42,16 +42,57 @@ const DANGER_STYLE = {
   excellent: "danger-severe",
 } as const satisfies Readonly<Record<ReturnType<typeof hitChanceBand>, FloorStyleId | null>>;
 
-const band = (threshold: number) => hitChanceBand(Math.round((threshold * 100) / CHANCE_SCALE));
+/** From this chance on, fire from an enemy seen earlier gets the denser dots. */
+const REMEMBERED_HIGH_PERCENT = 50;
+
+const seenStyle = (percent: number): FloorStyleId =>
+  DANGER_STYLE[hitChanceBand(percent)] ?? "danger-low";
+const rememberedStyle = (percent: number): FloorStyleId =>
+  percent >= REMEMBERED_HIGH_PERCENT ? "remembered-high" : "remembered-low";
+
+/** One kind of mark and what it stands for, as the board's key and the Field Guide show it. */
+export interface FloorKeyEntry {
+  readonly style: FloorStyleId;
+  readonly label: string;
+}
+
+/** Reads the percentages each style covers back from the function that picks the style. */
+const chanceKey = (styleFor: (percent: number) => FloorStyleId): readonly FloorKeyEntry[] => {
+  const starts = Array.from({ length: 100 }, (_, index) => index + 1).filter(
+    (percent) => percent === 1 || styleFor(percent) !== styleFor(percent - 1),
+  );
+  return starts.map((from, index) => {
+    const next = starts[index + 1];
+    return {
+      style: styleFor(from),
+      label:
+        next === undefined
+          ? `${from}% or more`
+          : index === 0
+            ? `Under ${next}%`
+            : `${from}–${next - 1}%`,
+    };
+  });
+};
+
+/** Fire from enemies in sight, and from where others were last seen. */
+export const DANGER_KEY = chanceKey(seenStyle);
+export const REMEMBERED_KEY = chanceKey(rememberedStyle);
+export const COVERAGE_KEY = {
+  one: { style: "watched-one", label: "One robot" },
+  more: { style: "watched-more", label: "Two or more" },
+  firing: { style: "watched-firing", label: "Scan & Fire reach" },
+} as const satisfies Readonly<Record<string, FloorKeyEntry>>;
+
+const percentOf = (threshold: number) => Math.round((threshold * 100) / CHANCE_SCALE);
 
 /** Fire from enemies in sight wins over fire from where one was last seen. */
 export const dangerFloor = (arena: Arena, field: DangerField): FloorPattern =>
   pattern(arena, (index) => {
     const seen = field.seen[index]!;
-    if (seen > 0) return DANGER_STYLE[band(seen)] ?? "danger-low";
+    if (seen > 0) return seenStyle(percentOf(seen));
     const remembered = field.remembered[index]!;
-    if (remembered === 0) return null;
-    return remembered * 2 >= CHANCE_SCALE ? "remembered-high" : "remembered-low";
+    return remembered === 0 ? null : rememberedStyle(percentOf(remembered));
   });
 
 export const coverageFloor = (board: IntelBoard, field: CoverageField): FloorPattern =>

@@ -555,6 +555,14 @@ function paintResistorBands(
   });
 }
 
+/** The text, cut short with an ellipsis if it is wider than `limit`. */
+const fitText = (ctx: CanvasRenderingContext2D, text: string, limit: number): string => {
+  if (ctx.measureText(text).width <= limit) return text;
+  let kept = text;
+  while (kept.length > 1 && ctx.measureText(`${kept}…`).width > limit) kept = kept.slice(0, -1);
+  return `${kept.trimEnd()}…`;
+};
+
 function paint(
   ctx: CanvasRenderingContext2D,
   arena: Arena,
@@ -563,6 +571,8 @@ function paint(
   hovered: Corner | null,
   layout: Layout,
   size: { readonly width: number; readonly height: number },
+  /** Device pixels per CSS pixel. */
+  ratio: number,
   monoFont: string,
 ) {
   const { cell, ox, oy } = layout;
@@ -725,8 +735,9 @@ function paint(
 
   // Home outlines and labels sit on top so they stay readable over walls.
   if (homes !== undefined) {
-    const fontSize = Math.max(10, Math.min(15, cell * 0.85));
-    ctx.font = `700 ${fontSize}px ${monoFont}`;
+    // The canvas is painted in device pixels; what a reader sees is `ratio` times smaller.
+    const px = (size: number) => size * ratio;
+    const setFont = (size: number) => (ctx.font = `700 ${size}px ${monoFont}`);
     ctx.textBaseline = "middle";
     for (const corner of ORDER) {
       const rect = rects[corner];
@@ -739,34 +750,42 @@ function paint(
       ctx.save();
       if (hex === null) {
         ctx.strokeStyle = hovered === corner ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.32)";
-        ctx.setLineDash([6, 5]);
-        ctx.lineWidth = 1.5;
+        ctx.setLineDash([px(6), px(5)]);
+        ctx.lineWidth = px(1.5);
       } else {
         ctx.strokeStyle = hex;
-        ctx.lineWidth = home?.self === true ? 3 : 2;
+        ctx.lineWidth = px(home?.self === true ? 3 : 2);
         ctx.shadowColor = hex;
-        ctx.shadowBlur = home?.self === true ? 14 : 8;
+        ctx.shadowBlur = px(home?.self === true ? 14 : 8);
       }
       ctx.beginPath();
-      ctx.roundRect(x + 2, y + 2, w - 4, h - 4, Math.max(3, cell * 0.3));
+      ctx.roundRect(x + px(2), y + px(2), w - px(4), h - px(4), Math.max(px(3), cell * 0.3));
       ctx.stroke();
       ctx.restore();
 
-      const text = home?.label === undefined ? corner : `${corner} · ${home.label}`;
+      // Shrink to fit the corner, down to a readable size. A name that is still too long
+      // may leave its corner but never reach its neighbour's.
+      const full = home?.label === undefined ? corner : `${corner} · ${home.label}`;
+      const largest = Math.min(px(15), cell * 0.85);
+      setFont(largest);
+      const wanted = ctx.measureText(full).width + largest;
+      const fontSize = Math.max(px(12), Math.min(largest, (largest * (w - px(12))) / wanted));
+      setFont(fontSize);
       const padding = fontSize * 0.5;
-      const textWidth = Math.min(ctx.measureText(text).width, w - padding * 4);
+      const text = fitText(ctx, full, W / 2 - px(12) - padding * 2);
+      const textWidth = ctx.measureText(text).width;
       const chipW = textWidth + padding * 2;
       const chipH = fontSize * 1.7;
       const west = corner.endsWith("W");
       const north = corner.startsWith("N");
-      const chipX = west ? x + 6 : x + w - 6 - chipW;
-      const chipY = north ? y + 6 : y + h - 6 - chipH;
+      const chipX = west ? x + px(6) : x + w - px(6) - chipW;
+      const chipY = north ? y + px(6) : y + h - px(6) - chipH;
       ctx.fillStyle = "rgba(5,7,13,0.82)";
       ctx.beginPath();
       ctx.roundRect(chipX, chipY, chipW, chipH, chipH / 2);
       ctx.fill();
       ctx.fillStyle = hex ?? "rgba(238,242,248,0.75)";
-      ctx.fillText(text, chipX + padding, chipY + chipH / 2, textWidth);
+      ctx.fillText(text, chipX + padding, chipY + chipH / 2);
     }
   }
   ctx.restore();
@@ -836,7 +855,7 @@ export function ArenaSchematic({
     const mono =
       getComputedStyle(document.documentElement).getPropertyValue("--font-site-mono").trim() ||
       "ui-monospace, monospace";
-    paint(ctx, arena, theme, homes, hovered, layout, { width, height }, mono);
+    paint(ctx, arena, theme, homes, hovered, layout, { width, height }, ratio, mono);
   }, [arena, theme, homes, hovered, box]);
 
   const cornerFromPointer = useCallback(

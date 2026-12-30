@@ -24,7 +24,9 @@ export function TeamDataPanel({
             <dd>
               {own
                 ? `${alive} robot${alive === 1 ? "" : "s"} · ${hp} HP`
-                : `${team.robots.length} visible contact${team.robots.length === 1 ? "" : "s"}`}
+                : team.robots.length === 0
+                  ? "none in view"
+                  : `${team.robots.length} robot${team.robots.length === 1 ? "" : "s"} in view`}
             </dd>
           </div>
         );

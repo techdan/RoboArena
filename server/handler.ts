@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { ZodError } from "zod";
 import {
   PROTOCOL_VERSION,
+  PUSH_REQUEST_ID,
   parseClientMessageJson,
   parseServerMessage,
   type ClientMessage,
@@ -14,7 +15,7 @@ import {
   type ServerMessage,
 } from "../src/lib/net/protocol.js";
 import { MatchLifecycleError } from "./matches.js";
-import { RoomError, RoomService, hashParticipantToken } from "./rooms.js";
+import { RoomError, RoomService, SEAT_CODE_SECONDS, hashParticipantToken } from "./rooms.js";
 import type { RoomStore } from "./store.js";
 
 export interface ConnectionState {
@@ -53,8 +54,6 @@ export const MESSAGE_RATE_LIMIT = 60;
  */
 export const KEEPALIVE_REQUEST = "ping";
 export const KEEPALIVE_RESPONSE = "pong";
-/** `requestId` of messages nobody asked for. */
-export const PUSH_REQUEST_ID = "broadcast";
 
 export const errorMessage = (requestId: string, error: unknown): ProtocolErrorMessage => {
   if (
@@ -172,6 +171,25 @@ export function createRoomMessageHandler<S extends object>(
         requestId: PUSH_REQUEST_ID,
         kind: "ProtocolError",
         ...reason,
+      });
+    }
+  };
+
+  /**
+   * The page showing a seat code learns that it was used. It gets its own code
+   * back unasked: an existing message with its existing fields, because the
+   * messages are parsed strictly and an open page would refuse anything new.
+   */
+  const reportUsedSeatCode = (code: string, seatCode: string, playerId: string, usedBy: S) => {
+    for (const { socket, playerId: owner } of subscribers(code)) {
+      if (socket === usedBy || owner !== playerId) continue;
+      send(socket, {
+        version: PROTOCOL_VERSION,
+        requestId: PUSH_REQUEST_ID,
+        kind: "SeatCode",
+        seatCode,
+        validForSeconds: SEAT_CODE_SECONDS,
+        devices: service.seatDevices(code, playerId),
       });
     }
   };
@@ -323,7 +341,7 @@ export function createRoomMessageHandler<S extends object>(
           requestId,
           kind: "ProtocolError",
           code: "RATE_LIMITED",
-          message: "Too many room-service messages. Wait a moment and try again.",
+          message: "Wait a moment and try again.",
         });
         return;
       }
@@ -425,6 +443,9 @@ export function createRoomMessageHandler<S extends object>(
           code: "SEAT_REMOVED",
           message: "The host removed your team from this room.",
         });
+      }
+      if (message.kind === "RedeemSeatCode") {
+        reportUsedSeatCode(message.code, message.seatCode, access.selfPlayerId, socket);
       }
       if (message.kind === "SignOutOtherDevices") {
         dropSeat(

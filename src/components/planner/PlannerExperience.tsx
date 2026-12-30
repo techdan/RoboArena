@@ -102,6 +102,8 @@ import { openingRegion } from "../../planner/openingRegion";
 import { Timeline } from "./Timeline";
 import { HelpButton } from "../help/HelpProvider";
 import { FirstTimeHint } from "../help/FirstTimeHint";
+import { soundForAdding, soundForHistory } from "../sound/plannerSounds";
+import { playInterfaceSound } from "../sound/useSound";
 
 const routeTiles = (segments: readonly RobotCommandSegment[]): readonly TileCoord[] => {
   const route: TileCoord[] = [];
@@ -529,6 +531,7 @@ export function PlannerExperience({
   const warn = (message: string) => {
     setNotice(message);
     setWarningNotice(message);
+    playInterfaceSound("not-allowed");
   };
   const edit = (next: TurnOrders, message: string, parkTick?: number) => {
     setMoveTool(false);
@@ -571,6 +574,7 @@ export function PlannerExperience({
         : `${message} ${validated.droppedCount} order${validated.droppedCount === 1 ? "" : "s"} that no longer worked ${validated.droppedCount === 1 ? "was" : "were"} removed.`,
       previewParkingTick(selectedRobot, validated.segments, budgetTicks),
     );
+    playInterfaceSound(soundForAdding(orders, next));
   };
   const commitSegment = (segment: RobotCommandSegment, message: string) =>
     commitSegments([segment], message);
@@ -648,6 +652,8 @@ export function PlannerExperience({
     const nextOrders =
       type === "undo" ? (state.history.past.at(-1) ?? orders) : (state.history.future[0] ?? orders);
     dispatch({ type });
+    const sound = soundForHistory(type, orders, nextOrders);
+    if (sound !== null) playInterfaceSound(sound);
     setAimDialog(null);
     setAimShots(1);
     setAimReviewOpen(false);
@@ -1255,7 +1261,8 @@ export function PlannerExperience({
                             : null;
         if (action !== null) {
           event.preventDefault();
-          action();
+          // Holding a key down is one order, not one for every repeat.
+          if (!event.repeat) action();
           return;
         }
         if (event.key === "Escape") {

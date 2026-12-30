@@ -16,7 +16,8 @@ const namesOf = (teams: readonly TeamName[], ids: readonly string[]): string =>
 
 /**
  * The vote to play a turn without teams that have not locked, for a player who
- * has. There is no clock: this is an offer, never a deadline.
+ * has. There is no clock: this is an offer, never a deadline. The teams it is about
+ * are named only where a player decides, as what the decision costs them.
  */
 export function PlayOnPanel({
   playOn,
@@ -47,9 +48,9 @@ export function PlayOnPanel({
   const others = playOn.voterIds.filter((id) => id !== selfPlayerId && !agreed.includes(id));
   const consequences = [
     others.length === 0
-      ? `Yours is the last agreement, so Turn ${turnNumber} plays at once. That cannot be undone.`
-      : `${namesOf(teams, others)} must agree too. Then Turn ${turnNumber} plays at once, and that cannot be undone.`,
-    `${absent} ${several ? "give" : "gives"} no orders this turn: robots on the board hold still, and robots not yet on the board are placed in their home corner.`,
+      ? `Every other team that has locked agrees, so Turn ${turnNumber} plays at once. That cannot be undone.`
+      : `If ${namesOf(teams, others)} ${others.length > 1 ? "agree" : "agrees"} too, Turn ${turnNumber} plays at once. That cannot be undone.`,
+    `${absent} ${several ? "play" : "plays"} without orders this turn: robots on the board hold still, and robots not yet on the board enter in their home corner.`,
     `If ${several ? "any of them locks" : `${absent} locks`} first, this vote ends. They can also come back later and plan the next turn as usual.`,
   ];
   if (confirming === subject) {
@@ -57,8 +58,8 @@ export function PlayOnPanel({
       <ConfirmPanel
         title={
           playOn.status === "open"
-            ? `Agree to play Turn ${turnNumber} without ${absent}?`
-            : `Ask to play Turn ${turnNumber} without ${absent}?`
+            ? `Agree to play Turn ${turnNumber} now?`
+            : `Ask to play Turn ${turnNumber} now?`
         }
         points={consequences}
         confirmLabel={playOn.status === "open" ? "Agree to play on" : "Ask the other teams"}
@@ -76,8 +77,8 @@ export function PlayOnPanel({
     return (
       <section className="site-panel room-offer" aria-label="Play on">
         <p>
-          <strong>Someone away for long?</strong> If every team that has locked agrees, Turn{" "}
-          {turnNumber} can be played without {absent}. There is no hurry.
+          <strong>There is no hurry.</strong> If somebody is away for days, the teams that have
+          locked can agree to play Turn {turnNumber} with the orders it has.
         </p>
         <button
           type="button"
@@ -85,7 +86,7 @@ export function PlayOnPanel({
           disabled={busy}
           onClick={() => setConfirming(subject)}
         >
-          <FastForward size={15} aria-hidden="true" /> Play on without {several ? "them" : absent}…
+          <FastForward size={15} aria-hidden="true" /> Play on…
         </button>
       </section>
     );
@@ -97,10 +98,11 @@ export function PlayOnPanel({
       <p>
         <strong>
           {mine
-            ? `You asked to play Turn ${turnNumber} without ${absent}.`
-            : `${namesOf(teams, [playOn.proposedBy])} asks to play Turn ${turnNumber} without ${absent}.`}
+            ? `You asked to play Turn ${turnNumber} now.`
+            : `${namesOf(teams, [playOn.proposedBy])} asks to play Turn ${turnNumber} now.`}
         </strong>{" "}
-        {agreedCount}. The turn plays when all of them do, or when everyone has locked.
+        {agreedCount}. The turn plays when all of them do, or when everyone has locked. There is no
+        hurry.
       </p>
       <div className="site-confirm-actions">
         {agreed.includes(selfPlayerId) ? null : (

@@ -13,6 +13,7 @@ import { terrainCounts, type Corner } from "../../lib/presentation/arenaSchemati
 import {
   arenaThemeSchema,
   DEFAULT_ARENA_THEME_ID,
+  roomCodeSchema,
   roomConfigSchema,
   HOME_CORNER_LABELS,
   HOME_SLOTS,
@@ -24,9 +25,11 @@ import {
 import { roomRulesChoice, RULES_DETAILS } from "../../lib/setup/rulesChoice";
 import { ARENA_THEME_ORDER, ARENA_THEMES } from "../../renderer3d/themes";
 import { ConfirmPanel } from "../match/ConfirmPanel";
+import { MatchNoticeToast } from "../match/MatchNoticeToast";
 import { SeatDevices } from "../match/SeatDevices";
 import { copyText, shareLink, usesShareSheet } from "../match/share";
 import { ArenaSchematic, type SchematicHome } from "../site/ArenaSchematic";
+import { MessagePage } from "../site/MessagePage";
 import { RoomCode } from "../site/RoomCode";
 import { SiteHeader } from "../site/SiteHeader";
 import { SoundControl } from "../sound/SoundControl";
@@ -70,7 +73,8 @@ const CONNECTION_LABELS: Readonly<
 const hexColor = (value: number): string => `#${value.toString(16).padStart(6, "0")}`;
 
 export function RoomSetup({ code }: { readonly code: string }) {
-  const { view, status, error, busy, offeredSeatCode, hasSeat, actions } = useRoom(code);
+  const lobby = useRoom(code);
+  const { view, status, error, busy, offeredSeatCode, hasSeat, actions } = lobby;
   const opening = view.kind === "opening" || (view.kind === "lobby" && isStarted(view.snapshot));
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -84,25 +88,20 @@ export function RoomSetup({ code }: { readonly code: string }) {
 
   if (view.kind === "missing") {
     return (
-      <main className="site-page site-center-page">
-        <SiteHeader />
-        <div className="site-center">
-          <section className="site-panel site-message" aria-labelledby="missing-title">
-            <p className="site-label" data-tone="rail">
-              Room {code}
-            </p>
-            <h1 id="missing-title" className="site-display site-message-title">
-              This room no longer exists
-            </h1>
-            <p>It was closed, or the code has a typing mistake. Check it with whoever sent it.</p>
-            <div className="site-confirm-actions">
-              <Link className="site-button" data-variant="go" data-size="lg" href="/">
-                <Home size={16} aria-hidden="true" /> Create or join a room
-              </Link>
-            </div>
-          </section>
-        </div>
-      </main>
+      <MessagePage
+        eyebrow={
+          <p className="site-label" data-tone="rail">
+            {roomCodeSchema.safeParse(code).success ? `Room ${code}` : "Room link"}
+          </p>
+        }
+        title="There is no room with this code"
+        text="The code may have a typing mistake, or the room was closed. Check it with whoever sent it, or open a room of your own."
+        actions={
+          <Link className="site-button" data-variant="go" data-size="lg" href="/">
+            <Home size={16} aria-hidden="true" /> Create or join a room
+          </Link>
+        }
+      />
     );
   }
   if (offeredSeatCode !== undefined || view.kind === "claim") {
@@ -152,14 +151,26 @@ export function RoomSetup({ code }: { readonly code: string }) {
     );
   }
   return (
-    <Lobby
-      code={code}
-      snapshot={view.snapshot}
-      status={status}
-      error={error}
-      busy={busy}
-      actions={actions}
-    />
+    <>
+      {lobby.notice === null ? null : (
+        <MatchNoticeToast
+          notice={lobby.notice}
+          planning={false}
+          busy={busy}
+          onRetry={lobby.dismissNotice}
+          onDismiss={lobby.dismissNotice}
+        />
+      )}
+      <Lobby
+        code={code}
+        snapshot={view.snapshot}
+        status={status}
+        error={error}
+        busy={busy}
+        usedCode={lobby.usedCode}
+        actions={actions}
+      />
+    </>
   );
 }
 
@@ -172,6 +183,7 @@ function Lobby({
   status,
   error,
   busy,
+  usedCode,
   actions,
 }: {
   readonly code: string;
@@ -179,6 +191,7 @@ function Lobby({
   readonly status: ConnectionStatus;
   readonly error: string | undefined;
   readonly busy: boolean;
+  readonly usedCode: string | undefined;
   readonly actions: ReturnType<typeof useRoom>["actions"];
 }) {
   const { room, selfPlayerId } = snapshot;
@@ -301,6 +314,7 @@ function Lobby({
         <FieldGuideButton />
         <SeatDevices
           roomCode={code}
+          usedCode={usedCode}
           onCreateCode={actions.createSeatCode}
           onSignOutOthers={actions.signOutOtherDevices}
         />
@@ -546,8 +560,8 @@ function Lobby({
             </fieldset>
             <p className="site-fine">
               {self.ready
-                ? "Click Ready to change your corner."
-                : "Pick a corner here or on the map. Taking a held corner swaps seats with its owner."}
+                ? "Press Ready below to change your corner."
+                : "Your robots start from this corner. Pick one here or on the map. If another team has it, you swap."}
             </p>
           </div>
         </section>
@@ -648,7 +662,7 @@ function Lobby({
           {isHost ? null : (
             <p className="site-fine site-lock-note">
               <LockKeyhole size={13} aria-hidden="true" />
-              The host sets the match. Changes appear here live.
+              The host chooses these. Changes show here at once.
             </p>
           )}
         </section>
@@ -680,7 +694,8 @@ function Lobby({
           {dockMessage}
         </p>
         <span className="site-fine site-dock-rules">
-          Survival · {RULES_DETAILS[rules].name} rules · {room.config.turnLengthSeconds}s turns
+          Last team standing wins · {RULES_DETAILS[rules].name} rules ·{" "}
+          {room.config.turnLengthSeconds}-second turns
         </span>
         <button
           type="button"
@@ -692,7 +707,7 @@ function Lobby({
           {self.ready ? (
             <>
               <Check size={16} aria-hidden="true" />
-              Ready · click to change
+              Ready · change
             </>
           ) : (
             "Ready up"

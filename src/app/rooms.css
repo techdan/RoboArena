@@ -3,24 +3,6 @@
  * seat, rematches. Uses the `site.css` palette; every class is prefixed `room-`.
  */
 
-.room-icon-button {
-  display: inline-grid;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  cursor: pointer;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  color: var(--site-ink-2);
-  background: transparent;
-}
-
-.room-icon-button:hover {
-  border-color: rgb(255 255 255 / 16%);
-  color: var(--site-ink);
-}
-
 .site-toast[data-tone="good"] {
   border-color: rgb(126 226 168 / 45%);
 }

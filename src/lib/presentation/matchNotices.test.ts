@@ -100,6 +100,9 @@ describe("match notices", () => {
       "Another team uses that name.",
     );
     expect(requestReason(refusal("RATE_LIMITED", "Slow down."))).toMatch(/^Too many requests\. /);
+    expect(requestReason(refusal("ROOM_NOT_FOUND", "Room not found."))).toMatch(
+      /^There is no room with this code\. /,
+    );
   });
 
   it("sums up what happened while a player was away", () => {

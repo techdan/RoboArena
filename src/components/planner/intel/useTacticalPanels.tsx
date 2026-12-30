@@ -16,6 +16,7 @@ import type {
   TurnOrders,
   WeaponId,
 } from "../../../engine/types";
+import { sameTile } from "../../../planner/intel/board";
 import type { LastSeenMark } from "../../../planner/intel/knowledge";
 import { isExplosiveWeapon } from "../../../planner/intel/landing";
 import { shotOdds } from "../../../planner/intel/odds";
@@ -194,7 +195,13 @@ export const useTacticalPanels = (input: TacticalPanelsInput): TacticalPanels =>
   const orderFacts =
     order === null || (best === null && !warns) ? null : (
       <>
-        {best === null ? null : <ShotValuePanel value={best.value} targetName={best.enemy.label} />}
+        {best === null ? null : (
+          <ShotValuePanel
+            value={best.value}
+            targetName={best.enemy.label}
+            named={aim !== null && sameTile(best.enemy.at, aim.target)}
+          />
+        )}
         {warns ? (
           <BlastWarnings hazards={hazards} nameOf={nameOf} enemyName={enemyName} sayWhenClear />
         ) : null}

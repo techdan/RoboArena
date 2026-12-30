@@ -9,6 +9,7 @@ Read these first when picking up a fresh session:
 1. `CLAUDE.md` - concise current-state handoff and engine rules.
 2. `docs/spec.md` - **canonical game spec** (rules, numbers, confidence labels). Replaces `initial-plan.md` as the source of truth.
 3. `docs/implementation-plan.md` - phased roadmap and acceptance criteria.
+4. `FORDAN.md` - plain-language tour of how the parts fit and why.
 
 `docs/initial-plan.md` is now historical (the original planning log); see `docs/archive/` for older research-era docs. `references/source-matrix.csv` is useful evidence tracking, but it may lag the current spec. If a rule affects a numerical mechanic, check `docs/spec.md` and the source-of-truth files (`src/engine/constants.ts`, `src/engine/catalog.ts`) before changing code.
 
@@ -30,7 +31,7 @@ Important scope constraints:
 - Survival sport mode only for v1.
 - Desktop mouse + keyboard and iPad touch in landscape are v1 targets. Phones
   and native mobile-app packaging remain post-v1.
-- Audio, AI, accounts, analytics, i18n, production observability, and production-grade abuse prevention are out of v1 scope.
+- Sound effects are in v1, generated in code; there is no music. AI, accounts, analytics, i18n, production observability, and production-grade abuse prevention are out of v1 scope.
 - Do not ship copyrighted RoboSport assets, sprites, audio, or the RoboSport name in product UI. RoboArena is the product.
 
 ### RoboSport parity guard
@@ -49,72 +50,52 @@ Do not expand scope just because the original had a feature. Add original-game p
 
 ## Current State
 
-Phase 1R realignment and Phases 2-7 and 9-11 are draft complete; Phase 8 is
-locally complete and its former external-WSS/VM deployment gate is redesigned
-as Phase 12.5; Phase 1.5 tooling is complete:
+As of 2026-12-30 the v1 game is built: engine, room service, planner, turn movie
+and results. What is open is mostly manual acceptance
+(`docs/phase12-release-candidate.md`). Phase status is in
+`docs/implementation-plan.md` §17.
 
-- `src/engine/` contains pure TypeScript deterministic primitives.
-- Existing tests cover deterministic primitives, audited timing/combat/Survival
-  rules, and the turn resolver.
-- The versioned replay recorder, JSON codec, verifier, and v1 golden fixture are built.
-- The Next.js shell, PixiJS arena/movie renderer, and verified Rubble Two/Three imports are built.
-- Event-driven movie playback supports deterministic scrub/step/play, speed, and idle compression.
-- The authoritative WebSocket room service, SQLite WAL local/test storage, and
-  2-4 player setup UI are built. They remain the Phase 12–12.2 local profile. Phase
-  12.5 uses separate Cloudflare UI and room Workers, with one SQLite-backed
-  Durable Object per room and hibernatable WebSockets.
-- The movement/posture/scan planner, exact per-selector timeline preview,
-  tick-cost routing, versioned/reload-safe local draft recovery, direct
-  legal-prefix editing, undo/redo, firing dialogs, repeat fire, authorized
-  score estimates, and the inclusive scan-gate overlay are built.
-- The durable plan/lock/resolve/watch loop, participant projections, independent
-  acknowledgement/playback resume, Final Ceremony, and canonical server replay
-  are built.
-- Phase 11.5 is draft complete: typed Field Guide/context help, first-use
-  guidance, authorized event inspection/export, and Pointer Events-based iPad
-  planner/movie controls. Phase 11.7 planner sprites, timeline/coordinate polish,
-  targeting overlays, and planner pan/zoom are also draft complete. Automated
-  Playwright execution is temporarily disabled; retain its specs/baselines and
-  use manual browser/iPad testing plus screenshots for current UI validation.
-  Phases 11.8 through 11.8.2 are implemented with manual visual review open: the
-  planner is board-first, with compact targeting controls, a class-named robot
-  selector, circular scan control, conditional Missile/Rifle ammo presentation,
-  icon timeline, tail-only removal, shared scrubber, and shared 50-edit undo/redo.
-  Phase 12 resilience/trust-boundary code and Phase 12.1 bounded non-planner
-  presentation polish are implemented. Phase 12.2 owns manual visual review,
-  a local four-session match, local restart/rejoin, desktop regression, and
-  physical iPad Safari as the local release-candidate evidence gate. Phase 12.5
-  then owns the Cloudflare runtime validation and deployed two-network acceptance.
+- `src/engine/` - deterministic rules. A match keeps its rules revision: the
+  unnumbered first rules, then 2 to 6 (`constants.ts`). New rooms use revision 6
+  (`"tuned"`, RoboArena's balance) unless the host picks Classic (revision 5).
+  `createSurvivalMatchState` without a revision uses 5, and rooms saved before the
+  choice existed are Classic.
+- `server/` and `worker/` - the authoritative room service: private drafts and
+  locks, the play-on vote, seat moves, rematches, following after elimination,
+  one stored row per resolved turn, and per-player projections (`server/view.ts`).
+- `src/renderer3d/` (three.js) draws the planner board and the movie.
+  `src/renderer/` (PixiJS and GSAP) is the 2D fallback without WebGL2; the older
+  board-first planner components appear only there.
+- `src/planner/` builds orders; `src/planner/intel/` computes the tactical views.
+- `src/lib/explain/` - one account of a turn for movie, recap and log.
+- `src/audio/` - sound made in code. `src/sim/` - the balance lab.
 
-The UI stack is Next.js 16, React 19, Tailwind CSS v4, PixiJS, GSAP, and lucide-react;
-Phase 9 uses an immutable local reducer; Zustand is not required yet.
+The UI stack is Next.js 16, React 19, Tailwind CSS v4, three.js, lucide-react,
+and PixiJS with GSAP for the fallback. State is local React state and reducers;
+Zustand is not used.
+
+Known open items: Scan & Fire starts at full weapon range although the balance
+lab chose 12 (`src/planner/firingHelpers.ts`); the planner has no sound control;
+there is no custom not-found page; some type is still below 12px.
 
 ## Commands
 
-Use `npm.cmd` on Windows if PowerShell blocks `npm.ps1`.
+Use `npm.cmd` on Windows if PowerShell blocks `npm.ps1`. Node 22.13 or later; the
+packages behind the Worker tests ask for 22.19 and also pass on 22.15.
 
-```bash
-npm test
-npm run test:watch
-npm run typecheck
-npm run lint
-npm run format:check
-npx vitest run path/to/file.test.ts
-npx vitest run -t "floored Euclidean"
-```
-
-Current scripts:
-
-- `npm test` - run Vitest engine tests.
+- `npm test` - script tests (`node --test`), then Vitest.
+- `npm run test:worker` - the real room Worker and Durable Object in workerd.
 - `npm run test:watch` - Vitest watch mode.
-- `npm run typecheck` - `tsc --noEmit`.
+- `npm run typecheck` - TypeScript for the app, the Worker and its tests.
 - `npm run lint` - ESLint plus engine nondeterminism bans.
 - `npm run format:check` - Prettier verification.
 - `npm run dev:all` - start UI and room services; Ctrl+C stops both.
-- `npm run dev` - run only the Next.js development server.
-- `npm run dev:server` - run only the local room service.
-- `npm run build` - build the production Next.js application.
-- `npm run start` - serve the production Next.js build.
+- `npm run dev` / `npm run dev:server` - one of the two.
+- `npm run dev:rooms` and `npm run preview:cloudflare` - the Cloudflare build, locally.
+- `npm run build` / `npm run start` - build and serve the Next.js application.
+- `npm run sim -- --help` - the balance lab (`docs/balance-lab.md`).
+- `npm run scenario -- run <file>` - replay a set-up situation.
+- `npm run release` - deploys. Only the owner asks for this.
 
 Playwright specs and baselines are retained, but automated Playwright package
 scripts and CI execution are temporarily disabled. Validate UI behavior
@@ -128,26 +109,28 @@ is deliberately re-enabled.
 Current engine layering:
 
 ```text
-constants/catalog/types -> rng/geometry/movement/firing/blast/visibility/scanAndFire
+constants/catalog/types -> ruleset/tunedRules
+                        -> rng/geometry/movement/firing/blast/visibility/scanAndFire
                         -> resolver -> replay -> index
 ```
 
-Future architecture:
+Around it:
 
 - `src/engine/` resolves match state and emits event timelines.
 - `src/planner/` builds `TurnOrders` but does not run full turns.
-- `src/renderer/` consumes `ResolutionEvent[]` and animates the movie, likely through PixiJS.
+- `src/renderer3d/` and `src/renderer/` animate `ResolutionEvent[]`.
 - `src/app/` and `src/components/` host the Next.js/React UI.
-- `src/lib/net/` owns the v1 typed room protocol plus local-WS and deployed
-  Cloudflare WebSocket transport adapters; `server/` owns transport-independent
-  authoritative room/match orchestration.
+- `src/lib/net/` owns the typed room protocol and WebSocket client; `server/`
+  owns transport-independent authoritative room/match orchestration.
 
-Phase 12.5 uses two independently deployed Cloudflare Workers: Next.js via
-OpenNext and the room service in `worker/`. Each room is one SQLite-backed
-Durable Object running the shared `RoomService` and protocol handler. Browsers
-send commands over WebSockets and receive participant-specific projections.
-Keep private orders and hidden state inside the authority and deployment
-credentials outside browser code. See `docs/room-service-deployment.md`.
+Two Cloudflare Workers are deployed independently: Next.js via OpenNext and the
+room service in `worker/`. Each room is one SQLite-backed Durable Object running
+the shared `RoomService` and protocol handler. Browsers send commands over
+WebSockets and receive participant-specific projections. Keep private orders and
+hidden state inside the authority and deployment credentials outside browser
+code. A room saved in the current storage format cannot be read by the older
+service, so do not roll the room service back. See
+`docs/room-service-deployment.md`.
 
 Dependency direction is one way: UI/planner/renderer may import engine code; engine must not import them.
 
@@ -165,7 +148,13 @@ These are correctness rules, not style preferences:
 - Robot HP must never go below 0 or above armor.
 - All randomness must be seedable and passed through `Rng`.
 
-Phase 1.5 is expected to enforce nondeterminism bans with ESLint.
+ESLint enforces the nondeterminism bans (`eslint.config.mjs`).
+
+- A match keeps the rules it was created under. After a release, never edit a
+  rule number: add a revision. Read numbers that differ between rulesets with
+  `rulesFor(match.config)`, never from the catalog in UI code.
+- Hidden information: a view may use only what the server sends that player, and
+  a test must show that moving a hidden enemy changes nothing.
 
 ## Mechanics Source Rules
 
@@ -210,7 +199,9 @@ When changing any of these, update `docs/spec.md` and tests in the same change. 
 ## TypeScript Conventions
 
 - Strict TypeScript is required.
-- ESM imports use `.js` extensions in source imports.
+- Code the browser bundles (`src/engine/`, `src/lib/` and what they import)
+  imports without `.js` endings, which Next.js cannot resolve. `server/` keeps
+  them. `src/lib/net/browserBundle.test.ts` guards the protocol's imports.
 - Prefer `readonly` types and immutable return values for engine data.
 - Use discriminated unions for outcomes and command/result variants.
 - Avoid nullable sentinel values when a typed outcome can express the case.
@@ -247,9 +238,7 @@ Update docs when the work changes project truth:
 
 When closing a phase, mark its status in `docs/implementation-plan.md`.
 
-## UI Guidance For Future Phases
-
-When the Next.js UI lands:
+## UI Guidance
 
 - Components live in `src/components/`; routes live in `src/app/`.
 - Prefer Server Components by default. Add `"use client"` only for hooks, event handlers, browser APIs, or client state.

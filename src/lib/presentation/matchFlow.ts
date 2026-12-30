@@ -33,7 +33,7 @@ export const ceremonyPresentation = (input: {
     return {
       kind: "draw",
       heading: "Match ends in a draw",
-      summary: "No Team was left as the sole survivor.",
+      summary: "No team was left standing.",
       rows,
     };
   }
@@ -42,7 +42,7 @@ export const ceremonyPresentation = (input: {
     return {
       kind: "winner",
       heading: `${winningTeam.name} wins`,
-      summary: "Winning Team · last Team standing",
+      summary: "Last team standing",
       winningTeam,
       rows,
     };
@@ -51,14 +51,14 @@ export const ceremonyPresentation = (input: {
     return {
       kind: "legacy-winner",
       heading: `Side ${input.winningSide} wins`,
-      summary: "The winning Team identity is unavailable in this legacy result.",
+      summary: "This older result does not say which team that was.",
       rows,
     };
   }
   return {
     kind: "complete",
-    heading: "Participation finished",
-    summary: "No final winner is available in this participant view.",
+    heading: "Match finished",
+    summary: "This result does not name a winner.",
     rows,
   };
 };
