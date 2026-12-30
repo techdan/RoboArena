@@ -90,9 +90,10 @@ interface Candidate extends Moment {
   readonly destroyedIds: readonly string[];
 }
 
-/** Whether the viewer still had robots when the turn began. Without any, they only follow. */
-const plays = (story: TurnStory): boolean =>
-  story.initialState.teams.some(
+/** Whether the viewer had no robot left when the turn began, and only follows the others. */
+const follows = (story: TurnStory): boolean =>
+  story.viewerTeamId !== null &&
+  !story.initialState.teams.some(
     (team) => team.id === story.viewerTeamId && team.robots.some((robot) => robot.hp > 0),
   );
 
@@ -152,9 +153,11 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
   const own = (id: string | undefined): boolean => id !== undefined && roster.get(id)?.own === true;
   const teamOf = (id: string | undefined) =>
     id === undefined ? undefined : roster.get(id)?.teamId;
-  /** Fights between two other teams matter less to this player. */
-  const mine = (...ids: (string | undefined)[]): number =>
-    viewerTeamId === null || ids.some(own) ? 1 : 0.35;
+  const following = follows(story);
+  const mine = (...ids: (string | undefined)[]): boolean => viewerTeamId === null || ids.some(own);
+  /** Fights between two other teams matter less to a player who has robots of their own. */
+  const interest = (...ids: (string | undefined)[]): number =>
+    following || mine(...ids) ? 1 : 0.35;
   const candidates: Candidate[] = [];
   const kills = new Map<string, KillEntry>(story.kills.map((kill) => [kill.robotId, kill]));
 
@@ -224,7 +227,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
     const itself = hitItself(lead);
     const friendly = parts.every((part) => part.friendly);
     const blewUp = lead.kill?.selfDestruct === true && parts.length === 1;
-    const involvement = mine(...parts.flatMap((part) => [part.robotId, ...part.attackers]));
+    const involved = parts.flatMap((part) => [part.robotId, ...part.attackers]);
     const seconds = Math.max(1, Math.round((lead.to - lead.from) / 60));
     const ownBlast =
       lead.ownBlast === 0
@@ -259,9 +262,9 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
         : parts.length === 1
           ? `${alone}${left}`
           : `${listNames(parts.map((part) => `${nameOf(roster, part.robotId)} lost ${part.total}`))}.`,
-      tone: own(lead.robotId) ? "bad" : involvement === 1 ? "good" : "neutral",
+      tone: own(lead.robotId) ? "bad" : mine(...involved) ? "good" : "neutral",
       weight:
-        involvement *
+        interest(...involved) *
         sum(
           parts.map(
             (part) =>
@@ -288,7 +291,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
         : `${sayRobots(roster, [kill.robotId], { start: true })} was destroyed`,
       detail: "",
       tone: own(kill.robotId) ? "bad" : "neutral",
-      weight: 100 * mine(kill.robotId, kill.killerId),
+      weight: 100 * interest(kill.robotId, kill.killerId),
       robotIds: [kill.robotId],
       destroyedIds: [kill.robotId],
     });
@@ -298,7 +301,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
   const met = new Set(Object.keys(story.timeline.snapshots[0]?.robots ?? {}));
   const found = new Map<string, { readonly tick: number; readonly ids: string[] }>();
   for (const contact of story.contacts) {
-    if (!plays(story)) break;
+    if (viewerTeamId === null || following) break;
     if (contact.kind !== "spotted" || met.has(contact.robotId)) continue;
     met.add(contact.robotId);
     const team = teamOf(contact.robotId) ?? "";
@@ -393,8 +396,12 @@ const neutralHeadline = (downed: number, anyFighting: boolean): string => {
     : "A quiet turn: nobody fired a shot.";
 };
 
-/** For a player whose team is out: more may have happened than they were shown. */
-const followingHeadline = (downed: number, anyFighting: boolean): string => {
+/**
+ * For a player whose team is out: more may have happened than they were shown.
+ * A time bomb can outlive its owner's last robot, so they may still destroy some.
+ */
+const followingHeadline = (destroyed: number, downed: number, anyFighting: boolean): string => {
+  if (destroyed > 0) return `You destroyed ${plural(destroyed, "robot")}.`;
   if (downed > 0)
     return `${plural(downed, "robot")} ${downed === 1 ? "was" : "were"} destroyed in view.`;
   return anyFighting
@@ -445,6 +452,7 @@ export const missTitle = (group: MissGroup): string => {
 
 export const buildRecap = (story: TurnStory): TurnRecap => {
   const { roster, timeline, viewerTeamId } = story;
+  const following = follows(story);
   const team = story.initialState.teams.find((candidate) => candidate.id === viewerTeamId);
   const own = (id: string | undefined): boolean => id !== undefined && roster.get(id)?.own === true;
   const final = timeline.snapshots.at(-1)?.robots ?? {};
@@ -479,7 +487,10 @@ export const buildRecap = (story: TurnStory): TurnRecap => {
       story.contacts
         .filter(
           (contact) =>
-            plays(story) && contact.kind === "spotted" && !seenAtStart.has(contact.robotId),
+            viewerTeamId !== null &&
+            !following &&
+            contact.kind === "spotted" &&
+            !seenAtStart.has(contact.robotId),
         )
         .map((contact) => contact.robotId),
     ),
@@ -501,16 +512,16 @@ export const buildRecap = (story: TurnStory): TurnRecap => {
     headline:
       viewerTeamId === null
         ? neutralHeadline(story.kills.length, anyFighting)
-        : plays(story)
-          ? headlineFor({
+        : following
+          ? followingHeadline(destroyed.length, story.kills.length, anyFighting)
+          : headlineFor({
               destroyed,
               lost,
               dealt,
               taken,
               newContacts: contactIds.length,
               anyFighting,
-            })
-          : followingHeadline(story.kills.length, anyFighting),
+            }),
     dealt,
     taken,
     destroyed,
