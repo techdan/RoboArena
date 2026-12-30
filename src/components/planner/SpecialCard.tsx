@@ -2,7 +2,7 @@
 
 import { Bomb, Skull, Zap } from "lucide-react";
 import type { ReactNode } from "react";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
 import { SPECIAL_COMMAND_SECONDS } from "./FireControlStrip";
 import { CardSlider, OrderCard } from "./OrderCard";
 
@@ -11,7 +11,7 @@ export interface SpecialCardProps {
   readonly robotName: string;
   readonly seconds: number;
   /** The match's own rules. */
-  readonly rules?: Ruleset;
+  readonly rules: Ruleset;
   /** Which of the player's own robots the blast would catch. */
   readonly facts?: ReactNode;
   readonly onSeconds: (seconds: number) => void;
@@ -45,7 +45,6 @@ const COPY = {
 
 /** Zap, Place Bomb and Self Destruct: what it does, how long, and one button. */
 export function SpecialCard(props: SpecialCardProps) {
-  const { rules = ORIGINAL_RULES } = props;
   const copy = COPY[props.kind];
   const seconds = `${props.seconds} second${props.seconds === 1 ? "" : "s"}`;
   return (
@@ -66,7 +65,9 @@ export function SpecialCard(props: SpecialCardProps) {
         </button>
       }
     >
-      <p className="order-card-note">{copy.body(props.robotName, rules.timeBomb.blast.radius)}</p>
+      <p className="order-card-note">
+        {copy.body(props.robotName, props.rules.timeBomb.blast.radius)}
+      </p>
       {props.kind === "self-destruct" ? null : (
         <CardSlider
           name={props.kind === "zap" ? "zap-seconds" : "bomb-fuse-seconds"}

@@ -2,7 +2,7 @@
 
 import { Radar } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
 import type { RobotClass, WeaponId } from "../../engine/types";
 import { V1_CLASSES } from "../../lib/help/bootCamp";
 import { scanOdds } from "../../planner/scanOdds";
@@ -20,7 +20,7 @@ export interface ScanCardProps {
   /** Seconds left in the turn after this robot's other orders. */
   readonly secondsLeft: number;
   /** The match's own rules. */
-  readonly rules?: Ruleset;
+  readonly rules: Ruleset;
   /** Which of the player's own robots a blast could catch. */
   readonly facts?: ReactNode;
   readonly onWeapon: (weapon: WeaponId) => void;
@@ -36,7 +36,7 @@ export interface ScanCardProps {
  * otherwise know.
  */
 export function ScanCard(props: ScanCardProps) {
-  const { weapon, maxDistance, seconds, rules = ORIGINAL_RULES } = props;
+  const { weapon, maxDistance, seconds, rules } = props;
   const robotClass = V1_CLASSES.find((candidate) => candidate === props.robotClass);
   const odds = useMemo(
     () => (robotClass === undefined ? null : scanOdds(robotClass, maxDistance, rules)),

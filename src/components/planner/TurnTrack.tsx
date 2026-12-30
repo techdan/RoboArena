@@ -2,6 +2,7 @@
 
 import { ChevronDown, ChevronUp, Pause, Play } from "lucide-react";
 import { useMemo } from "react";
+import type { Ruleset } from "../../engine/ruleset";
 import type { RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
 import { timelineForRobot, timelineTiming } from "../../planner/segments";
@@ -13,6 +14,8 @@ export interface TurnTrackProps {
   readonly orders: TurnOrders;
   readonly selectedRobotId: string;
   readonly budgetTicks: number;
+  /** The match's own rules. */
+  readonly rules: Ruleset;
   readonly previewTick: number;
   readonly rehearsing: boolean;
   /** Every robot's lane, or only the selected robot's to leave room for the board. */
@@ -37,6 +40,7 @@ export function TurnTrack({
   orders,
   selectedRobotId,
   budgetTicks,
+  rules,
   previewTick,
   rehearsing,
   lanes,
@@ -52,11 +56,12 @@ export function TurnTrack({
       new Map(
         robots.map((robot) => [
           robot.id,
-          timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks).at(-1)
-            ?.endTick ?? 0,
+          timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks, rules).at(
+            -1,
+          )?.endTick ?? 0,
         ]),
       ),
-    [budgetTicks, orders, robots],
+    [budgetTicks, orders, robots, rules],
   );
   const shown = lanes === "all" ? robots : robots.filter((robot) => robot.id === selectedRobotId);
   const programEndTick = Math.max(budgetTicks, ...endTicks.values());
@@ -149,6 +154,7 @@ export function TurnTrack({
               {shown.map((robot) => (
                 <div className="all-programs-row" key={robot.id}>
                   <TimelineLane
+                    rules={rules}
                     robot={robot}
                     orders={orders}
                     longestTick={axisTicks}

@@ -3,6 +3,7 @@
 import { Bomb, Crosshair, MapPin, Radar, Skull, Trash2, Zap } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { Ruleset } from "../../engine/ruleset";
 import type { RobotCommandSegment, RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
 import { commandPresentation, moveArrows } from "../../planner/presentation";
@@ -90,6 +91,8 @@ interface TimelineLaneProps {
   readonly longestTick: number;
   readonly selected: boolean;
   readonly budgetTicks: number;
+  /** The match's own rules. */
+  readonly rules: Ruleset;
   readonly onSelectCommand: (robotId: string, segmentIndex: number, endTick: number) => void;
   readonly onRemoveFrom: (robotId: string, segmentIndex: number) => void;
 }
@@ -114,6 +117,7 @@ export function TimelineLane({
   longestTick,
   selected,
   budgetTicks,
+  rules,
   onSelectCommand,
   onRemoveFrom,
 }: TimelineLaneProps) {
@@ -130,19 +134,19 @@ export function TimelineLane({
   const closeTimerRef = useRef<number | null>(null);
   const pinnedRef = useRef(false);
   const timing = useMemo(
-    () => timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks),
-    [budgetTicks, orders, robot],
+    () => timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks, rules),
+    [budgetTicks, orders, robot, rules],
   );
   const presentations = useMemo(() => {
     const segments = timelineForRobot(orders, robot.id).segments;
     return timing.map((entry) => {
-      const start = projectRobotAtTick(robot, segments.slice(0, entry.index)).position;
+      const start = projectRobotAtTick(robot, segments.slice(0, entry.index), rules).position;
       return {
         ...commandPresentation(entry.segment, start),
         arrows: entry.segment.kind === "move" ? moveArrows(entry.segment, start) : [],
       };
     });
-  }, [timing, orders, robot]);
+  }, [timing, orders, robot, rules]);
   useEffect(
     () => () => {
       if (longPressRef.current !== null) window.clearTimeout(longPressRef.current);
@@ -328,6 +332,8 @@ export interface TimelineProps {
   readonly orders: TurnOrders;
   readonly selectedRobotId: string;
   readonly budgetTicks: number;
+  /** The match's own rules. */
+  readonly rules: Ruleset;
   readonly previewTick: number;
   readonly remainingTicks: number;
   readonly onPreviewTick: (tick: number) => void;
@@ -347,6 +353,7 @@ export function Timeline({
   orders,
   selectedRobotId,
   budgetTicks,
+  rules,
   previewTick,
   remainingTicks,
   onPreviewTick,
@@ -361,10 +368,10 @@ export function Timeline({
       new Map(
         robots.map((robot) => [
           robot.id,
-          timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks),
+          timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks, rules),
         ]),
       ),
-    [budgetTicks, orders, robots],
+    [budgetTicks, orders, robots, rules],
   );
   const programEndTick = Math.max(
     budgetTicks,
@@ -404,6 +411,7 @@ export function Timeline({
               ))}
             </div>
             <TimelineLane
+              rules={rules}
               robot={selectedRobot}
               orders={orders}
               longestTick={axisTicks}

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { ORIGINAL_RULES, type Ruleset } from "../engine/ruleset";
 import { TUNED_RULES } from "../engine/tunedRules";
 import { makeOpenArena, makeRobot } from "../engine/__fixtures__/match";
-import { WEAPONS } from "../engine/catalog";
 import { LIVE_FIRE_HIT_THRESHOLDS } from "../engine/constants";
 import { resolveCover } from "../engine/cover";
 import { calculateLiveFireScore } from "../engine/firing";
@@ -10,18 +9,18 @@ import type { Arena, WeaponId } from "../engine/types";
 import {
   availableWeapons,
   defaultScanSettings,
-  PLANNER_WEAPON_RANGE,
   previewAim,
   previewTargetingTiles,
+  scanDistanceFor,
   targetingOpportunityTicks,
 } from "./firingHelpers";
 
 describe("authorized firing previews", () => {
   it("uses each weapon's real aim and scan opportunity cadence", () => {
-    expect(targetingOpportunityTicks("burst-gun", "aim")).toBe(15);
-    expect(targetingOpportunityTicks("burst-gun", "scan")).toBe(15);
-    expect(targetingOpportunityTicks("missile-launcher", "aim")).toBe(30);
-    expect(targetingOpportunityTicks("missile-launcher", "scan")).toBe(70);
+    expect(targetingOpportunityTicks("burst-gun", "aim", ORIGINAL_RULES)).toBe(15);
+    expect(targetingOpportunityTicks("burst-gun", "scan", ORIGINAL_RULES)).toBe(15);
+    expect(targetingOpportunityTicks("missile-launcher", "aim", ORIGINAL_RULES)).toBe(30);
+    expect(targetingOpportunityTicks("missile-launcher", "scan", ORIGINAL_RULES)).toBe(70);
   });
 
   it("surfaces angle, range, and line-of-sight gates without rolling", () => {
@@ -258,12 +257,20 @@ describe("authorized firing previews", () => {
     expect(defaultScanSettings("rifle", 600, short).maxDistance).toBe(9);
   });
 
-  it("lists each weapon's catalog range", () => {
-    for (const [id, definition] of Object.entries(WEAPONS)) {
-      expect(PLANNER_WEAPON_RANGE[id as keyof typeof PLANNER_WEAPON_RANGE]).toBe(
-        definition.maxRange,
-      );
-    }
+  it("follows a change of weapon until the player picks a distance", () => {
+    const after = (weapon: WeaponId, before: WeaponId, maxDistance: number) =>
+      scanDistanceFor(weapon, { weapon: before, maxDistance }, ORIGINAL_RULES);
+    expect(after("rifle", "missile-launcher", 18)).toBe(12);
+    expect(after("missile-launcher", "rifle", 12)).toBe(18);
+    expect(after("rifle", "missile-launcher", 9)).toBe(9);
+    expect(after("missile-launcher", "rifle", 15)).toBe(15);
+    const { rifle } = ORIGINAL_RULES.weapons;
+    const short: Ruleset = {
+      ...ORIGINAL_RULES,
+      weapons: { ...ORIGINAL_RULES.weapons, rifle: { ...rifle, maxRange: 9 } },
+    };
+    const kept = { weapon: "missile-launcher", maxDistance: 14 } as const;
+    expect(scanDistanceFor("rifle", kept, short)).toBe(9);
   });
 
   it("builds Scan overlays from exact sight strength and the front-arc rank penalty", () => {
@@ -273,15 +280,18 @@ describe("authorized firing previews", () => {
     tiles[3]![5] = { terrain: "bush" };
     const arena: Arena = { ...open, tiles };
     const shooter = makeRobot("r1", "t1", "rifle", { x: 3, y: 3 }, { scanHeading: "N" });
-    const previews = previewTargetingTiles({
-      arena,
-      shooter,
-      weapon: "rifle",
-      authorizedContacts: [],
-      fireMode: "scan",
-      maxDistance: 4,
-      assumedPosture: "upright",
-    });
+    const previews = previewTargetingTiles(
+      {
+        arena,
+        shooter,
+        weapon: "rifle",
+        authorizedContacts: [],
+        fireMode: "scan",
+        maxDistance: 4,
+        assumedPosture: "upright",
+      },
+      ORIGINAL_RULES,
+    );
     const boundary = previews.find((entry) => entry.tile.x === 5 && entry.tile.y === 3);
     expect(boundary).toMatchObject({
       status: "eligible",
@@ -319,29 +329,35 @@ describe("authorized firing previews", () => {
     const arena = makeOpenArena(8, 5);
     const shooter = makeRobot("r1", "t1", "rifle", { x: 1, y: 2 }, { scanHeading: "E" });
     const target = { x: 5, y: 2 };
-    const hypothetical = previewTargetingTiles({
-      arena,
-      shooter,
-      weapon: "rifle",
-      authorizedContacts: [],
-      fireMode: "aim",
-      maxDistance: 18,
-      assumedPosture: "crouching",
-    }).find((entry) => entry.tile.x === target.x && entry.tile.y === target.y);
+    const hypothetical = previewTargetingTiles(
+      {
+        arena,
+        shooter,
+        weapon: "rifle",
+        authorizedContacts: [],
+        fireMode: "aim",
+        maxDistance: 18,
+        assumedPosture: "crouching",
+      },
+      ORIGINAL_RULES,
+    ).find((entry) => entry.tile.x === target.x && entry.tile.y === target.y);
     expect(hypothetical?.estimates.map((entry) => entry.posture)).toEqual(["crouching"]);
     expect(hypothetical?.chancePercent).toBe(hypothetical?.estimates[0]?.chancePercent);
 
-    const observed = previewTargetingTiles({
-      arena,
-      shooter,
-      weapon: "rifle",
-      authorizedContacts: [
-        { id: "visible", label: "Visible contact", tile: target, posture: "ducking" },
-      ],
-      fireMode: "aim",
-      maxDistance: 18,
-      assumedPosture: "crouching",
-    }).find((entry) => entry.tile.x === target.x && entry.tile.y === target.y);
+    const observed = previewTargetingTiles(
+      {
+        arena,
+        shooter,
+        weapon: "rifle",
+        authorizedContacts: [
+          { id: "visible", label: "Visible contact", tile: target, posture: "ducking" },
+        ],
+        fireMode: "aim",
+        maxDistance: 18,
+        assumedPosture: "crouching",
+      },
+      ORIGINAL_RULES,
+    ).find((entry) => entry.tile.x === target.x && entry.tile.y === target.y);
     expect(observed?.estimates.map((entry) => entry.posture)).toEqual(["ducking"]);
     expect(observed?.authorizedContact?.label).toBe("Visible contact");
   });

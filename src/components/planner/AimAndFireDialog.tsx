@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Crosshair, ShieldAlert, Target, X } from "lucide-react";
 import { useMemo } from "react";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
 import type { Arena, Posture, RobotState, TileCoord, WeaponId } from "../../engine/types";
 import { blastDamagePresentation, fireActionCount } from "../../planner/combatPresentation";
 import { previewAim, WEAPON_LABELS, type AuthorizedContact } from "../../planner/firingHelpers";
@@ -18,7 +18,7 @@ export interface AimAndFireDialogProps {
   readonly assumedPosture: Posture;
   readonly authorizedContacts: readonly AuthorizedContact[];
   /** The match's own rules. */
-  readonly rules?: Ruleset;
+  readonly rules: Ruleset;
   readonly onConfirm: () => void;
   readonly onBack: () => void;
 }
@@ -48,7 +48,7 @@ export function AimAndFireDialog({
   fireSeconds,
   assumedPosture,
   authorizedContacts,
-  rules = ORIGINAL_RULES,
+  rules,
   onConfirm,
   onBack,
 }: AimAndFireDialogProps) {

@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import { makeOpenArena, makeRobot } from "../../engine/__fixtures__/match";
 import { AimAndFireDialog } from "./AimAndFireDialog";
 
@@ -18,6 +19,7 @@ describe("Aim & Fire review teaching", () => {
   it("counts Burst actions as bursts, one hit roll each", () => {
     const html = renderToStaticMarkup(
       <AimAndFireDialog
+        rules={ORIGINAL_RULES}
         {...shared}
         shooter={makeRobot("b1", "team-1", "burst", { x: 1, y: 1 })}
         weapon="burst-gun"
@@ -34,6 +36,7 @@ describe("Aim & Fire review teaching", () => {
   it("makes Missile radius, damage bands, scarcity, and friendly fire explicit", () => {
     const html = renderToStaticMarkup(
       <AimAndFireDialog
+        rules={ORIGINAL_RULES}
         {...shared}
         shooter={makeRobot("m1", "team-1", "missile", { x: 1, y: 1 })}
         weapon="missile-launcher"

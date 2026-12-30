@@ -70,8 +70,8 @@ describe("planner helpers under rules that differ everywhere", () => {
       crouched,
       turned,
     ]);
-    expect(previewParkingTick(shooter, segments, 900, undefined, rules)).toBe(turned);
-    expect(projectRobotAtTick(shooter, segments, undefined, rules).tick).toBe(turned);
+    expect(previewParkingTick(shooter, segments, 900, rules)).toBe(turned);
+    expect(projectRobotAtTick(shooter, segments, rules).tick).toBe(turned);
   });
 
   it("takes range, pace and blast from them", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ORIGINAL_RULES } from "../engine/ruleset";
 import { makeRobot } from "../engine/__fixtures__/match";
 import type { TurnOrders } from "../engine/types";
 import { DEFAULT_HISTORY_LIMIT } from "./history";
@@ -69,12 +70,18 @@ describe("planner draft state", () => {
     expect(JSON.stringify(redone.history.present)).toBe(JSON.stringify(editedOrders));
     const robot = makeRobot("r1", "t1", "rifle", "dock");
     expect(
-      projectRobotAtTick(robot, timelineForRobot(undone.history.present, robot.id).segments)
-        .position,
+      projectRobotAtTick(
+        robot,
+        timelineForRobot(undone.history.present, robot.id).segments,
+        ORIGINAL_RULES,
+      ).position,
     ).toBe("dock");
     expect(
-      projectRobotAtTick(robot, timelineForRobot(redone.history.present, robot.id).segments)
-        .position,
+      projectRobotAtTick(
+        robot,
+        timelineForRobot(redone.history.present, robot.id).segments,
+        ORIGINAL_RULES,
+      ).position,
     ).toEqual({ x: 1, y: 1 });
     expect(
       plannerReducer(undone, { type: "edit", orders: orders(1, "r2") }).history.future,

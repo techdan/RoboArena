@@ -2,6 +2,7 @@
 
 import { Eraser } from "lucide-react";
 import type { ReactNode } from "react";
+import type { Ruleset } from "../../engine/ruleset";
 import type { RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
 import { timelineForRobot, timelineTiming } from "../../planner/segments";
@@ -20,6 +21,8 @@ export interface SquadRailProps {
   readonly orders: TurnOrders;
   readonly selectedRobotId: string;
   readonly budgetTicks: number;
+  /** The match's own rules. */
+  readonly rules: Ruleset;
   /** Two-line cards for short windows, so the whole squad shows without scrolling. */
   readonly compact?: boolean;
   /** Short facts about how a robot's turn ends, shown on its card. */
@@ -35,6 +38,7 @@ export function SquadRail({
   orders,
   selectedRobotId,
   budgetTicks,
+  rules,
   compact = false,
   notesFor,
   onSelect,
@@ -44,7 +48,7 @@ export function SquadRail({
     <nav className="squad-rail" aria-label="Your squad" data-compact={compact}>
       {robots.map((robot, index) => {
         const segments = timelineForRobot(orders, robot.id).segments;
-        const used = timelineTiming(robot, segments, budgetTicks).at(-1)?.endTick ?? 0;
+        const used = timelineTiming(robot, segments, budgetTicks, rules).at(-1)?.endTick ?? 0;
         const selected = robot.id === selectedRobotId;
         const destroyed = robot.hp <= 0;
         const hpPercent = Math.max(0, Math.min(100, (robot.hp / robot.definition.armor) * 100));

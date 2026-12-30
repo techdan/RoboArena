@@ -2,7 +2,7 @@
 
 import { Crosshair, Minus, Plus } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
 import type { Arena, Posture, RobotState, TileCoord, WeaponId } from "../../engine/types";
 import { blastDamagePresentation, fireActionCount } from "../../planner/combatPresentation";
 import { previewAim, type AuthorizedContact, type HitEstimate } from "../../planner/firingHelpers";
@@ -25,7 +25,7 @@ export interface ShotCardProps {
   readonly assumedPosture: Posture;
   readonly authorizedContacts: readonly AuthorizedContact[];
   /** The match's own rules. */
-  readonly rules?: Ruleset;
+  readonly rules: Ruleset;
   /** What the chosen shots are worth, and who a blast could catch. */
   readonly facts?: ReactNode;
   readonly onWeapon: (weapon: WeaponId) => void;
@@ -60,7 +60,7 @@ const PLACE_COPY: Readonly<Record<HitEstimate["coverSource"], string>> = {
  * exact numbers for the chosen tile before anything is committed.
  */
 export function ShotCard(props: ShotCardProps) {
-  const { arena, shooter, target, weapon, authorizedContacts, rules = ORIGINAL_RULES } = props;
+  const { arena, shooter, target, weapon, authorizedContacts, rules } = props;
   const preview = useMemo(
     () =>
       target === null

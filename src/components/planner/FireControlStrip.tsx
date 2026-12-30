@@ -2,9 +2,10 @@
 
 import { Bomb, Crosshair, Radar, Skull, X, Zap } from "lucide-react";
 import { TICKS_PER_SECOND } from "../../engine/constants";
+import type { Ruleset } from "../../engine/ruleset";
 import type { TileCoord, WeaponId } from "../../engine/types";
 import { fireActionCount } from "../../planner/combatPresentation";
-import { PLANNER_WEAPON_RANGE, WEAPON_LABELS } from "../../planner/firingHelpers";
+import { WEAPON_LABELS } from "../../planner/firingHelpers";
 
 interface SharedControlsProps {
   readonly weapon: WeaponId;
@@ -100,6 +101,8 @@ export function AimFireControls({
 }
 
 export interface ScanFireControlsProps extends SharedControlsProps {
+  /** The match's own rules. */
+  readonly rules: Ruleset;
   readonly maxDistance: number;
   readonly seconds: number;
   readonly onDistanceChange: (distance: number) => void;
@@ -112,6 +115,7 @@ export interface ScanFireControlsProps extends SharedControlsProps {
  * `⌖ distance · seconds · Add · ✕`.
  */
 export function ScanFireControls({
+  rules,
   weapon,
   maxDistance,
   seconds,
@@ -120,6 +124,7 @@ export function ScanFireControls({
   onCancel,
   onConfirm,
 }: ScanFireControlsProps) {
+  const { maxRange } = rules.weapons[weapon];
   return (
     <div className="fire-inline" aria-label="Scan and Fire controls">
       <span className="fire-inline-mode" title={`Scan & Fire · ${WEAPON_LABELS[weapon]}`}>
@@ -134,15 +139,10 @@ export function ScanFireControls({
           name="scan-maximum-distance"
           autoComplete="off"
           min={1}
-          max={PLANNER_WEAPON_RANGE[weapon]}
+          max={maxRange}
           value={maxDistance}
           onChange={(event) =>
-            onDistanceChange(
-              Math.max(
-                1,
-                Math.min(PLANNER_WEAPON_RANGE[weapon], Number(event.currentTarget.value)),
-              ),
-            )
+            onDistanceChange(Math.max(1, Math.min(maxRange, Number(event.currentTarget.value))))
           }
         />
       </label>

@@ -1,6 +1,5 @@
 /** Phase 10 authorized firing previews. These helpers never consume RNG or full enemy state. */
 
-import { WEAPON_MAX_RANGE } from "../engine/constants";
 import {
   floorEuclideanDistance as floorDistance,
   isWithinFrontArc,
@@ -15,7 +14,7 @@ import {
   type DirectDamageRange,
   type LiveFireScoreBreakdown,
 } from "../engine/liveFireMath";
-import { ORIGINAL_RULES, tableAt, type Ruleset } from "../engine/ruleset";
+import { tableAt, type Ruleset } from "../engine/ruleset";
 import type {
   AccuracyTier,
   Arena,
@@ -38,13 +37,6 @@ const HEADING_VECTORS: Readonly<Record<Heading, readonly [number, number]>> = {
   SW: [-1, 1],
   W: [-1, 0],
   NW: [-1, -1],
-};
-export const PLANNER_WEAPON_RANGE: Readonly<Record<WeaponId, number>> = {
-  rifle: WEAPON_MAX_RANGE,
-  "burst-gun": WEAPON_MAX_RANGE,
-  "auto-rifle": WEAPON_MAX_RANGE,
-  "missile-launcher": WEAPON_MAX_RANGE,
-  "grenade-launcher": WEAPON_MAX_RANGE,
 };
 export const WEAPON_LABELS: Readonly<Record<WeaponId, string>> = {
   rifle: "Rifle",
@@ -94,7 +86,7 @@ export const hitChanceBand = (chancePercent: number): HitChanceBand => {
 export const targetingOpportunityTicks = (
   weapon: WeaponId,
   fireMode: "aim" | "scan",
-  rules: Ruleset = ORIGINAL_RULES,
+  rules: Ruleset,
 ): number =>
   fireMode === "scan"
     ? rules.weapons[weapon].scanFiringIntervalTicks
@@ -391,7 +383,7 @@ export const previewTargetingTiles = (
     readonly maxDistance: number;
     readonly assumedPosture?: Posture;
   },
-  rules: Ruleset = ORIGINAL_RULES,
+  rules: Ruleset,
 ): readonly TargetingTilePreview[] => {
   const tiles: TargetingTilePreview[] = [];
   for (let y = 0; y < input.arena.height; y += 1) {
@@ -426,18 +418,29 @@ export const previewTargetingTiles = (
 const SUGGESTED_GUN_SCAN_DISTANCE = 12;
 
 /**
- * What the Scan & Fire card opens with. A gun aims worse the farther it scans, so
- * its full range is the least accurate choice. Launchers keep theirs: no other
- * distance was measured for them.
+ * A gun aims worse the farther it scans, so its full range is the least accurate
+ * choice. Launchers keep theirs: no other distance was measured for them.
  */
-export const defaultScanSettings = (
-  weapon: WeaponId,
-  remainingTicks: number,
-  rules: Ruleset = ORIGINAL_RULES,
-) => {
+const suggestedScanDistance = (weapon: WeaponId, rules: Ruleset): number => {
   const { maxRange, blast } = rules.weapons[weapon];
-  return {
-    maxDistance: blast === undefined ? Math.min(SUGGESTED_GUN_SCAN_DISTANCE, maxRange) : maxRange,
-    seconds: Math.max(1, Math.min(40, Math.floor(Math.max(0, remainingTicks) / 60))),
-  };
+  return blast === undefined ? Math.min(SUGGESTED_GUN_SCAN_DISTANCE, maxRange) : maxRange;
 };
+
+/** What the Scan & Fire card opens with. */
+export const defaultScanSettings = (weapon: WeaponId, remainingTicks: number, rules: Ruleset) => ({
+  maxDistance: suggestedScanDistance(weapon, rules),
+  seconds: Math.max(1, Math.min(40, Math.floor(Math.max(0, remainingTicks) / 60))),
+});
+
+/**
+ * The scan distance after a change of weapon on an open card: the new weapon's
+ * own suggestion, or the player's choice as far as the new weapon reaches.
+ */
+export const scanDistanceFor = (
+  weapon: WeaponId,
+  current: { readonly weapon: WeaponId; readonly maxDistance: number },
+  rules: Ruleset,
+): number =>
+  current.maxDistance === suggestedScanDistance(current.weapon, rules)
+    ? suggestedScanDistance(weapon, rules)
+    : Math.min(current.maxDistance, rules.weapons[weapon].maxRange);

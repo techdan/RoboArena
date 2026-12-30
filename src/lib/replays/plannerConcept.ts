@@ -6,11 +6,7 @@
  *  Non-authoritative; nothing here touches a room.
  */
 
-import {
-  TICKS_PER_SECOND,
-  MOVE_DOUBLE_COST_TICKS,
-  MOVE_SINGLE_COST_TICKS,
-} from "../../engine/constants";
+import { TICKS_PER_SECOND } from "../../engine/constants";
 import { rulesFor } from "../../engine/tunedRules";
 import type {
   Heading,
@@ -21,11 +17,7 @@ import type {
   TileCoord,
   WeaponId,
 } from "../../engine/types";
-import {
-  PLANNER_WEAPON_RANGE,
-  previewAim,
-  previewTargetingTiles,
-} from "../../planner/firingHelpers";
+import { previewAim, previewTargetingTiles } from "../../planner/firingHelpers";
 import { planMovement, projectRobotAtTick, timelineTiming } from "../../planner/segments";
 import { targetingTileVisual } from "../../planner/targetingVisuals";
 import { createShowcaseMovie } from "./showcaseMovie";
@@ -169,10 +161,11 @@ export function createPlannerConcept(): PlannerConcept {
   const pick = (team: typeof red, robotClass: RobotClass) =>
     team.robots.find((robot) => robot.definition.class === robotClass)!;
   const budgetTicks = base.config.turnLengthSeconds * TICKS_PER_SECOND;
+  const rules = rulesFor(base.config);
   const rehearsalTick = 150;
 
   // Put the visible enemy rifle on the firing position's clearest good shot.
-  const rifleTarget = rifleTargetFor(base.arena, pick(red, "rifle"), PLAN[0]!.to!);
+  const rifleTarget = rifleTargetFor(base, pick(red, "rifle"), PLAN[0]!.to!);
   const plans = PLAN.map((plan) => ({
     ...plan,
     then: plan.then.map((segment) =>
@@ -199,7 +192,7 @@ export function createPlannerConcept(): PlannerConcept {
     const route: TileCoord[] = [plan.start];
     const secondMarks: number[] = [];
     if (plan.to !== null) {
-      const move = planMovement(arena, plan.start, plan.to, "upright");
+      const move = planMovement(arena, plan.start, plan.to, "upright", rules);
       if (move.kind === "error") throw new Error(`concept route ${plan.name}: ${move.reason}`);
       segments.push(move.segment);
       let ticks = 0;
@@ -207,7 +200,7 @@ export function createPlannerConcept(): PlannerConcept {
       for (const step of move.segment.path) {
         if (step.via !== undefined) route.push(step.via);
         route.push(step.to);
-        ticks += step.via === undefined ? MOVE_SINGLE_COST_TICKS : MOVE_DOUBLE_COST_TICKS;
+        ticks += step.via === undefined ? rules.movement.singleTicks : rules.movement.doubleTicks;
         while (ticks >= nextMark) {
           secondMarks.push(route.length - 1);
           nextMark += TICKS_PER_SECOND;
@@ -215,14 +208,14 @@ export function createPlannerConcept(): PlannerConcept {
       }
     }
     segments.push(...plan.then);
-    const timing = timelineTiming(robot, segments, budgetTicks);
+    const timing = timelineTiming(robot, segments, budgetTicks, rules);
     const lane = timing.map((entry) => ({
       kind: entry.segment.kind,
       label: LABEL[entry.segment.kind],
       startTick: entry.startTick,
       endTick: entry.endTick,
     }));
-    const rehearsalProjection = projectRobotAtTick(robot, segments, rehearsalTick);
+    const rehearsalProjection = projectRobotAtTick(robot, segments, rules, rehearsalTick);
     const end = route[route.length - 1]!;
     const aim = plan.then.find((segment) => segment.kind === "aim-and-fire");
     robots.push({
@@ -266,22 +259,22 @@ export function createPlannerConcept(): PlannerConcept {
     tile,
     posture: "upright" as const,
   }));
-  const range = PLANNER_WEAPON_RANGE.rifle;
-  const heat = previewTargetingTiles({
-    arena,
-    shooter,
-    weapon: "rifle",
-    authorizedContacts,
-    fireMode: "aim",
-    maxDistance: range,
-  })
+  const range = rules.weapons.rifle.maxRange;
+  const heat = previewTargetingTiles(
+    {
+      arena,
+      shooter,
+      weapon: "rifle",
+      authorizedContacts,
+      fireMode: "aim",
+      maxDistance: range,
+    },
+    rules,
+  )
     .map((tile) => ({ tile: tile.tile, ...targetingTileVisual(tile) }))
     .map(({ tile, color, alpha, pattern }) => ({ tile, color, alpha, pattern }));
   const target = rifle.aimAt!;
-  const aim = previewAim(
-    { arena, shooter, target, weapon: "rifle", authorizedContacts },
-    rulesFor(base.config),
-  );
+  const aim = previewAim({ arena, shooter, target, weapon: "rifle", authorizedContacts }, rules);
   const estimate = aim.estimates[0];
   const damage = estimate?.damageRange;
 
@@ -332,16 +325,20 @@ const coverText = (source: string): string =>
     "adjacent-low-wall": "Low wall beside target",
   })[source] ?? source;
 
-const rifleTargetFor = (arena: MatchState["arena"], rifle: RobotState, from: TileCoord) => {
+const rifleTargetFor = ({ arena, config }: MatchState, rifle: RobotState, from: TileCoord) => {
+  const rules = rulesFor(config);
   const shooter: RobotState = { ...rifle, position: from, scanHeading: "N" };
-  const tiles = previewTargetingTiles({
-    arena,
-    shooter,
-    weapon: "rifle",
-    authorizedContacts: [],
-    fireMode: "aim",
-    maxDistance: PLANNER_WEAPON_RANGE.rifle,
-  }).filter(
+  const tiles = previewTargetingTiles(
+    {
+      arena,
+      shooter,
+      weapon: "rifle",
+      authorizedContacts: [],
+      fireMode: "aim",
+      maxDistance: rules.weapons.rifle.maxRange,
+    },
+    rules,
+  ).filter(
     (tile) =>
       tile.chancePercent !== null &&
       tile.chancePercent >= 50 &&
