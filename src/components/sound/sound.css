@@ -101,6 +101,33 @@
   line-height: 18px;
 }
 
+/* The planner's top bar is full, so there the control is a row of its menu and
+   the levels open inside the menu instead of over it. */
+.sound-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0.25rem 0.5rem;
+  color: var(--site-ink);
+  font-size: 0.75rem;
+}
+
+.sound-row > span {
+  margin-right: auto;
+}
+
+.sound-row .sound-control {
+  display: contents;
+}
+
+.sound-row .sound-panel {
+  position: static;
+  width: 100%;
+  background: var(--site-deck-2);
+  box-shadow: none;
+}
+
 @media (pointer: coarse) {
   .sound-button {
     width: 44px;
