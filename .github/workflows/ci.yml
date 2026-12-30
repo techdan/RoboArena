@@ -5,12 +5,24 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+# A newer push makes the older run's answer useless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -19,4 +31,10 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
-      - run: npm run build
+      # The real room Worker and its Durable Object, in workerd.
+      - run: npm run test:worker
+      # Runs `next build` and bundles it for Workers, so a break that only
+      # Cloudflare sees fails here and not on release day.
+      - run: npx opennextjs-cloudflare build
+      - run: node scripts/check-production-routes.mjs
+      - run: npx wrangler deploy --dry-run -c worker/wrangler.jsonc

@@ -25,20 +25,25 @@ const targetingSwatchStyle = (category: TargetingCategory): CSSProperties => {
 };
 
 const BANDS: readonly [HitChanceBand, string][] = [
-  ["excellent", "Excellent 75–94%"],
-  ["good", "Good 50–74%"],
-  ["risky", "Risky 25–49%"],
-  ["poor", "Poor 1–24%"],
+  ["excellent", "75–94%"],
+  ["good", "50–74%"],
+  ["risky", "25–49%"],
+  ["poor", "1–24%"],
   ["zero", "0%"],
 ];
 
 const BLOCKED: readonly [TargetingCategory, string][] = [
-  ["sight-blocked", "Wall"],
-  ["angle-blocked", "Behind cone"],
-  ["out-of-range", "Out of range"],
+  ["sight-blocked", "Wall in the way"],
+  ["angle-blocked", "Behind robot"],
+  ["out-of-range", "Too far"],
 ];
 
 const POSTURES: readonly Posture[] = ["upright", "ducking", "crouching"];
+const POSTURE_NAMES: Readonly<Record<Posture, string>> = {
+  upright: "standing",
+  ducking: "ducking",
+  crouching: "crouching",
+};
 
 export function TargetingLegend({
   overlay,
@@ -90,14 +95,14 @@ export function TargetingLegend({
   return (
     <section className="targeting-map-tools" aria-label="Targeting overlay legend" {...swallow}>
       <fieldset className="targeting-map-posture">
-        <legend>Posture</legend>
+        <legend>If it is</legend>
         <div>
           {POSTURES.map((posture) => (
             <button
               type="button"
               key={posture}
-              title={`Preview ${posture} target`}
-              aria-label={`Preview ${posture} target`}
+              title={`Odds against a ${POSTURE_NAMES[posture]} robot`}
+              aria-label={`Odds against a ${POSTURE_NAMES[posture]} robot`}
               aria-pressed={posture === overlay.assumedPosture}
               onClick={() => onAssumedPosture(posture)}
             >
@@ -107,10 +112,9 @@ export function TargetingLegend({
         </div>
       </fieldset>
       <div className="targeting-map-legend">
-        <strong>{overlay.mode === "aim" ? "Fixed tile" : "Auto-acquire"}</strong>
-        <span>{overlay.maxDistance} tiles</span>
+        <strong>{overlay.resolution === "blast" ? "Can reach" : "Chance to hit"}</strong>
         {overlay.resolution === "blast" ? (
-          <span>Legal impact and blast coverage</span>
+          <span>Lit tiles can be hit. The blast spreads from there.</span>
         ) : (
           <>
             {BANDS.map(([band, label]) => (

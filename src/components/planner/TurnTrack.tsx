@@ -1,6 +1,6 @@
 "use client";
 
-import { Pause, Play } from "lucide-react";
+import { ChevronDown, ChevronUp, Pause, Play } from "lucide-react";
 import { useMemo } from "react";
 import type { RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
@@ -15,6 +15,10 @@ export interface TurnTrackProps {
   readonly budgetTicks: number;
   readonly previewTick: number;
   readonly rehearsing: boolean;
+  /** Every robot's lane, or only the selected robot's to leave room for the board. */
+  readonly lanes: "all" | "selected";
+  /** Absent while an order is being set up, when only the selected lane shows. */
+  readonly onLanes?: (lanes: "all" | "selected") => void;
   readonly onPreviewTick: (tick: number) => void;
   readonly onRehearse: () => void;
   readonly onSelectRobot: (robotId: string) => void;
@@ -35,6 +39,8 @@ export function TurnTrack({
   budgetTicks,
   previewTick,
   rehearsing,
+  lanes,
+  onLanes,
   onPreviewTick,
   onRehearse,
   onSelectRobot,
@@ -52,6 +58,7 @@ export function TurnTrack({
       ),
     [budgetTicks, orders, robots],
   );
+  const shown = lanes === "all" ? robots : robots.filter((robot) => robot.id === selectedRobotId);
   const programEndTick = Math.max(budgetTicks, ...endTicks.values());
   const axisTicks = Math.ceil(programEndTick / 60) * 60;
   const rulerSeconds = axisTicks / 60;
@@ -59,7 +66,7 @@ export function TurnTrack({
   const trackWidthPercent = timelineTrackWidthPercent(axisTicks, budgetTicks);
 
   return (
-    <section className="turn-track" aria-label="Turn track">
+    <section className="turn-track" aria-label="Turn track" data-ordering={onLanes === undefined}>
       <header className="turn-track-head">
         <button
           type="button"
@@ -78,12 +85,29 @@ export function TurnTrack({
         <span className="turn-track-caption">
           {rehearsing
             ? `Rehearsing · ${formatGameTime(previewTick)}`
-            : "Drag the playhead to preview every robot at once"}
+            : "Drag the time marker to preview every robot at once"}
         </span>
+        {onLanes === undefined || robots.length < 2 ? null : (
+          <button
+            type="button"
+            className="turn-track-lanes cursor-pointer"
+            aria-pressed={lanes === "all"}
+            onClick={() => onLanes(lanes === "all" ? "selected" : "all")}
+          >
+            {lanes === "all" ? (
+              <ChevronDown size={14} aria-hidden="true" />
+            ) : (
+              <ChevronUp size={14} aria-hidden="true" />
+            )}
+            {lanes === "all"
+              ? `Show only ${names.get(selectedRobotId) ?? "this robot"}`
+              : `Show all ${robots.length} robots`}
+          </button>
+        )}
       </header>
       <div className="all-programs-body turn-track-body">
         <div className="all-programs-names">
-          {robots.map((robot) => {
+          {shown.map((robot) => {
             const used = endTicks.get(robot.id) ?? 0;
             const destroyed = robot.hp <= 0;
             return (
@@ -122,7 +146,7 @@ export function TurnTrack({
               ))}
             </div>
             <div className="all-programs-rows">
-              {robots.map((robot) => (
+              {shown.map((robot) => (
                 <div className="all-programs-row" key={robot.id}>
                   <TimelineLane
                     robot={robot}
