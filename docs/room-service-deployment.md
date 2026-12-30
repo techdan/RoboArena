@@ -68,6 +68,14 @@ It refuses to start, and names the files, when:
 - the checkout has `.env*` files other than `.env.example`. OpenNext compiles
   their values into the deployed Worker.
 
+A working folder often fails these (uncommitted work, review images in
+`public/`). Rather than move anything, release from a clean clone beside it:
+
+```sh
+git clone https://github.com/techdan/RoboArena.git RoboArena-release
+cd RoboArena-release && npm ci && npm run release
+```
+
 The guard is in the npm scripts only: a hand-typed `wrangler deploy` skips it.
 
 If the site upload fails after the rooms went out, fix the cause and run
