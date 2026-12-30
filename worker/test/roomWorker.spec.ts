@@ -7,6 +7,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { SqlRoomStorage } from "../../server/sqlStorage.js";
 import type { TurnOrders } from "../../src/engine/types.js";
 import {
   PROTOCOL_VERSION,
@@ -77,9 +78,15 @@ async function connect(path: string) {
     return answer;
   };
 
+  const closed = new Promise<void>((resolve) => socket.addEventListener("close", () => resolve()));
+
   return {
     next,
     reply,
+    /** For a message the room will never answer. */
+    send: (message: Outgoing) =>
+      socket.send(JSON.stringify({ version: PROTOCOL_VERSION, ...message })),
+    closed,
     room: async (message: Outgoing) => (await reply(message)) as RoomSnapshotMessage,
     match: async (message: Outgoing) => (await reply(message)) as MatchSnapshotMessage,
     close: () => socket.close(1000, "done"),
@@ -120,6 +127,74 @@ const deployOrders = (snapshot: MatchSnapshotMessage): TurnOrders => {
     })),
   };
 };
+
+/**
+ * From now on this instance of the room breaks at the chosen write of a turn's
+ * result: before its turn row, or after that row and before the room row.
+ */
+const breakTurnSave = (code: string, at: "turn row" | "room row", how: "stops" | "fails") =>
+  runInDurableObject(roomObject(code), (_, state) => {
+    const { sql } = state.storage;
+    const exec = sql.exec.bind(sql);
+    let turnRowWritten = false;
+    sql.exec = ((query: string, ...bindings: unknown[]) => {
+      const turnRow = query.includes("INTO match_turns");
+      if (at === "turn row" ? turnRow : turnRowWritten && query.includes("INTO rooms")) {
+        // A reset, which nothing in the object can catch (workerd logs it as an
+        // uncaught exception); or one statement failing.
+        if (how === "stops") state.abort("Stopped mid-turn.");
+        throw new Error("The write failed.");
+      }
+      turnRowWritten ||= turnRow;
+      return exec(query, ...bindings);
+    }) as typeof sql.exec;
+  });
+
+/** What the room has committed: its match, and how many turn rows there are. */
+const stored = (code: string) =>
+  runInDurableObject(roomObject(code), (_, state) => {
+    const { match } = new SqlRoomStorage(state.storage.sql).loadRoom(code)!;
+    const { n } = state.storage.sql.exec("SELECT COUNT(*) AS n FROM match_turns").one();
+    return { match: match!, turnRows: Number(n) };
+  });
+
+/** A started two-player room with the host's orders for turn one already locked. */
+async function oneLockShort(name: string) {
+  const host = await connect(`/rooms/new/${name}`);
+  const created = await host.room({
+    requestId: name,
+    kind: "CreateRoom",
+    name: "Turn Host",
+    color: "red",
+  });
+  const { code } = created.room;
+  const hostAuth = { code, token: created.participantToken! };
+  const guest = await connect(`/rooms/${code}`);
+  const joined = await guest.room({
+    requestId: "join",
+    kind: "JoinRoom",
+    code,
+    name: "Turn Guest",
+    color: "blue",
+  });
+  const guestAuth = { code, token: joined.participantToken! };
+  await host.room({ requestId: "ready-h", kind: "SetReady", ...hostAuth, ready: true });
+  await guest.room({ requestId: "ready-g", kind: "SetReady", ...guestAuth, ready: true });
+  const started = await host.room({ requestId: "start", kind: "StartMatch", ...hostAuth });
+  const matchId = started.room.matchId!;
+  const lockFor = async (player: typeof host, auth: typeof hostAuth, requestId: string) => ({
+    requestId,
+    kind: "LockOrders" as const,
+    ...auth,
+    matchId,
+    orders: deployOrders(
+      await player.match({ requestId: `view-${requestId}`, kind: "GetMatchState", ...auth }),
+    ),
+  });
+  await host.match(await lockFor(host, hostAuth, "lock-h"));
+  const lastLock = await lockFor(guest, guestAuth, "lock-g");
+  return { code, host, guest, hostAuth, guestAuth, lastLock };
+}
 
 const deployedTiles = (orders: TurnOrders) =>
   orders.timelines.map(({ segments }) => (segments[0] as { readonly to: unknown }).to);
@@ -239,6 +314,67 @@ describe("room Worker", () => {
     guest.close();
     host.close();
   });
+
+  it.each(["turn row", "room row"] as const)(
+    "keeps nothing of a lock when it is stopped at the %s, and plays the turn once when resent",
+    async (at) => {
+      const room = await oneLockShort(`create-stop-${at[0]}`);
+      await breakTurnSave(room.code, at, "stops");
+      room.guest.send(room.lastLock);
+      await room.guest.closed;
+
+      // The seed and the result are saved in one commit, so neither survived.
+      const left = await stored(room.code);
+      expect(left.turnRows).toBe(0);
+      expect(left.match).toMatchObject({ phase: "planning", turns: [] });
+      expect(left.match.lockedPlayerIds).toHaveLength(1);
+
+      const back = await connect(`/rooms/${room.code}`);
+      const played = await back.match(room.lastLock);
+      expect(played.status).toBe("turn-ready");
+      const after = await stored(room.code);
+      expect(after.turnRows).toBe(1);
+      expect(after.match.turns).toHaveLength(1);
+      back.close();
+    },
+  );
+
+  it.each(["turn row", "room row"] as const)(
+    "finishes a turn from its saved seed when the write of the %s failed",
+    async (at) => {
+      const room = await oneLockShort(`create-fail-${at[0]}`);
+      await breakTurnSave(room.code, at, "fails");
+      await expect(room.guest.reply(room.lastLock)).rejects.toThrow("INTERNAL_ERROR");
+
+      const left = await stored(room.code);
+      // Unlike the Node service, nothing rolls back a row already written.
+      expect(left.turnRows).toBe(at === "room row" ? 1 : 0);
+      expect(left.match).toMatchObject({ phase: "resolving", turns: [] });
+      const { seed } = left.match.pendingResolution!;
+
+      room.host.close();
+      room.guest.close();
+      await evictDurableObject(roomObject(room.code));
+
+      // The home page only asks how the room stands.
+      const back = await connect(`/rooms/${room.code}`);
+      const resumed = await back.room({ requestId: "back", kind: "ResumeRoom", ...room.hostAuth });
+      expect(resumed.matchStatus).toMatchObject({ status: "turn-ready", turnNumber: 1 });
+      const after = await stored(room.code);
+      expect(after.turnRows).toBe(1);
+      expect(after.match.turns.map((turn) => turn.seed)).toEqual([seed]);
+
+      const other = await connect(`/rooms/${room.code}`);
+      const view = await other.match({
+        requestId: "view",
+        kind: "GetMatchState",
+        ...room.guestAuth,
+      });
+      expect(view.unseenTurns.map((turn) => turn.turnNumber)).toEqual([1]);
+      back.close();
+      other.close();
+    },
+  );
 
   it("plays on without a missing player, moves a seat and opens one rematch", async () => {
     const host = await connect("/rooms/new/create-3");

@@ -365,6 +365,9 @@ export class RoomService {
   resumeRoom(code: string, token: string): RoomAccess {
     const room = this.#requireRoom(code);
     const player = this.#authenticate(room, token);
+    // A service that stopped mid-turn left it pending. A page that only asks
+    // for the room's status would otherwise call it locked for good.
+    if (room.match !== undefined) this.#finishPendingTurn(room, room.match);
     return { room: this.publicRoom(room), selfPlayerId: player.id };
   }
 
