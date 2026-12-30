@@ -122,6 +122,30 @@ export const movieHandoffCopy = (
   action: `Done watching Turn ${turnNumber}`,
 });
 
+/**
+ * What a spectated movie leaves out. Often no robot was in view of every team, and
+ * an empty arena without a word about it looks like a fault.
+ */
+export const spectatedMovieCopy = (turn: {
+  readonly turnNumber: number;
+  readonly events: readonly { readonly kind: string }[];
+  readonly initialState: {
+    readonly teams: readonly { readonly robots: readonly { readonly hp: number }[] }[];
+  };
+}): { readonly title: string; readonly detail: string } => {
+  const shows =
+    turn.events.some((event) => event.kind !== "turn-start" && event.kind !== "turn-end") ||
+    turn.initialState.teams.some((team) => team.robots.some((robot) => robot.hp > 0));
+  return {
+    title: shows
+      ? `Watching Turn ${turn.turnNumber}`
+      : `Nothing to show for Turn ${turn.turnNumber}`,
+    detail: shows
+      ? "This movie shows only what every team still playing could see, so nobody can learn a hidden position from you."
+      : "No robot was in view of every team still playing, so the arena looks empty. That way nobody can learn a hidden position from you.",
+  };
+};
+
 /** Browser tab title for each match phase. */
 export const matchTabTitle = (
   status: MatchSnapshotMessage["status"] | "checking" | "denied",

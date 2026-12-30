@@ -125,6 +125,10 @@
   padding: 14px 16px;
 }
 
+.site-results > .room-away {
+  margin-bottom: 14px;
+}
+
 .room-away > div {
   flex: 1 1 360px;
 }

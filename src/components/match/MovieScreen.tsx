@@ -9,7 +9,7 @@ import {
   type MatchSnapshotMessage,
   type ParticipantTurnResult,
 } from "../../lib/net/protocol";
-import { movieHandoffCopy } from "../../lib/presentation/matchFlow";
+import { movieHandoffCopy, spectatedMovieCopy } from "../../lib/presentation/matchFlow";
 import { MovieExperience } from "../MovieExperience";
 import { ObservedTurnExport } from "../replay/ObservedTurnExport";
 import { AwaySummary } from "./AwaySummary";
@@ -64,6 +64,8 @@ export function MovieScreen({
   const handoff = movieHandoffCopy(turn.turnNumber, spectated);
   const missed = snapshot.playedWithoutYou ?? [];
   const showsRewatch = rewatch !== null && rewatch.turnNumber !== turn.turnNumber;
+  const shown = showsRewatch ? rewatch : turn;
+  const watching = shown.spectated === true ? spectatedMovieCopy(shown) : null;
   return (
     <>
       <h1 className="sr-only">Turn {turn.turnNumber} movie</h1>
@@ -74,6 +76,14 @@ export function MovieScreen({
           busy={busy}
           onSkip={(throughTurn) => void actions.finishMovie(throughTurn)}
         />
+      )}
+      {watching === null ? null : (
+        <section className="site-panel room-away" aria-label="Following the match">
+          <div>
+            <h2>{watching.title}</h2>
+            <p>{watching.detail}</p>
+          </div>
+        </section>
       )}
       <div className="site-movie-stage">
         <MatchSectionBoundary
@@ -106,12 +116,7 @@ export function MovieScreen({
             <TurnExplanation events={turn.events} />
           </div>
           <div className="site-after-side">
-            {spectated ? (
-              <p className="site-fine">
-                You follow this match. Movies show you only what every team still playing could see
-                that turn, so nobody can learn a hidden position from you.
-              </p>
-            ) : (
+            {spectated ? null : (
               <TeamDataPanel match={match} selfPlayerId={snapshot.selfPlayerId} />
             )}
             <div className="site-match-actions">

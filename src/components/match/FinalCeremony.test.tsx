@@ -5,6 +5,7 @@ import {
   matchFlowCopy,
   matchTabTitle,
   movieHandoffCopy,
+  spectatedMovieCopy,
   watchedTurns,
 } from "../../lib/presentation/matchFlow";
 import { HelpProvider } from "../help/HelpProvider";
@@ -103,6 +104,17 @@ describe("match-flow phase copy", () => {
     expect(handoff.action).toBe("Done watching Turn 3");
     expect(handoff.detail).toContain("or the results if the match is over");
     expect(movieHandoffCopy(3, true).detail).toContain("Your team is out");
+  });
+
+  it("explains an arena that looks empty to a spectator", () => {
+    const turn = (hp: readonly number[]) => ({
+      turnNumber: 4,
+      events: [{ kind: "turn-start" }, { kind: "turn-end" }],
+      initialState: { teams: [{ robots: hp.map((value) => ({ hp: value })) }] },
+    });
+    expect(spectatedMovieCopy(turn([90])).title).toBe("Watching Turn 4");
+    // The spectator's own destroyed robots are not something to watch.
+    expect(spectatedMovieCopy(turn([0])).detail).toContain("the arena looks empty");
   });
 
   it("does not say the team survived before its movie has been watched", () => {
