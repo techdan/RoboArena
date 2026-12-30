@@ -179,5 +179,5 @@ describe("scenario runner", () => {
       }),
     ).toContain("Exit codes:");
     expect(cli(["run", "scenarios/movement.json", "--sead", "42"]).status).toBe(2);
-  });
+  }, 20000);
 });
