@@ -37,35 +37,31 @@ const LINEUP_CLASSES = ["rifle", "burst", "auto", "missile"] as const;
 /**
  * Model-sheet lineup for art review: one robot of each class standing in a
  * cleared strip of the showcase arena, facing the south camera, with no events.
+ * All four play for one team, because colour means team and never class; Boot
+ * Camp's portraits are photographed here (`scripts/capture-squad-portraits.mjs`).
  */
 export function createLineupMovie(): ShowcaseMovie {
   const base = createShowcaseMovie().initialState;
-  const allRobots = base.teams.flatMap((team) => team.robots);
+  const [squad, ...others] = base.teams;
+  if (squad === undefined) throw new Error("The showcase match has no teams.");
   const tiles = base.arena.tiles.map((row, y) =>
     row.map((tile, x) =>
       y >= 10 && y <= 20 && x >= 4 && x <= 19 ? { ...tile, terrain: "open" as const } : tile,
     ),
   );
-  const teams = base.teams.map((team, index) => {
-    const robotClass = LINEUP_CLASSES[index % LINEUP_CLASSES.length];
-    const robot = allRobots.find((candidate) => candidate.definition.class === robotClass);
-    return {
-      ...team,
-      robots:
-        robot === undefined
-          ? []
-          : [
-              {
-                ...robot,
-                id: `${team.id}-lineup`,
-                teamId: team.id,
-                position: { x: 8 + index * 2, y: 12 },
-                posture: "upright" as const,
-                scanHeading: "S" as const,
-              },
-            ],
-    };
+  const robots = LINEUP_CLASSES.flatMap((robotClass, index) => {
+    const robot = squad.robots.find((candidate) => candidate.definition.class === robotClass);
+    if (robot === undefined) return [];
+    return [
+      {
+        ...robot,
+        position: { x: 8 + index * 2, y: 12 },
+        posture: "upright" as const,
+        scanHeading: "S" as const,
+      },
+    ];
   });
+  const teams = [{ ...squad, robots }, ...others.map((team) => ({ ...team, robots: [] }))];
   return {
     initialState: { ...base, arena: { ...base.arena, tiles }, teams },
     events: [],
