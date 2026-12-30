@@ -42,16 +42,71 @@ export const sameTile = (a: TileCoord, b: TileCoord): boolean => a.x === b.x && 
 export const isOnArena = (arena: Pick<Arena, "width" | "height">, tile: TileCoord): boolean =>
   tile.x >= 0 && tile.y >= 0 && tile.x < arena.width && tile.y < arena.height;
 
-const sightField = (arena: Arena, from: TileCoord): Uint8Array => {
-  const field = new Uint8Array(arena.width * arena.height);
-  for (let y = 0; y < arena.height; y += 1)
-    for (let x = 0; x < arena.width; x += 1)
-      field[y * arena.width + x] = scanSightStrength(arena, from, { x, y });
+/** The sight value a clear line starts with. */
+const CLEAR_SIGHT = 16;
+
+/** What each tile takes off a line that crosses it; a wall takes everything. */
+const sightLosses = (arena: Arena): Uint8Array => {
+  const losses = new Uint8Array(arena.width * arena.height).fill(CLEAR_SIGHT);
+  arena.tiles.forEach((row, y) =>
+    row.forEach(({ terrain }, x) => {
+      if (terrain === "wall" || terrain === "outer-wall") return;
+      losses[tileIndex(arena, { x, y })] = terrain === "low-wall" || terrain === "bush" ? 3 : 0;
+    }),
+  );
+  return losses;
+};
+
+/**
+ * `scanSightStrength` from one tile to every tile. The engine's version lists
+ * the tiles of each line, which is too slow for a whole arena on every pointer
+ * move; this takes the same steps (`sightWalkTiles`) without the lists.
+ * `board.test.ts` holds the two together.
+ */
+const sightField = (arena: Arena, losses: Uint8Array, from: TileCoord): Uint8Array => {
+  const { width, height } = arena;
+  const field = new Uint8Array(width * height);
+  if (!isOnArena(arena, from)) return field;
+  // Lines run between tile centres on a grid of fifths of a tile.
+  const startX = from.x * 5 + 2;
+  const startY = from.y * 5 + 2;
+  for (let toY = 0; toY < height; toY += 1)
+    for (let toX = 0; toX < width; toX += 1) {
+      const endX = toX * 5 + 2;
+      const endY = toY * 5 + 2;
+      const dx = Math.abs(endX - startX);
+      const dy = Math.abs(endY - startY);
+      const xMajor = dx > dy;
+      const long = xMajor ? dx : dy;
+      const short = xMajor ? dy : dx;
+      const stepX = endX < startX ? -1 : 1;
+      const stepY = endY < startY ? -1 : 1;
+      let x = startX;
+      let y = startY;
+      let error = 2 * short - long;
+      let previous = from.y * width + from.x;
+      let sight = CLEAR_SIGHT;
+      for (let count = long; count > 0 && sight > 0; count -= 1) {
+        const diagonal = error >= 0;
+        error += diagonal ? 2 * (short - long) : 2 * short;
+        if (xMajor || diagonal) x += stepX;
+        if (!xMajor || diagonal) y += stepY;
+        const tileX = (x / 5) | 0;
+        const tileY = (y / 5) | 0;
+        const tile = tileY * width + tileX;
+        if (tile === previous) continue;
+        previous = tile;
+        // The original compares tiles with fifths here, so it skips one tile on some lines.
+        if (tileX !== endX || tileY !== endY) sight -= losses[tile]!;
+      }
+      field[toY * width + toX] = Math.max(0, sight);
+    }
   return field;
 };
 
 export const createIntelBoard = (arena: Arena, rules: Ruleset = ORIGINAL_RULES): IntelBoard => {
   const cache = new Map<string, unknown>();
+  const losses = sightLosses(arena);
   const remember = <Field>(key: string, compute: () => Field): Field => {
     const known = cache.get(key);
     if (known !== undefined) {
@@ -71,7 +126,7 @@ export const createIntelBoard = (arena: Arena, rules: Ruleset = ORIGINAL_RULES):
     rules,
     tileCount: arena.width * arena.height,
     tileAt: (tile) => arena.tiles[tile.y]?.[tile.x],
-    sightFrom: (from) => remember(sightKey(from), () => sightField(arena, from)),
+    sightFrom: (from) => remember(sightKey(from), () => sightField(arena, losses, from)),
     sightBetween: (from, to) =>
       (cache.get(sightKey(from)) as Uint8Array | undefined)?.[tileIndex(arena, to)] ??
       scanSightStrength(arena, from, to),
