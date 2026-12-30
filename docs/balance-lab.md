@@ -24,9 +24,6 @@ npm run sim -- compare rulesets/x.json  # a changed ruleset against them
 npm run sim -- --help                   # every command and option
 ```
 
-If the `sim` script is not in `package.json` yet, use
-`node --import tsx src/sim/lab/cli.ts` in its place.
-
 Each command prints its report and saves it in `out/sim/<command>/` (ignored by
 git): `report.md`, `report.html` with charts, and for `baseline` also
 `metrics.csv` and `metrics.json`. `--dry-run` shows how much would be played and
