@@ -9,47 +9,29 @@
 import {
   BOMB_CARRY_MINIMUM_TICKS,
   BOMB_MAX_FUSE_SECONDS,
-  BULLET_IMPACT_DELAY_TICKS,
   MOVIE_TAIL_TICKS,
   DEATH_REMOVAL_DELAY_TICKS,
-  SCAN_FIRE_DECAY_IDLE_TICKS,
-  SPOTTING_REFRESH,
-  SCAN_FIRE_PAUSE_AFTER_SHOTS,
-  SCAN_FIRE_PAUSES,
   type ScanFirePause,
-  WEAPON_TIMING,
-  MISSILE_SCAN_MIN_DISTANCE,
-  EXPLOSIVE_SCAN_MIN_DISTANCE,
   ORIGINAL_FORMATIONS_RULES_REVISION,
   ORIGINAL_TIMING_RULES_REVISION,
   ORIGINAL_DEPLOY_RULES_REVISION,
-  MOVE_TILE_SWITCH_TICKS,
-  MOVE_DOUBLE_DESTINATION_SWITCH_TICKS,
-  PLACE_BOMB_COST_TICKS,
-  SELF_DESTRUCT_COST_TICKS,
-  SELF_DESTRUCT_IMPACT_DELAY_TICKS,
-  POSTURE_CHANGE_COST_TICKS,
-  SCAN_DIRECTION_COST_TICKS,
   SIMULATION_STEP_TICKS,
   TICKS_PER_SECOND,
-  TIME_BOMB_BLAST,
-  ZAP_COOLDOWN_TICKS,
-  ZAP_DAMAGE_ROLL,
-  ZAP_IMPACT_DELAY_TICKS,
   ZAP_MAX_SECONDS,
-} from "./constants.js";
-import { WEAPONS } from "./catalog.js";
-import { resolveBlast, resolveBlastProfile } from "./blast.js";
-import { commandDurationTicks, moveStepDurationTicks, moveStepSize } from "./commandInterpreter.js";
-import { resolveCover } from "./cover.js";
-import { floorEuclideanDistance, isWithinScanCone } from "./geometry.js";
-import { canTraverseTile, isFullSpeedTile } from "./movement.js";
-import { headingTurnSteps, postureChangeSteps } from "./orientation.js";
-import { createRng } from "./rng.js";
-import { resolveFire } from "./firing.js";
-import { findScanAndFireTarget } from "./scanAndFire.js";
-import { updateSpotting, type SpottingActivity, type SpottingTeam } from "./spotting.js";
-import { computeVisibility, spottedEnemyIds, visibilityTileKey } from "./visibility.js";
+} from "./constants";
+import { resolveBlast, resolveBlastProfile } from "./blast";
+import { commandDurationTicks, moveStepDurationTicks, moveStepSize } from "./commandInterpreter";
+import { resolveCover } from "./cover";
+import { floorEuclideanDistance, isWithinScanCone } from "./geometry";
+import { canTraverseTile, isFullSpeedTile } from "./movement";
+import { headingTurnSteps, postureChangeSteps } from "./orientation";
+import { createRng } from "./rng";
+import type { Ruleset } from "./ruleset";
+import { resolveFire } from "./firing";
+import { findScanAndFireTarget } from "./scanAndFire";
+import { updateSpotting, type SpottingActivity, type SpottingTeam } from "./spotting";
+import { rulesFor } from "./tunedRules";
+import { computeVisibility, spottedEnemyIds, visibilityTileKey } from "./visibility";
 import {
   explosiveFlightTicks,
   explosiveLanding,
@@ -57,7 +39,7 @@ import {
   scatterGrenade,
   scatterMissile,
   takeDueImpacts,
-} from "./originalTiming.js";
+} from "./originalTiming";
 import type {
   Arena,
   ArmedBomb,
@@ -76,7 +58,7 @@ import type {
   VisibilityState,
   WeaponDefinition,
   WeaponId,
-} from "./types.js";
+} from "./types";
 
 const COMMAND_KINDS: readonly RobotCommandSegment["kind"][] = [
   "deploy",
@@ -117,6 +99,8 @@ export interface ResolveTurnInput {
   readonly state: MatchState;
   readonly orders: TurnOrders;
   readonly seed: string;
+  /** Balance-lab override; omitted, the rules named by the match apply. */
+  readonly rules?: Ruleset;
 }
 
 interface Actor {
@@ -157,16 +141,21 @@ interface TileSwitch {
  * Revision 4 occupied-tile switches for one move step starting at `start`
  * (seg6:0x2D59 single, seg6:0x2E04 double; `sar` floors the midpoint).
  */
-const moveTileSwitches = (from: TileCoord, to: TileCoord, start: number): TileSwitch[] =>
+const moveTileSwitches = (
+  from: TileCoord,
+  to: TileCoord,
+  start: number,
+  { movement }: Ruleset,
+): TileSwitch[] =>
   Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) === 2
     ? [
         {
-          at: start + MOVE_TILE_SWITCH_TICKS,
+          at: start + movement.doubleMidpointTicks,
           to: { x: Math.floor((from.x + to.x) / 2), y: Math.floor((from.y + to.y) / 2) },
         },
-        { at: start + MOVE_DOUBLE_DESTINATION_SWITCH_TICKS, to },
+        { at: start + movement.doubleSwitchTicks, to },
       ]
-    : [{ at: start + MOVE_TILE_SWITCH_TICKS, to }];
+    : [{ at: start + movement.singleSwitchTicks, to }];
 
 interface Cursor {
   readonly timeline: CommandTimeline;
@@ -357,6 +346,7 @@ const movementDestinationIsLegal = (
 
 export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
   const { state, orders } = input;
+  const rules = input.rules ?? rulesFor(state.config);
   if (orders.turnNumber !== state.turnNumber) {
     return malformed(
       "turn-number",
@@ -483,7 +473,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     fuseSeconds: number,
   ): void => {
     const bombId = `${state.turnNumber}:${robot.id}:${commandIndex}`;
-    const detonatesAt = tick + fuseSeconds * TICKS_PER_SECOND + PLACE_BOMB_COST_TICKS;
+    const detonatesAt = tick + fuseSeconds * TICKS_PER_SECOND + rules.timeBomb.placeTicks;
     robots.set(robot.id, { ...robot, timeBombs: (robot.timeBombs ?? 0) - 1 });
     armedBombs.push({ id: bombId, ownerId: robot.id, teamId: robot.teamId, at, detonatesAt });
     emit(tick, { kind: "bomb-placed", robotId: robot.id, bombId, at, detonatesAt });
@@ -579,7 +569,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           commandIndex,
         );
       }
-      completesAt = tick + PLACE_BOMB_COST_TICKS;
+      completesAt = tick + rules.timeBomb.placeTicks;
     } else if (command.kind === "self-destruct") {
       if (!isTileCoord(robot.position) || !lastStandingTeams.has(robot.teamId)) {
         return malformed(
@@ -589,7 +579,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           commandIndex,
         );
       }
-      completesAt = tick + SELF_DESTRUCT_COST_TICKS;
+      completesAt = tick + rules.selfDestruct.commandTicks;
     } else if (command.kind === "move") {
       if (
         !Array.isArray(command.path) ||
@@ -614,12 +604,12 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           commandIndex,
         );
       }
-      const duration = moveStepDurationTicks(robot.position, first.to);
+      const duration = moveStepDurationTicks(robot.position, first.to, rules);
       if (duration === null) {
         return malformed("illegal-command", "Move step size is invalid.", robot.id, commandIndex);
       }
       completesAt = tick + duration;
-      if (timingRules) tileSwitches = moveTileSwitches(robot.position, first.to, tick);
+      if (timingRules) tileSwitches = moveTileSwitches(robot.position, first.to, tick, rules);
     } else if (command.kind === "deploy") {
       const home = state.arena.homeAreas[actor.homeSlot];
       if (
@@ -644,7 +634,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           commandIndex,
         );
       }
-      completesAt = tick + (commandDurationTicks(command, robot) ?? 0);
+      completesAt = tick + (commandDurationTicks(command, robot, undefined, false, rules) ?? 0);
       if (deployAtStart) {
         // seg6:0x2ECF places the robot once, at dispatch; the record then runs out its cost.
         robots.set(robot.id, { ...robot, position: command.to });
@@ -654,7 +644,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       if (!POSTURES.includes(command.posture)) {
         return malformed("illegal-command", "Posture value is invalid.", robot.id, commandIndex);
       }
-      const duration = commandDurationTicks(command, robot);
+      const duration = commandDurationTicks(command, robot, undefined, false, rules);
       if (duration === null) {
         return malformed(
           "illegal-command",
@@ -669,7 +659,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       }
       if (originalRules) {
         orientationSteps = postureChangeSteps(robot.posture, command.posture);
-        completesAt = tick + POSTURE_CHANGE_COST_TICKS;
+        completesAt = tick + rules.movement.postureTicks;
       } else {
         completesAt = tick + duration;
       }
@@ -677,7 +667,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       if (!HEADINGS.includes(command.heading)) {
         return malformed("illegal-command", "Scan heading is invalid.", robot.id, commandIndex);
       }
-      const duration = commandDurationTicks(command, robot);
+      const duration = commandDurationTicks(command, robot, undefined, false, rules);
       if (duration === null) {
         return malformed(
           "illegal-command",
@@ -692,12 +682,12 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       }
       if (originalRules) {
         orientationSteps = headingTurnSteps(robot.scanHeading, command.heading);
-        completesAt = tick + SCAN_DIRECTION_COST_TICKS;
+        completesAt = tick + rules.movement.scanTurnTicks;
       } else {
         completesAt = tick + duration;
       }
     } else if (command.kind === "scan-and-fire") {
-      const weapon = (WEAPONS as Partial<Record<string, WeaponDefinition>>)[command.weapon];
+      const weapon = (rules.weapons as Partial<Record<string, WeaponDefinition>>)[command.weapon];
       if (!weapon || !robotOwnsWeapon(robot, weapon) || (!weapon.damageRoll && !weapon.blast)) {
         return malformed(
           "unsupported-command",
@@ -749,7 +739,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           commandIndex,
         );
       }
-      const weapon = (WEAPONS as Partial<Record<string, WeaponDefinition>>)[command.weapon];
+      const weapon = (rules.weapons as Partial<Record<string, WeaponDefinition>>)[command.weapon];
       if (!weapon || !robotOwnsWeapon(robot, weapon) || (!weapon.damageRoll && !weapon.blast)) {
         return malformed(
           "unsupported-command",
@@ -767,7 +757,9 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           commandIndex,
         );
       }
-      completesAt = tick + (commandDurationTicks(command, robot, weapon.firingIntervalTicks) ?? 0);
+      completesAt =
+        tick +
+        (commandDurationTicks(command, robot, weapon.firingIntervalTicks, false, rules) ?? 0);
       aimPending = true;
     }
 
@@ -795,7 +787,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       const blast = {
         robotId: robot.id,
         at: robot.position,
-        impactsAt: tick + SELF_DESTRUCT_IMPACT_DELAY_TICKS,
+        impactsAt: tick + rules.selfDestruct.impactTicks,
       };
       // Revision 4 queues it with every other projectile (seg6:0x3541 → 0x1AD3).
       if (timingRules) {
@@ -877,6 +869,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
                     to: input.targetTile,
                     targetPosture: "upright",
                     arenaTileAt: (coord) => tileAt(state.arena, coord),
+                    rules,
                   }).outcome === "blocked"
                 ? "sight-blocked"
                 : null;
@@ -905,6 +898,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
             to: robot.position,
             targetPosture: robot.posture,
             arenaTileAt: (coord) => tileAt(state.arena, coord),
+            rules,
           });
           if (cover.outcome === "blocked") return [];
           return [{ robotId: robot.id, tile: robot.position, coverClass: cover.coverClass }];
@@ -914,6 +908,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           weapon: input.weapon,
           potentialTargets,
           rng,
+          rules,
         });
         for (const roll of blastRolls) {
           input.pendingDamage.push({
@@ -961,6 +956,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         targetPosture: input.target.posture,
         weapon: input.weapon,
         arenaTileAt: (coord) => tileAt(state.arena, coord),
+        rules,
         rng,
         // The original stores the stagger count on the program object and
         // clears it at every command dispatch (seg6:0x4CDA) before any fire
@@ -1041,7 +1037,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         actor,
         commandIndex: active.commandIndex,
         tick,
-        weapon: WEAPONS[command.weapon],
+        weapon: rules.weapons[command.weapon],
         targetTile: command.target,
         ...(target === undefined ? {} : { target }),
         fireMode: "aim",
@@ -1066,7 +1062,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       }
       const shooter = robots.get(actor.robotId);
       if (!shooter || shooter.hp <= 0 || !isTileCoord(shooter.position)) continue;
-      const weapon = WEAPONS[active.command.weapon];
+      const weapon = rules.weapons[active.command.weapon];
       const acquired = findScanAndFireTarget({
         arena: state.arena,
         shooter: { ...shooter, position: shooter.position },
@@ -1076,11 +1072,13 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           return robot ? [{ side: candidate.side, robot }] : [];
         }),
         maxDistance: Math.min(active.command.maxDistance, weapon.maxRange),
+        rules,
       });
       // Missile Scan & Fire holds fire while its best target is too close.
       if (
         !acquired ||
-        (weapon.id === "missile-launcher" && acquired.distance < MISSILE_SCAN_MIN_DISTANCE)
+        (weapon.id === "missile-launcher" &&
+          acquired.distance < rules.scanFire.explosiveMinDistance)
       ) {
         cursor.active = { ...active, nextScanAt: tick + 1 };
         continue;
@@ -1143,7 +1141,10 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         refreshedThisStep.add(zapper.id);
         cursor.active = {
           ...active,
-          nextRefreshAt: tick + 30 + SIMULATION_STEP_TICKS * (rng.nextUint32() & 15),
+          nextRefreshAt:
+            tick +
+            rules.spotting.refreshBaseTicks +
+            SIMULATION_STEP_TICKS * (rng.nextUint32() & rules.spotting.refreshMask),
         };
       }
       if (findTargetAt(actor, zapper.position) === null) continue;
@@ -1151,11 +1152,11 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         shooterId: zapper.id,
         side: actor.side,
         at: zapper.position,
-        impactsAt: tick + ZAP_IMPACT_DELAY_TICKS,
+        impactsAt: tick + rules.zap.impactTicks,
       });
       firedThisTick.add(zapper.id);
       emit(tick, { kind: "zapped", shooterId: zapper.id, at: zapper.position });
-      cursor.active = { ...cursor.active!, nextZapAt: tick + ZAP_COOLDOWN_TICKS };
+      cursor.active = { ...cursor.active!, nextZapAt: tick + rules.zap.cooldownTicks };
     }
   };
 
@@ -1180,7 +1181,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           damageKind: "zap",
           sourceId: zap.shooterId,
           targetId: robot.id,
-          damage: ZAP_DAMAGE_ROLL.base + (rng.nextUint32() & ZAP_DAMAGE_ROLL.mask),
+          damage: rules.zap.damageRoll.base + (rng.nextUint32() & rules.zap.damageRoll.mask),
         });
       }
     }
@@ -1200,15 +1201,17 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         to: robot.position,
         targetPosture: robot.posture,
         arenaTileAt: (coord) => tileAt(state.arena, coord),
+        rules,
       });
       if (cover.outcome === "blocked") return [];
       return [{ robotId: robot.id, tile: robot.position, coverClass: cover.coverClass }];
     });
     for (const roll of resolveBlastProfile({
       impact: at,
-      blast: TIME_BOMB_BLAST,
+      blast: rules.timeBomb.blast,
       potentialTargets,
       rng,
+      rules,
     })) {
       pendingDamage.push({
         damageKind: "blast",
@@ -1423,6 +1426,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         teams,
         spotted: showAllEnemies ? everyone : spotted,
         rollByte: () => rng.nextUint32() & 0xff,
+        rules,
         recordSight: (firstId, secondId, sight) => {
           sightCache.set(`${firstId}|${secondId}`, sight);
           sightCache.set(`${secondId}|${firstId}`, sight);
@@ -1437,6 +1441,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
             teams,
             spotted,
             rollByte: () => rng.nextUint32() & 0xff,
+            rules,
           });
     }
     for (const team of state.teams) applyVisibleEnemies(tick, team.id, liveSpotted(team.id));
@@ -1504,8 +1509,8 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     if (tick >= turnDuration || tick < program.refreshAt) return;
     program.refreshAt =
       tick +
-      SPOTTING_REFRESH.baseTicks +
-      SIMULATION_STEP_TICKS * (rng.nextUint32() & SPOTTING_REFRESH.mask);
+      rules.spotting.refreshBaseTicks +
+      SIMULATION_STEP_TICKS * (rng.nextUint32() & rules.spotting.refreshMask);
     timingActivity.set(robotId, 2);
   };
 
@@ -1644,6 +1649,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         to: robot.position,
         targetPosture: robot.posture,
         arenaTileAt: (coord) => tileAt(state.arena, coord),
+        rules,
       });
       if (cover.outcome === "blocked") continue;
       const [roll] = resolveBlastProfile({
@@ -1653,6 +1659,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           { robotId: robot.id, tile: robot.position, coverClass: cover.coverClass },
         ],
         rng,
+        rules,
       });
       if (!roll || roll.damage === 0) continue;
       applyTimingDamage(input.tick, robot.id, roll.damage, {
@@ -1705,7 +1712,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           const robot = robots.get(candidate.robotId);
           if (!robot || robot.hp <= 0 || !isTileCoord(robot.position)) continue;
           if (!sameTile(robot.position, impact.at)) continue;
-          const damage = ZAP_DAMAGE_ROLL.base + (rng.nextUint32() & ZAP_DAMAGE_ROLL.mask);
+          const damage = rules.zap.damageRoll.base + (rng.nextUint32() & rules.zap.damageRoll.mask);
           applyTimingDamage(tick, robot.id, damage, {
             damageKind: "zap",
             sourceId: impact.shooterId,
@@ -1724,7 +1731,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         timingBlast({
           tick,
           at: impact.at,
-          blast: WEAPONS[impact.weapon].blast!,
+          blast: rules.weapons[impact.weapon].blast!,
           sourceId: impact.shooterId,
           shotIndex: impact.shotIndex,
         });
@@ -1734,7 +1741,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         timingBlast({
           tick,
           at: impact.at,
-          blast: TIME_BOMB_BLAST,
+          blast: rules.timeBomb.blast,
           sourceId: impact.robotId,
           shotIndex: 0,
         });
@@ -1789,7 +1796,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       });
       const base = {
         type: "bullet" as const,
-        impactsAt: input.tick + BULLET_IMPACT_DELAY_TICKS,
+        impactsAt: input.tick + rules.directFire.bulletFlightTicks,
         projectileId,
         shooterId: shooter.id,
         shotIndex,
@@ -1809,6 +1816,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         targetPosture: target.posture,
         weapon: input.weapon,
         arenaTileAt: (coord) => tileAt(state.arena, coord),
+        rules,
         rng,
         damageStaggered: false,
         fireMode: input.fireMode,
@@ -1871,6 +1879,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         heading: shooter.scanHeading,
         target: aim,
         draw,
+        rules,
       });
       const landing = explosiveLanding({
         arena: state.arena,
@@ -1878,6 +1887,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         scattered,
         aim,
         draw,
+        rules,
       });
       const projectileId = `${state.turnNumber}:${shooter.id}:${input.commandIndex}:${input.tick}:${shotIndex}`;
       emit(input.tick, {
@@ -1889,7 +1899,8 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         from: shooter.position,
         target: landing,
       });
-      const impactsAt = input.tick + explosiveFlightTicks(weaponId, shooter.position, landing);
+      const impactsAt =
+        input.tick + explosiveFlightTicks(weaponId, shooter.position, landing, rules);
       extendMovie(impactsAt);
       insertImpact(timingQueue, {
         type: "explosive",
@@ -1915,14 +1926,16 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     const fired = input.weapon.blast ? launchExplosive(input) : launchBullet(input);
     if (!fired) return false;
     const program = timingProgramOf(input.actor.robotId);
-    const timing = WEAPON_TIMING[input.weapon.id];
+    const timing = input.weapon;
     program.cooldownUntil =
       input.tick +
       (input.fireMode === "scan" ? timing.scanFiringIntervalTicks : timing.firingIntervalTicks);
-    const pause = (SCAN_FIRE_PAUSES as Partial<Record<WeaponId, ScanFirePause>>)[input.weapon.id];
+    const pause = (rules.scanFire.pauses as Partial<Record<WeaponId, ScanFirePause>>)[
+      input.weapon.id
+    ];
     if (input.fireMode !== "scan" || pause === undefined) return true;
     program.scanShots += 1;
-    if (program.scanShots > SCAN_FIRE_PAUSE_AFTER_SHOTS) {
+    if (program.scanShots > rules.scanFire.pauseAfterShots) {
       program.cooldownUntil += pause.base + SIMULATION_STEP_TICKS * (rng.nextUint32() & pause.mask);
       program.scanShots = rng.nextUint32() & pause.resetMask;
     }
@@ -1973,7 +1986,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         return null;
       }
       const duration = movementDestinationIsLegal(state.arena, step.to, nextStep, moved)
-        ? moveStepDurationTicks(step.to, nextStep.to)
+        ? moveStepDurationTicks(step.to, nextStep.to, rules)
         : null;
       if (duration === null) {
         return malformed(
@@ -1987,7 +2000,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         ...active,
         moveIndex: active.moveIndex + 1,
         completesAt: tick + duration,
-        tileSwitches: moveTileSwitches(step.to, nextStep.to, tick),
+        tileSwitches: moveTileSwitches(step.to, nextStep.to, tick, rules),
       };
       return null;
     }
@@ -2009,8 +2022,8 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
           completesAt:
             tick +
             (command.kind === "set-posture"
-              ? POSTURE_CHANGE_COST_TICKS
-              : SCAN_DIRECTION_COST_TICKS),
+              ? rules.movement.postureTicks
+              : rules.movement.scanTurnTicks),
         };
       } else {
         finishActive(cursor);
@@ -2043,7 +2056,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     // Shared cooldown gate `now >= +1A` (seg6:0x1FE3, 0x2424, 0x28F9).
     const program = timingProgramOf(shooter.id);
     if (tick < program.cooldownUntil) return;
-    const weapon = WEAPONS[active.command.weapon];
+    const weapon = rules.weapons[active.command.weapon];
     if (shooter.ammo[weapon.id] === 0) return;
     // seg18:0x072C through seg96:0x1FC5: only robots the shooter's Team saw
     // in the last spotting pass are candidates, at the cached sight value.
@@ -2057,6 +2070,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         return robot ? [{ side: candidate.side, robot }] : [];
       }),
       maxDistance: Math.min(active.command.maxDistance, weapon.maxRange),
+      rules,
       sightOf: (target) =>
         teamSees?.has(target.id) ? (sightCache.get(`${shooter.id}|${target.id}`) ?? 0) : 0,
     });
@@ -2065,7 +2079,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       // cooldown takes one off the shot counter.
       if (
         !weapon.blast &&
-        tick - program.cooldownUntil >= SCAN_FIRE_DECAY_IDLE_TICKS &&
+        tick - program.cooldownUntil >= rules.scanFire.decayIdleTicks &&
         program.scanShots > 0
       ) {
         program.scanShots -= 1;
@@ -2074,7 +2088,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     }
     // Grenade (seg6:0x24FA) and missile (seg6:0x29CF) Scan & Fire hold fire
     // while the target is closer than 2 and look again on the next step.
-    if (weapon.blast && acquired.distance < EXPLOSIVE_SCAN_MIN_DISTANCE) return;
+    if (weapon.blast && acquired.distance < rules.scanFire.explosiveMinDistance) return;
     emit(tick, {
       kind: "scan-target-acquired",
       shooterId: shooter.id,
@@ -2113,14 +2127,14 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       shooterId: zapper.id,
       side: actor.side,
       at: zapper.position,
-      impactsAt: tick + ZAP_IMPACT_DELAY_TICKS,
+      impactsAt: tick + rules.zap.impactTicks,
     });
-    extendMovie(tick + ZAP_IMPACT_DELAY_TICKS);
+    extendMovie(tick + rules.zap.impactTicks);
     firedThisTick.add(zapper.id);
     timingActivity.set(zapper.id, 3); // seg6:0x2C93
     emit(tick, { kind: "zapped", shooterId: zapper.id, at: zapper.position });
     // seg6:0x4005: dur(3) with parameter 0 is 0, plus 60.
-    program.cooldownUntil = tick + ZAP_COOLDOWN_TICKS;
+    program.cooldownUntil = tick + rules.zap.cooldownTicks;
   };
 
   /** One robot's turn in the step, seg6:0x4998. */
@@ -2182,7 +2196,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
         actor,
         commandIndex: active.commandIndex,
         tick,
-        weapon: WEAPONS[command.weapon],
+        weapon: rules.weapons[command.weapon],
         targetTile: command.target,
         ...(targetRobot && isTileCoord(targetRobot.position)
           ? { target: { ...targetRobot, position: targetRobot.position } }
@@ -2209,7 +2223,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       timingBlast({
         tick,
         at: bomb.at,
-        blast: TIME_BOMB_BLAST,
+        blast: rules.timeBomb.blast,
         sourceId: bomb.ownerId,
         shotIndex: 0,
       });
@@ -2341,7 +2355,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
               active.commandIndex,
             );
           }
-          const duration = moveStepDurationTicks(step.to, nextStep.to);
+          const duration = moveStepDurationTicks(step.to, nextStep.to, rules);
           if (duration === null) {
             return malformed(
               "illegal-command",
@@ -2384,8 +2398,8 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
             completesAt:
               tick +
               (active.command.kind === "set-posture"
-                ? POSTURE_CHANGE_COST_TICKS
-                : SCAN_DIRECTION_COST_TICKS),
+                ? rules.movement.postureTicks
+                : rules.movement.scanTurnTicks),
           };
         } else {
           finishActive(cursor);

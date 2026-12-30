@@ -54,3 +54,29 @@ describe("createSurvivalMatchState formations", () => {
     }
   });
 });
+
+describe("starting facing", () => {
+  it("points every robot from its home corner toward the middle", () => {
+    const arena = makeOpenArena();
+    const teams = ([0, 1, 2, 3] as const).map((homeSlot) => ({
+      id: `t${homeSlot}`,
+      name: `T${homeSlot}`,
+      color: "red",
+      side: (homeSlot + 1) as 1 | 2 | 3 | 4,
+      homeSlot,
+      roster: formationRoster("standard", "melee"),
+    }));
+    const state = createSurvivalMatchState({
+      arena,
+      formation: "standard",
+      length: "melee",
+      turnLengthSeconds: 15,
+      teams,
+    });
+    const facing = { NW: "SE", NE: "SW", SE: "NW", SW: "NE" } as const;
+    expect(new Set(arena.homeAreas.map((home) => home.corner)).size).toBe(4);
+    for (const team of state.teams)
+      for (const robot of team.robots)
+        expect(robot.scanHeading).toBe(facing[arena.homeAreas[team.homeSlot]!.corner]);
+  });
+});

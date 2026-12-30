@@ -994,7 +994,8 @@ export class Effects3D {
     if (this.scorches.length > 80) this.scorches.shift()?.removeFromParent();
   }
 
-  update(dt: number): void {
+  /** `shakeDt` keeps the camera's kick brief while a kill slows the scene. */
+  update(dt: number, shakeDt = dt): void {
     this.time += dt;
     // Projectiles.
     for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
@@ -1176,7 +1177,7 @@ export class Effects3D {
 
     this.glow.update(dt);
     this.smoke.update(dt);
-    this.shake.update(dt);
+    this.shake.update(shakeDt);
   }
 
   /** Returns detached turrets to their robots' control (seek backwards). */

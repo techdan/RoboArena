@@ -60,6 +60,7 @@ function Order({
   active,
   disabled,
   tone,
+  coach,
   onClick,
 }: {
   readonly icon: LucideIcon;
@@ -68,6 +69,8 @@ function Order({
   readonly active: boolean;
   readonly disabled: boolean;
   readonly tone?: "danger";
+  /** The first-turn guide step that points at this order. */
+  readonly coach?: "aim" | "facing";
   readonly onClick: () => void;
 }) {
   return (
@@ -76,6 +79,7 @@ function Order({
       className="command-order cursor-pointer"
       aria-pressed={active}
       data-tone={tone}
+      data-coach-target={coach}
       disabled={disabled}
       onClick={onClick}
       {...(shortcut === undefined ? {} : { "aria-keyshortcuts": shortcut })}
@@ -140,6 +144,7 @@ export function CommandBar(props: CommandBarProps) {
           icon={Crosshair}
           label="Aim & fire"
           shortcut="A"
+          coach="aim"
           active={props.mode === "aim"}
           disabled={off}
           onClick={props.onAim}
@@ -148,6 +153,7 @@ export function CommandBar(props: CommandBarProps) {
           icon={Radar}
           label="Scan & fire"
           shortcut="S"
+          coach="aim"
           active={props.mode === "scan"}
           disabled={off}
           onClick={props.onScan}
@@ -174,6 +180,7 @@ export function CommandBar(props: CommandBarProps) {
             icon={Compass}
             label={`Face ${props.heading}`}
             shortcut="F"
+            coach="facing"
             active={faceOpen}
             disabled={off}
             onClick={() => {

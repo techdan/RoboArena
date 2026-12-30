@@ -13,9 +13,9 @@
  * waypoints and therefore cost 30 ticks per entered tile.
  */
 
-import { MOVE_DOUBLE_COST_TICKS, MOVE_SINGLE_COST_TICKS } from "./constants.js";
-export { chunkMovementPath } from "./movementChunking.js";
-export { canTraverse, canTraverseTile, isFullSpeedTerrain, isFullSpeedTile } from "./traversal.js";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+export { chunkMovementPath } from "./movementChunking";
+export { canTraverse, canTraverseTile, isFullSpeedTerrain, isFullSpeedTile } from "./traversal";
 
 /**
  * Cost in ticks for one encoded movement command.
@@ -25,5 +25,5 @@ export { canTraverse, canTraverseTile, isFullSpeedTerrain, isFullSpeedTile } fro
  * Triple+ tile chunks are not yet observed; the engine ships single+double only.
  * Pathfinder is responsible for chunking long runs into 1- and 2-tile pieces.
  */
-export const moveStepCostTicks = (stepSize: 1 | 2): number =>
-  stepSize === 1 ? MOVE_SINGLE_COST_TICKS : MOVE_DOUBLE_COST_TICKS;
+export const moveStepCostTicks = (stepSize: 1 | 2, rules: Ruleset = ORIGINAL_RULES): number =>
+  stepSize === 1 ? rules.movement.singleTicks : rules.movement.doubleTicks;

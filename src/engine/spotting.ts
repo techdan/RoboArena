@@ -13,10 +13,10 @@
  * sighting happens but cone retention still applies.
  */
 
-import { SPOTTING_COVER_BASE, SPOTTING_THRESHOLDS } from "./constants.js";
-import { resolveCover } from "./cover.js";
-import { floorEuclideanDistance, isWithinScanCone, scanSightStrength } from "./geometry.js";
-import type { Arena, CoverClass, RobotState, TileCoord } from "./types.js";
+import { resolveCover } from "./cover";
+import { floorEuclideanDistance, isWithinScanCone, scanSightStrength } from "./geometry";
+import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset";
+import type { Arena, CoverClass, RobotState, TileCoord } from "./types";
 
 /** Per-tick activity code, robot slot `ctx+0x29C` (seg96:0x0366). */
 export type SpottingActivity = 0 | 1 | 2 | 3;
@@ -45,20 +45,24 @@ export interface SpottingTeam {
  * target cannot be spotted by roll (a Stealth robot that neither moved nor
  * stands within distance 1).
  */
-export const spottingIndex = (input: {
-  readonly coverClass: CoverClass;
-  readonly sight: number;
-  readonly distance: number;
-  readonly moved: boolean;
-  readonly activity: SpottingActivity;
-  readonly stealth: boolean;
-}): number | null => {
-  let index = SPOTTING_COVER_BASE[input.coverClass];
-  index -= 4 - (input.sight >> 2);
-  if (input.moved) index += 4;
-  else if (input.activity === 1) index += 2;
-  index -= (input.distance >> 2) - 2;
-  index = Math.min(13, Math.max(0, index));
+export const spottingIndex = (
+  input: {
+    readonly coverClass: CoverClass;
+    readonly sight: number;
+    readonly distance: number;
+    readonly moved: boolean;
+    readonly activity: SpottingActivity;
+    readonly stealth: boolean;
+  },
+  rules: Ruleset = ORIGINAL_RULES,
+): number | null => {
+  const { spotting } = rules;
+  let index = spotting.coverBase[input.coverClass];
+  index -= tableAt(spotting.sightPenalty, input.sight);
+  if (input.moved) index += spotting.movedBonus;
+  else if (input.activity === 1) index += spotting.activeBonus;
+  index -= Math.floor(input.distance / spotting.distanceTilesPerStep) - spotting.distanceFreeSteps;
+  index = Math.min(spotting.thresholds.length - 1, Math.max(0, index));
   if (input.stealth) {
     if (!input.moved && input.distance > 1) return null;
     index = index > 4 ? index - 4 : 0;
@@ -67,14 +71,21 @@ export const spottingIndex = (input: {
 };
 
 /** Probability out of 256 that one roll spots the target. */
-export const spottingThreshold = (index: number): number => SPOTTING_THRESHOLDS[index] ?? 0;
+export const spottingThreshold = (index: number, rules: Ruleset = ORIGINAL_RULES): number =>
+  rules.spotting.thresholds[index] ?? 0;
 
-const coverClassOf = (arena: Arena, from: TileCoord, target: SpottingRobot): CoverClass | 0 => {
+const coverClassOf = (
+  arena: Arena,
+  from: TileCoord,
+  target: SpottingRobot,
+  rules: Ruleset,
+): CoverClass | 0 => {
   const cover = resolveCover({
     from,
     to: target.robot.position,
     targetPosture: target.robot.posture,
     arenaTileAt: (tile) => arena.tiles[tile.y]?.[tile.x],
+    rules,
   });
   return cover.outcome === "cover" ? cover.coverClass : 0;
 };
@@ -95,7 +106,9 @@ export const updateSpotting = (input: {
    * recomputes the cached value (written for both orders, seg96:0x0952).
    */
   readonly recordSight?: (firstId: string, secondId: string, sight: number) => void;
+  readonly rules?: Ruleset;
 }): Map<string, Set<string>> => {
+  const rules = input.rules ?? ORIGINAL_RULES;
   const { arena, teams, rollByte } = input;
   const next = new Map<string, Set<string>>();
   for (const team of teams) next.set(team.id, new Set(input.spotted.get(team.id) ?? []));
@@ -117,15 +130,18 @@ export const updateSpotting = (input: {
     if (target.activity === 3) {
       newlySeen.add(target.robot.id);
     } else {
-      const index = spottingIndex({
-        coverClass: targetCover,
-        sight,
-        distance,
-        moved: target.moved,
-        activity: target.activity,
-        stealth: target.robot.definition.stealthVisibility === "stealth",
-      });
-      if (index !== null && (rollByte() & 0xff) < spottingThreshold(index)) {
+      const index = spottingIndex(
+        {
+          coverClass: targetCover,
+          sight,
+          distance,
+          moved: target.moved,
+          activity: target.activity,
+          stealth: target.robot.definition.stealthVisibility === "stealth",
+        },
+        rules,
+      );
+      if (index !== null && (rollByte() & 0xff) < spottingThreshold(index, rules)) {
         newlySeen.add(target.robot.id);
       }
     }
@@ -148,8 +164,8 @@ export const updateSpotting = (input: {
           const sight = scanSightStrength(arena, a.robot.position, b.robot.position);
           if (a.moved || b.moved) input.recordSight?.(a.robot.id, b.robot.id, sight);
           if (sight === 0) continue;
-          const coverA = coverClassOf(arena, b.robot.position, a);
-          const coverB = coverClassOf(arena, a.robot.position, b);
+          const coverA = coverClassOf(arena, b.robot.position, a, rules);
+          const coverB = coverClassOf(arena, a.robot.position, b, rules);
           if (coverA === 0 || coverB === 0) continue;
 
           if (!a.moved && !b.moved && a.activity === 0 && b.activity === 0) {

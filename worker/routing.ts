@@ -17,10 +17,21 @@ export const parseRoomRoute = (pathname: string): RoomRoute | undefined => {
   if (parts[0] !== "rooms") return undefined;
   if (parts.length === 2 && ROOM_CODE.test(parts[1]!)) return { kind: "room", code: parts[1]! };
   if (parts.length === 3 && parts[1] === "new") {
-    const requestId = decodeURIComponent(parts[2]!);
-    if (requestId.length > 0 && requestId.length <= 64) return { kind: "new", requestId };
+    const requestId = decodeSegment(parts[2]!);
+    if (requestId !== undefined && requestId.length > 0 && requestId.length <= 64) {
+      return { kind: "new", requestId };
+    }
   }
   return undefined;
+};
+
+/** `decodeURIComponent` throws on a malformed escape, which anyone can send. */
+const decodeSegment = (segment: string): string | undefined => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
 };
 
 /**

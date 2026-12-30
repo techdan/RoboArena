@@ -54,18 +54,54 @@ leaves the old room intact. The older service cannot read a converted room:
 **do not roll the room Worker back** once it has served players. One SQLite row
 holds at most 8 MB. The largest turn measured is about 1 MB.
 
-## First deploy
+## Releasing
+
+The order is **rooms, then site**, so that a new client never meets an older
+room service. `npm run release` does both.
 
 ```sh
 npx wrangler login                 # once, opens the Cloudflare dashboard
-npm run deploy:rooms               # prints https://roboarena-rooms.<you>.workers.dev
-npm run deploy                     # site; see scripts/deploy-site.mjs
+git switch main && git pull        # release what is on GitHub
+npm ci
+npm test && npm run test:worker
+npm run release -- --dry-run       # checks and the plan; builds and uploads nothing
+npm run release                    # asks you to type "deploy"
 ```
 
-`NEXT_PUBLIC_ROOM_WS_URL` is baked into the client at build time.
-`npm run deploy` defaults it to `wss://roboarena-rooms.manheim.workers.dev`
-(`scripts/deploy-site.mjs`); export it to target a different room worker. No secrets are needed: each room keeps its own idempotency
-secret in its SQLite.
+`scripts/release.mjs` first prints the commit, both Worker names, what is in
+`public/` and the room address. It builds the site and bundles the room Worker
+before it uploads either, so a broken build stops with production untouched.
+`npm run deploy:rooms` and `npm run deploy` release one half through the same
+checks.
+
+It refuses to start, and names the files, when:
+
+- the tree has uncommitted or untracked files;
+- `public/` holds git-ignored files (art review images, spike terrain). The
+  build copies all of `public/`, so move them elsewhere first;
+- the checkout has `.env*` files other than `.env.example`. OpenNext compiles
+  their values into the deployed Worker.
+
+A working folder often fails these (uncommitted work, review images in
+`public/`). Rather than move anything, release from a clean clone beside it:
+
+```sh
+git clone https://github.com/techdan/RoboArena.git RoboArena-release
+cd RoboArena-release && npm ci && npm run release
+```
+
+The guard is in the npm scripts only: a hand-typed `wrangler deploy` skips it.
+
+If the site upload fails after the rooms went out, fix the cause and run
+`npm run deploy`. A room release disconnects open sockets; clients reconnect and
+the room's state is kept. Roll back the site with
+`npx wrangler rollback --name <worker>`. Do not roll back the room Worker past a
+change of storage format (see above): fix it and release again.
+
+`NEXT_PUBLIC_ROOM_WS_URL` is baked into the client at build time. The release
+script defaults it to `wss://roboarena-rooms.manheim.workers.dev`; export it to
+target a different room Worker. No secrets are needed: each room keeps its own
+idempotency secret in its SQLite.
 
 ## Local Cloudflare run
 

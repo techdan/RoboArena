@@ -6,22 +6,16 @@
  * travel may delay applying the result, but it never rerolls.
  */
 
-import {
-  COVER_CLASS_BULLET_DAMAGE_ADJUST,
-  COVER_CLASS_HIT_SCORE,
-  fireControlAccuracyAdjustment,
-  LIVE_FIRE_HIT_THRESHOLDS,
-} from "./constants.js";
-import { resolveCover } from "./cover.js";
-import { floorEuclideanDistance, isWithinFrontArc, isWithinScanCone } from "./geometry.js";
+import { resolveCover } from "./cover";
+import { floorEuclideanDistance, isWithinFrontArc, isWithinScanCone } from "./geometry";
 import {
   calculateDirectDamageRangeFromFactors,
   calculateLiveFireBreakdownFromFactors,
-  distanceScoreAdjustment,
   type DirectDamageRange,
   type LiveFireScoreBreakdown,
-} from "./liveFireMath.js";
-import type { Rng } from "./rng.js";
+} from "./liveFireMath";
+import type { Rng } from "./rng";
+import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset";
 import type {
   AccuracyTier,
   ArenaTile,
@@ -30,7 +24,7 @@ import type {
   Posture,
   TileCoord,
   WeaponDefinition,
-} from "./types.js";
+} from "./types";
 
 export type FireResolution =
   | { readonly outcome: "out-of-range"; readonly distance: number }
@@ -71,6 +65,7 @@ export interface FireContext {
   readonly scanStrength?: number;
   /** Scan & Fire Maximum Distance (command parameter 1); indexes 0x1596. */
   readonly scanMaxDistance?: number;
+  readonly rules?: Ruleset;
 }
 
 export interface LiveFireScoreInput {
@@ -86,20 +81,27 @@ export interface LiveFireScoreInput {
 }
 
 /** Exact, presentation-safe explanation of the live-fire score lookup. */
-export { distanceScoreAdjustment } from "./liveFireMath.js";
-export type { DirectDamageRange, LiveFireScoreBreakdown } from "./liveFireMath.js";
+export { distanceScoreAdjustment } from "./liveFireMath";
+export type { DirectDamageRange, LiveFireScoreBreakdown } from "./liveFireMath";
 
-export { fireControlAccuracyAdjustment } from "./constants.js";
+export { fireControlAccuracyAdjustment } from "./constants";
 
 export const calculateLiveFireScoreBreakdown = (
   input: LiveFireScoreInput,
+  rules: Ruleset = ORIGINAL_RULES,
 ): LiveFireScoreBreakdown => {
-  const accuracyBase = input.accuracy + 4;
+  const { directFire } = rules;
   const fireMode = input.fireMode ?? "aim";
   const scanStrength = fireMode === "scan" ? (input.scanStrength ?? 16) : 16;
-  const coverAdjustment = COVER_CLASS_HIT_SCORE[input.coverClass];
-  const distanceAccuracyAdjustment = distanceScoreAdjustment(input.distance, accuracyBase);
-  const fireControlAdjustment = fireControlAccuracyAdjustment(fireMode, input.scanMaxDistance);
+  const coverAdjustment = directFire.coverScore[input.coverClass];
+  const distanceAccuracyAdjustment = tableAt(
+    directFire.distanceScore[input.accuracy],
+    input.distance,
+  );
+  const fireControlAdjustment =
+    fireMode === "aim"
+      ? tableAt(directFire.fireControlAdd, 0)
+      : tableAt(directFire.fireControlAdd, Math.max(0, input.scanMaxDistance ?? 18));
   const damageStaggered = input.damageStaggered === true;
   return calculateLiveFireBreakdownFromFactors({
     fireMode,
@@ -109,25 +111,32 @@ export const calculateLiveFireScoreBreakdown = (
     scanStrength,
     damageStaggered,
     targetInFrontArc: input.targetInFrontArc,
-    hitThresholds: LIVE_FIRE_HIT_THRESHOLDS,
+    hitThresholds: directFire.hitThresholds,
+    scanPenalty: tableAt(directFire.scanPenaltyBySight, scanStrength),
+    offArcScoreDivisor: directFire.offArcScoreDivisor,
   });
 };
 
-export const calculateLiveFireScore = (input: LiveFireScoreInput): number =>
-  calculateLiveFireScoreBreakdown(input).finalScore;
+export const calculateLiveFireScore = (
+  input: LiveFireScoreInput,
+  rules: Ruleset = ORIGINAL_RULES,
+): number => calculateLiveFireScoreBreakdown(input, rules).finalScore;
 
 /** Exact direct-fire damage range before the authoritative RNG roll. */
-export const calculateDirectDamageRange = (input: {
-  readonly weapon: WeaponDefinition;
-  readonly coverClass: CoverClass;
-  readonly distance: number;
-}): DirectDamageRange | null => {
+export const calculateDirectDamageRange = (
+  input: {
+    readonly weapon: WeaponDefinition;
+    readonly coverClass: CoverClass;
+    readonly distance: number;
+  },
+  rules: Ruleset = ORIGINAL_RULES,
+): DirectDamageRange | null => {
   const damageRoll = input.weapon.damageRoll;
   if (damageRoll === undefined) return null;
   const rawMinimum = damageRoll.base;
   const rawMaximum = damageRoll.base + damageRoll.mask;
-  const coverAdjustment = COVER_CLASS_BULLET_DAMAGE_ADJUST[input.coverClass];
-  const distanceAdjustment = input.distance > 12 ? -4 : input.distance < 5 ? 4 : 0;
+  const coverAdjustment = rules.directFire.coverDamage[input.coverClass];
+  const distanceAdjustment = tableAt(rules.directFire.distanceDamage, input.distance);
   return calculateDirectDamageRangeFromFactors({
     rawMinimum,
     rawMaximum,
@@ -142,16 +151,22 @@ const rollDirectDamage = (
   weapon: WeaponDefinition,
   coverClass: CoverClass,
   distance: number,
+  rules: Ruleset,
 ): number => {
   if (!weapon.damageRoll) {
     throw new Error(`resolveFire requires a direct-fire weapon; received ${weapon.id}`);
   }
   const raw = weapon.damageRoll.base + (rng.nextUint32() & weapon.damageRoll.mask);
-  const distanceAdjust = distance > 12 ? -4 : distance < 5 ? 4 : 0;
-  return Math.max(0, raw + COVER_CLASS_BULLET_DAMAGE_ADJUST[coverClass] + distanceAdjust);
+  return Math.max(
+    0,
+    raw +
+      rules.directFire.coverDamage[coverClass] +
+      tableAt(rules.directFire.distanceDamage, distance),
+  );
 };
 
 export const resolveFire = (ctx: FireContext): FireResolution => {
+  const rules = ctx.rules ?? ORIGINAL_RULES;
   // The original validator order is cone, sight, then range (seg76:0x0775..0x081C).
   if (!isWithinScanCone(ctx.shooterTile, ctx.shooterHeading, ctx.targetTile)) {
     return { outcome: "angle-blocked" };
@@ -161,6 +176,7 @@ export const resolveFire = (ctx: FireContext): FireResolution => {
     to: ctx.targetTile,
     targetPosture: ctx.targetPosture,
     arenaTileAt: ctx.arenaTileAt,
+    rules,
   });
   if (cover.outcome === "blocked") {
     return { outcome: "sight-blocked", stoppedAt: cover.stoppedAt };
@@ -170,7 +186,7 @@ export const resolveFire = (ctx: FireContext): FireResolution => {
     return { outcome: "out-of-range", distance };
   }
 
-  const score = calculateLiveFireScore({
+  const scoreInput: LiveFireScoreInput = {
     accuracy: ctx.shooterAccuracy,
     distance,
     coverClass: cover.coverClass,
@@ -179,8 +195,9 @@ export const resolveFire = (ctx: FireContext): FireResolution => {
     ...(ctx.fireMode === undefined ? {} : { fireMode: ctx.fireMode }),
     ...(ctx.scanStrength === undefined ? {} : { scanStrength: ctx.scanStrength }),
     ...(ctx.scanMaxDistance === undefined ? {} : { scanMaxDistance: ctx.scanMaxDistance }),
-  });
-  const threshold = LIVE_FIRE_HIT_THRESHOLDS[score] ?? 0;
+  };
+  const score = calculateLiveFireScore(scoreInput, rules);
+  const threshold = rules.directFire.hitThresholds[score] ?? 0;
   const roll = ctx.rng.nextUint32() & 0xff;
   if (roll >= threshold) {
     return { outcome: "miss", score, threshold, coverClass: cover.coverClass };
@@ -188,7 +205,7 @@ export const resolveFire = (ctx: FireContext): FireResolution => {
 
   return {
     outcome: "hit",
-    damage: rollDirectDamage(ctx.rng, ctx.weapon, cover.coverClass, distance),
+    damage: rollDirectDamage(ctx.rng, ctx.weapon, cover.coverClass, distance, rules),
     score,
     threshold,
     coverClass: cover.coverClass,

@@ -6,9 +6,10 @@
  * larger scan-grid sight value, then retain canonical order (seg18:0x072C).
  */
 
-import { floorEuclideanDistance, isWithinScanCone, scanRankPenalty } from "./geometry.js";
-import { scanSightStrength } from "./visibility.js";
-import type { Arena, RobotState, TileCoord } from "./types.js";
+import { floorEuclideanDistance, isWithinScanCone, scanRankPenalty } from "./geometry";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+import { scanSightStrength } from "./visibility";
+import type { Arena, RobotState, TileCoord } from "./types";
 
 export interface ScanCandidate {
   readonly side: number;
@@ -38,7 +39,9 @@ export const findScanAndFireTarget = (input: {
    * else 0 (not a candidate). Omitted, sight is walked fresh.
    */
   readonly sightOf?: (target: RobotState & { readonly position: TileCoord }) => number;
+  readonly rules?: Ruleset;
 }): ScanTarget | null => {
+  const { offArcRankPenalty } = (input.rules ?? ORIGINAL_RULES).scanFire;
   let selected: ScanTarget | null = null;
   for (const candidate of input.candidates) {
     const robot = candidate.robot;
@@ -61,7 +64,10 @@ export const findScanAndFireTarget = (input: {
       continue;
     }
     const adjustedDistance =
-      distance + scanRankPenalty(input.shooter.position, input.shooter.scanHeading, robot.position);
+      distance +
+      (scanRankPenalty(input.shooter.position, input.shooter.scanHeading, robot.position) === 0
+        ? 0
+        : offArcRankPenalty);
     if (
       selected === null ||
       adjustedDistance < selected.adjustedDistance ||

@@ -1,0 +1,92 @@
+{
+  "rev-none-standard": [
+    "a207aad7:6b44f767",
+    "64fa3546:a8fdc69b",
+    "f70d3296:0baf8a4d",
+    "80ddce56:7abed55d"
+  ],
+  "rev-none-beginner": [
+    "3f57cfef:ed562037",
+    "013c5ece:b7a914f3"
+  ],
+  "rev-2-standard": [
+    "e21366b4:e3fad63e",
+    "62af81a9:da525b21",
+    "4d398eb8:fb259017",
+    "feacb1a8:0d9432db"
+  ],
+  "rev-2-beginner": [
+    "741e7679:14146ed1",
+    "f2e742cd:cc0aa913",
+    "8b8673a1:41270fdf",
+    "4a1ffb28:00b8116e"
+  ],
+  "rev-3-standard": [
+    "9d523b30:ccd4f045",
+    "303adc79:f745539b"
+  ],
+  "rev-3-beginner": [
+    "6962d419:b3f1df59",
+    "77c8ec6e:b820de97",
+    "40d35ecb:139ab239"
+  ],
+  "rev-4-standard": [
+    "aceb3048:fec32694",
+    "198bebc5:4ab171a7"
+  ],
+  "rev-4-beginner": [
+    "d01d165b:4ae32204",
+    "28a90446:d2f2e6cb",
+    "2861259c:09c37854"
+  ],
+  "rev-5-standard": [
+    "6296d761:ed83f7cf",
+    "c2f47889:6a0b282d",
+    "6944ca0d:12065e63"
+  ],
+  "rev-5-beginner": [
+    "3729c596:06013325",
+    "8d39583b:464cc7f4",
+    "5841427f:b6328973"
+  ],
+  "rev-3-stacked": [
+    "fb58416d:c8c3de56",
+    "fd94fc20:bdd8f27d"
+  ],
+  "rev-4-stacked": [
+    "599e1e60:881a5af0",
+    "22e00f6c:e8001233"
+  ],
+  "rev-5-stacked": [
+    "4c0f52d8:a6bb5c27",
+    "6cbe6e30:876572c8"
+  ],
+  "rev-5-four-teams": [
+    "8ced6eda:08e44aa5",
+    "38213edf:570be75f",
+    "cf1f515d:69b2bb30"
+  ],
+  "rev-5-small-map": [
+    "1aca3483:0a7cb0dc",
+    "d2997122:d9f06069",
+    "1e6fff6d:08f8cb25",
+    "eb0622fb:88837c8f"
+  ],
+  "rev-5-bushes-and-low-walls": [
+    "7b329806:d99c9ab4",
+    "fa8323da:6af3bc2d",
+    "86769a67:c5e398aa"
+  ],
+  "rev-6-standard": [
+    "1a34b1a2:1f6c5481",
+    "2012d5d7:32713664",
+    "5f3db5cf:a1dc7758"
+  ],
+  "rev-6-beginner": [
+    "e0c16083:7204b2bf",
+    "fe01c2df:4a1b6f6d",
+    "9a3b4d29:83642ea5",
+    "42a380e7:cd5b11c6",
+    "dd02cb5b:debb7111"
+  ]
+}

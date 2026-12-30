@@ -5,6 +5,7 @@ import "./globals.css";
 import "./site.css";
 import "./planner-bar.css";
 import "./rooms.css";
+import "./planner-layout.css";
 import "./help.css";
 import { HelpProvider } from "../components/help/HelpProvider";
 

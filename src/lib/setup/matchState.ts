@@ -2,20 +2,23 @@
  * Pure initial Survival match-state construction shared by the authoritative
  * room service (`server/rooms.ts`) and the deterministic autoplay harness
  * (`src/sim/autoplay.ts`). Every robot starts docked at full armor, upright,
- * scanning East, with catalog starting ammo (`docs/spec.md` §§2-5, §9).
+ * scanning from its home corner toward the middle, with catalog starting ammo
+ * (`docs/spec.md` §§2-6, §9).
  */
 
-import { ROBOT_DEFINITIONS, WEAPONS } from "../../engine/catalog";
 import { ORIGINAL_DEPLOY_RULES_REVISION } from "../../engine/constants";
 import {
   FORMATION_SETUPS,
   isSupportedFormation,
   type FormationSetup,
 } from "../../engine/formations";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type {
   Arena,
   Formation,
   GameLength,
+  Heading,
+  HomeArea,
   HomeSlot,
   MatchState,
   RobotClass,
@@ -24,7 +27,20 @@ import type {
   WeaponId,
 } from "../../engine/types";
 
-const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+const WEAPON_IDS = Object.keys(ORIGINAL_RULES.weapons) as WeaponId[];
+
+/**
+ * The original starts every robot scanning East, which left the two eastern
+ * corners facing the outer wall. RoboArena points each Team at the middle
+ * (owner decision, 2026-12-30). Applied when a match is created, so matches
+ * already under way keep the headings in their stored state.
+ */
+const FACING_THE_MIDDLE: Readonly<Record<HomeArea["corner"], Heading>> = {
+  NW: "SE",
+  NE: "SW",
+  SE: "NW",
+  SW: "NE",
+};
 
 /** Stable robot id derived from its Team id and roster index. */
 export const robotIdFor = (teamId: string, rosterIndex: number): string =>
@@ -41,8 +57,11 @@ export const createDockedRobot = (
   robotClass: RobotClass,
   rosterIndex: number,
   formation?: FormationSetup,
+  rules: Ruleset = ORIGINAL_RULES,
+  scanHeading: Heading = "E",
 ): RobotState => {
-  const baseDefinition = ROBOT_DEFINITIONS[robotClass];
+  const { weapons } = rules;
+  const baseDefinition = rules.robots[robotClass];
   const definition =
     formation !== undefined && formation.grenades > 0
       ? {
@@ -55,12 +74,12 @@ export const createDockedRobot = (
       : baseDefinition;
   const startingAmmo = (weaponId: WeaponId): number | "unlimited" =>
     formation === undefined
-      ? WEAPONS[weaponId].startingAmmo
+      ? weapons[weaponId].startingAmmo
       : weaponId === "grenade-launcher"
         ? formation.grenades
         : weaponId === "missile-launcher"
           ? formation.missiles
-          : WEAPONS[weaponId].startingAmmo;
+          : weapons[weaponId].startingAmmo;
   return {
     id: robotIdFor(teamId, rosterIndex),
     teamId,
@@ -68,7 +87,7 @@ export const createDockedRobot = (
     position: "dock",
     hp: definition.armor,
     posture: "upright",
-    scanHeading: "E",
+    scanHeading,
     damageStaggerActionsRemaining: 0,
     ammo: Object.fromEntries(
       WEAPON_IDS.map((weaponId) => [weaponId, startingAmmo(weaponId)]),
@@ -92,9 +111,12 @@ export const createSurvivalMatchState = (input: {
   readonly length: GameLength;
   readonly turnLengthSeconds: number;
   readonly teams: readonly SurvivalTeamSetup[];
+  /** Balance-lab override; omitted, the shipped rules apply. */
+  readonly rules?: Ruleset;
 }): MatchState => {
+  const rules = input.rules ?? ORIGINAL_RULES;
   const formation = isSupportedFormation(input.formation)
-    ? FORMATION_SETUPS[input.formation]
+    ? rules.formations[input.formation]
     : undefined;
   return {
     config: {
@@ -117,7 +139,14 @@ export const createSurvivalMatchState = (input: {
       homeSlot: team.homeSlot,
       brain: "human",
       robots: team.roster.map((robotClass, index) =>
-        createDockedRobot(team.id, robotClass, index, formation),
+        createDockedRobot(
+          team.id,
+          robotClass,
+          index,
+          formation,
+          rules,
+          FACING_THE_MIDDLE[input.arena.homeAreas[team.homeSlot]!.corner],
+        ),
       ),
       score: 0,
     })),
