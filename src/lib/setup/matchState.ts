@@ -2,7 +2,8 @@
  * Pure initial Survival match-state construction shared by the authoritative
  * room service (`server/rooms.ts`) and the deterministic autoplay harness
  * (`src/sim/autoplay.ts`). Every robot starts docked at full armor, upright,
- * scanning East, with catalog starting ammo (`docs/spec.md` §§2-5, §9).
+ * scanning from its home corner toward the middle, with catalog starting ammo
+ * (`docs/spec.md` §§2-6, §9).
  */
 
 import { ROBOT_DEFINITIONS, WEAPONS } from "../../engine/catalog";
@@ -16,6 +17,8 @@ import type {
   Arena,
   Formation,
   GameLength,
+  Heading,
+  HomeArea,
   HomeSlot,
   MatchState,
   RobotClass,
@@ -25,6 +28,19 @@ import type {
 } from "../../engine/types";
 
 const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+
+/**
+ * The original starts every robot scanning East, which left the two eastern
+ * corners facing the outer wall. RoboArena points each Team at the middle
+ * (owner decision, 2026-12-30). Applied when a match is created, so matches
+ * already under way keep the headings in their stored state.
+ */
+const FACING_THE_MIDDLE: Readonly<Record<HomeArea["corner"], Heading>> = {
+  NW: "SE",
+  NE: "SW",
+  SE: "NW",
+  SW: "NE",
+};
 
 /** Stable robot id derived from its Team id and roster index. */
 export const robotIdFor = (teamId: string, rosterIndex: number): string =>
@@ -41,6 +57,7 @@ export const createDockedRobot = (
   robotClass: RobotClass,
   rosterIndex: number,
   formation?: FormationSetup,
+  scanHeading: Heading = "E",
 ): RobotState => {
   const baseDefinition = ROBOT_DEFINITIONS[robotClass];
   const definition =
@@ -68,7 +85,7 @@ export const createDockedRobot = (
     position: "dock",
     hp: definition.armor,
     posture: "upright",
-    scanHeading: "E",
+    scanHeading,
     damageStaggerActionsRemaining: 0,
     ammo: Object.fromEntries(
       WEAPON_IDS.map((weaponId) => [weaponId, startingAmmo(weaponId)]),
@@ -117,7 +134,13 @@ export const createSurvivalMatchState = (input: {
       homeSlot: team.homeSlot,
       brain: "human",
       robots: team.roster.map((robotClass, index) =>
-        createDockedRobot(team.id, robotClass, index, formation),
+        createDockedRobot(
+          team.id,
+          robotClass,
+          index,
+          formation,
+          FACING_THE_MIDDLE[input.arena.homeAreas[team.homeSlot]!.corner],
+        ),
       ),
       score: 0,
     })),
