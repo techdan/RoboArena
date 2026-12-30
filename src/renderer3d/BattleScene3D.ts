@@ -17,7 +17,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { arenaArtEnabled, beamMaterial } from "./arenaArt";
-import { boardFocus } from "./cameraFraming";
+import { frameBoard, PLANNER_LENS, type GroundRect, type PlannerCameraView } from "./cameraFraming";
 import { CopyShader } from "three/examples/jsm/shaders/CopyShader.js";
 import type {
   Heading,
@@ -1122,94 +1122,57 @@ export class BattleScene3D {
 
   /**
    * Planner camera presets. "top" looks straight down through a narrow lens so
-   * the grid stays square; "tilt" leans back about 35 degrees to read cover.
-   * Both frame the whole arena; `quarter` rotates the board in 90 degree steps
-   * (0 = engine North at the top of the screen). Left-drag pans in both.
+   * the grid stays square; "tilt" leans back 35 degrees to read cover; "orbit"
+   * also turns freely. `quarter` rotates the board in 90 degree steps (0 =
+   * engine North at the top of the screen). With a `region` the view opens
+   * close up on it (`tileRoom` times nearer than the whole board, backed off
+   * only if the region needs it); null shows the whole board.
    */
   planView(
-    view: "top" | "tilt" | "orbit",
+    view: PlannerCameraView,
     quarter = 0,
     animate = true,
-    focus: { readonly x: number; readonly y: number } | null = null,
+    region: GroundRect | null = null,
   ): void {
     this.setCameraMode("free");
-    const { width, height } = this.state.arena;
     const controls = this.controls;
-    if (view === "orbit") {
-      controls.enableRotate = true;
-      controls.mouseButtons = {
-        LEFT: THREE.MOUSE.PAN,
-        MIDDLE: THREE.MOUSE.DOLLY,
-        RIGHT: THREE.MOUSE.ROTATE,
-      };
-      controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-      controls.screenSpacePanning = false;
-      this.setFov(38);
-      const yaw = (quarter * Math.PI) / 2;
-      const target = new THREE.Vector3(width / 2, 0, height / 2);
-      const offset = new THREE.Vector3(Math.sin(yaw), 0.95, Math.cos(yaw)).multiplyScalar(
-        Math.max(width, height),
-      );
-      this.moveCamera(target.clone().add(offset), target, animate);
-      return;
-    }
-    controls.enableRotate = false;
-    controls.zoomToCursor = true;
+    const orbit = view === "orbit";
+    controls.enableRotate = orbit;
+    controls.zoomToCursor = !orbit;
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.PAN,
       MIDDLE: THREE.MOUSE.DOLLY,
-      RIGHT: THREE.MOUSE.PAN,
+      RIGHT: orbit ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
     };
-    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
-    controls.screenSpacePanning = true;
-    const fov = view === "top" ? 30 : 34;
-    this.setFov(fov);
-    const rotated = quarter % 2 === 1;
-    const distance =
-      this.boardFitDistance(fov, rotated ? height : width, rotated ? width : height) *
-      (view === "top" ? 1 : 1.08);
-    const polar = view === "top" ? 0.0005 : THREE.MathUtils.degToRad(35);
-    const yaw = (quarter * Math.PI) / 2;
-    const target = new THREE.Vector3(width / 2, 0, height / 2);
-    if (this.art && focus !== null) {
-      // Larger tiles overflow the view: aim at the focus tile (own robots or
-      // home corner), clamped so the stands and apron appear only on a pan.
-      const halfV = distance * Math.tan(THREE.MathUtils.degToRad(fov / 2));
-      const halfU = halfV * this.camera.aspect;
-      const aimed = boardFocus(
-        { x: focus.x + 0.5, z: focus.y + 0.5 },
-        { width, height },
-        rotated ? { x: halfV, z: halfU } : { x: halfU, z: halfV },
-      );
-      target.set(aimed.x, 0, aimed.z);
-    }
-    const position = new THREE.Vector3(
-      target.x + Math.sin(yaw) * Math.sin(polar) * distance,
-      Math.cos(polar) * distance,
-      target.z + Math.cos(yaw) * Math.sin(polar) * distance,
-    );
+    controls.touches = {
+      ONE: THREE.TOUCH.PAN,
+      TWO: orbit ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN,
+    };
+    controls.screenSpacePanning = !orbit;
+    this.setFov(PLANNER_LENS[view].fov);
+    const { distance, target } = frameBoard({
+      board: this.state.arena,
+      canvas: { width: this.host.clientWidth, height: this.host.clientHeight },
+      insets: this.viewInsets,
+      view,
+      quarter,
+      region: this.art ? region : null,
+      closeUp: this.tileRoom,
+    });
+    controls.maxDistance = Math.max(controls.maxDistance, distance * 1.2);
     // Straight down, the tiny polar offset toward `yaw` keeps that edge at the
     // bottom of the screen, so board North stays up for quarter 0.
-    this.moveCamera(position, target, animate);
-  }
-
-  /**
-   * Camera distance at which a board spanning `spanX` x `spanZ` tiles fills the
-   * view area not covered by overlaid UI, with a 1.5-tile margin. The art
-   * upgrade stands `tileRoom` times closer: tiles grow on screen and the board
-   * overflows the view (pan covers the rest).
-   */
-  private boardFitDistance(fov: number, spanX: number, spanZ: number): number {
-    const rect = this.host.getBoundingClientRect();
-    const insets = this.viewInsets;
-    const openWidth = Math.max(1, rect.width - insets.left - insets.right);
-    const openHeight = Math.max(1, rect.height - insets.top - insets.bottom);
-    const aspect = Math.max(0.3, openWidth / openHeight);
-    // The lens spans the full canvas height; only the open fraction may hold the arena.
-    const half =
-      Math.tan(THREE.MathUtils.degToRad(fov / 2)) * (openHeight / Math.max(1, rect.height));
-    const fit = Math.max((spanZ + 1.5) / 2 / half, (spanX + 1.5) / 2 / (half * aspect));
-    return this.art ? fit / this.tileRoom : fit;
+    const polar = Math.max(0.0005, PLANNER_LENS[view].polar);
+    const yaw = (quarter * Math.PI) / 2;
+    this.moveCamera(
+      new THREE.Vector3(
+        target.x + Math.sin(yaw) * Math.sin(polar) * distance,
+        Math.cos(polar) * distance,
+        target.z + Math.cos(yaw) * Math.sin(polar) * distance,
+      ),
+      new THREE.Vector3(target.x, 0, target.z),
+      animate,
+    );
   }
 
   private moveCamera(position: THREE.Vector3, target: THREE.Vector3, animate: boolean): void {

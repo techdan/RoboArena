@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode
 import type { MatchState, TileCoord } from "../../engine/types";
 import { buildMovieTimeline } from "../../renderer/animations";
 import type { BattleScene3D, PlannedRobotPose } from "../../renderer3d/BattleScene3D";
+import type { GroundRect } from "../../renderer3d/cameraFraming";
 import { headingYaw } from "../../renderer3d/kinematics";
 import {
   PLANNER_2D_CHOICE_ENABLED,
@@ -43,6 +44,15 @@ const VIEWS: readonly { readonly id: PlannerView; readonly label: string }[] = [
   { id: "orbit", label: "Orbit" },
 ];
 
+/** Canvas pixels covered by panels, with the canvas size they were measured at. */
+export interface BoardInsets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly canvas: { readonly width: number; readonly height: number };
+}
+
 export interface PlannerBoard3DProps extends ArenaCanvasProps {
   readonly match: MatchState;
   readonly theme: ArenaThemeId;
@@ -52,15 +62,19 @@ export interface PlannerBoard3DProps extends ArenaCanvasProps {
   readonly movingInteractionActive: boolean;
   /** Falls back to the 2D board (renderer failure or the player's choice). */
   readonly onUse2D: () => void;
-  /** CSS pixels of the board covered by overlaid UI; the camera frames around them. */
-  readonly insets?: { top: number; right: number; bottom: number; left: number };
+  /**
+   * CSS pixels of the board covered by overlaid UI; the camera frames around
+   * them. A panel that opens or closes never moves the camera: only a new
+   * canvas size reframes the board.
+   */
+  readonly insets?: BoardInsets;
   /** Content pinned above a tile that follows the camera (the orders ring). */
   readonly anchorTile?: TileCoord | null;
   readonly anchorContent?: ReactNode;
   /** Extra chrome laid over the board. */
   readonly children?: ReactNode;
-  /** Tile the default view centres on when the board overflows the screen. */
-  readonly focusTile?: TileCoord | null;
+  /** What the opening view must show: the home corner, or the squad on the field. */
+  readonly openingRegion?: GroundRect | null;
 }
 
 export function PlannerBoard3D(props: PlannerBoard3DProps) {
@@ -74,7 +88,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     bombs,
     homeAreas,
     route,
-    focusTile = null,
+    openingRegion = null,
     cursorStateAt,
     targetingOverlay,
     firingInteractionActive,
@@ -138,7 +152,6 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
         }
         scene.setPlanningLook(true);
         scene.resize();
-        scene.planView(initialView, 0, false, focusRef.current);
         sceneRef.current = scene;
         // Automated visual checks find tiles on screen through this handle.
         if (new URLSearchParams(window.location.search).has("capture"))
@@ -279,19 +292,21 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     sceneRef.current?.overlays.setCursor(cursor, CURSOR_HEX[cursorState]);
   }, [cursor, cursorState, status]);
 
-  const viewRef = useRef({ view, quarter });
-  viewRef.current = { view, quarter };
-  const focusRef = useRef(focusTile);
-  focusRef.current = focusTile;
-  const insetKey =
-    insets === undefined ? "" : `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
-  useEffect(() => {
+  // Framing: the latest view, chrome and region, read only when the board
+  // reframes, so a panel opening or a robot moving never moves the camera.
+  const framing = useRef({ view, quarter, whole: false, insets, openingRegion });
+  framing.current = { ...framing.current, view, quarter, insets, openingRegion };
+  const reframe = (animate: boolean) => {
     const scene = sceneRef.current;
-    if (status !== "ready" || scene === null || insets === undefined) return;
-    scene.setViewInsets(insets);
-    scene.planView(viewRef.current.view, viewRef.current.quarter, false, focusRef.current);
-    // insetKey captures the inset values; the object identity may change every render.
-  }, [insetKey, status]);
+    if (scene === null) return;
+    const now = framing.current;
+    if (now.insets !== undefined) scene.setViewInsets(now.insets);
+    scene.planView(now.view, now.quarter, animate, now.whole ? null : now.openingRegion);
+  };
+  const canvasKey = insets === undefined ? "" : `${insets.canvas.width}x${insets.canvas.height}`;
+  useEffect(() => {
+    if (status === "ready") reframe(false);
+  }, [canvasKey, status]);
 
   // Keep anchored content glued to its tile as the camera pans and zooms.
   useEffect(() => {
@@ -335,13 +350,15 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     };
     follow();
     return () => cancelAnimationFrame(frame);
-  }, [anchorTile, status, insetKey]);
+  }, [anchorTile, status, insets]);
 
-  const changeView = (next: PlannerView, nextQuarter = quarter) => {
+  /** A new angle or rotation keeps the framing in use; Fit switches to the whole board. */
+  const changeView = (next: PlannerView, nextQuarter = quarter, whole = framing.current.whole) => {
     setView(next);
     setQuarter(nextQuarter);
     rememberPlannerView(next);
-    sceneRef.current?.planView(next, nextQuarter, true, focusRef.current);
+    framing.current = { ...framing.current, view: next, quarter: nextQuarter, whole };
+    reframe(true);
   };
 
   const tileAt = (event: PointerEvent<HTMLDivElement>): TileCoord | null =>
@@ -559,7 +576,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
             className="cursor-pointer"
             aria-label="Fit the whole arena"
             disabled={status !== "ready"}
-            onClick={() => changeView(view)}
+            onClick={() => changeView(view, quarter, true)}
           >
             Fit
           </button>

@@ -90,7 +90,7 @@ import {
   type CoachStepId,
 } from "../../planner/firstTurnCoach";
 import { RobotSelector } from "./RobotSelector";
-import { PlannerBoard3D } from "./PlannerBoard3D";
+import { PlannerBoard3D, type BoardInsets } from "./PlannerBoard3D";
 import { CommandBar, type CommandMode } from "./CommandBar";
 import { ShotCard } from "./ShotCard";
 import { CHASSIS, SquadRail } from "./SquadRail";
@@ -102,6 +102,7 @@ import {
   supportsWebGl2,
 } from "../../renderer3d/support";
 import { DEFAULT_ARENA_THEME, type ArenaThemeId } from "../../renderer3d/themes";
+import { openingRegion } from "../../planner/openingRegion";
 import { Timeline } from "./Timeline";
 import { FieldGuideButton, HelpButton } from "../help/HelpProvider";
 import { FirstTimeHint } from "../help/FirstTimeHint";
@@ -307,27 +308,43 @@ export function PlannerExperience({
   const barRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const [boardInsets, setBoardInsets] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
+  const [trackHeight, setTrackHeight] = useState(0);
+  const [boardInsets, setBoardInsets] = useState<BoardInsets>({
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    canvas: { width: 0, height: 0 },
+  });
   useEffect(() => {
     if (boardKind !== "3d") return;
     const measure = () => {
       const bar = barRef.current?.getBoundingClientRect();
       const rail = railRef.current?.getBoundingClientRect();
       const track = trackRef.current?.getBoundingClientRect();
-      const next = {
-        top: Math.round(bar?.bottom ?? 0),
-        right: 16,
-        bottom: Math.round(track === undefined ? 0 : window.innerHeight - track.top),
-        left: Math.round(rail?.right ?? 0),
-      };
-      setBoardInsets((current) =>
-        current.top === next.top &&
-        current.bottom === next.bottom &&
-        current.left === next.left &&
-        current.right === next.right
+      const canvas = { width: window.innerWidth, height: window.innerHeight };
+      const covered = Math.round(track === undefined ? 0 : window.innerHeight - track.top);
+      setTrackHeight(covered);
+      setBoardInsets((current) => {
+        const sameCanvas =
+          current.canvas.width === canvas.width && current.canvas.height === canvas.height;
+        const next = {
+          top: Math.round(bar?.bottom ?? 0),
+          right: 16,
+          // The timeline shrinks while aiming or rehearsing. Frame for its full
+          // height, so the board is never hidden when it grows back.
+          bottom: sameCanvas ? Math.max(current.bottom, covered) : covered,
+          left: Math.round(rail?.right ?? 0),
+          canvas: sameCanvas ? current.canvas : canvas,
+        };
+        return sameCanvas &&
+          current.top === next.top &&
+          current.right === next.right &&
+          current.bottom === next.bottom &&
+          current.left === next.left
           ? current
-          : next,
-      );
+          : next;
+      });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -426,21 +443,10 @@ export function PlannerExperience({
       ),
     [match.arena.homeAreas, team.homeSlot],
   );
-  // Where the 3D board opens when it overflows the screen: the centre of the
-  // team's robots on the field, or its home corner before deployment.
-  const focusTile = useMemo(() => {
-    const fielded = team.robots.flatMap((robot) =>
-      robot.position === "dock" ? [] : [robot.position],
-    );
-    const tiles =
-      fielded.length > 0 ? fielded : (match.arena.homeAreas[team.homeSlot]?.tiles ?? []);
-    if (tiles.length === 0) return null;
-    const sum = tiles.reduce((acc, tile) => ({ x: acc.x + tile.x, y: acc.y + tile.y }), {
-      x: 0,
-      y: 0,
-    });
-    return { x: Math.round(sum.x / tiles.length), y: Math.round(sum.y / tiles.length) };
-  }, [team.robots, team.homeSlot, match.arena.homeAreas]);
+  const boardOpensOn = useMemo(
+    () => openingRegion(team.robots, match.arena.homeAreas[team.homeSlot]?.tiles ?? []),
+    [team.robots, team.homeSlot, match.arena.homeAreas],
+  );
   const homeAreaOverlays = useMemo(
     () =>
       match.teams.flatMap((candidate) => {
@@ -1391,11 +1397,11 @@ export function PlannerExperience({
       <main
         className="tactical-planner desktop-viewport-gate"
         data-coach={coachStep?.id}
-        style={{ "--tactical-track-h": `${boardInsets.bottom}px` } as CSSProperties}
+        style={{ "--tactical-track-h": `${trackHeight}px` } as CSSProperties}
       >
         <PlannerBoard3D
           match={match}
-          focusTile={focusTile}
+          openingRegion={boardOpensOn}
           theme={arenaTheme ?? DEFAULT_ARENA_THEME}
           onUse2D={() => chooseBoard("2d")}
           insets={boardInsets}
