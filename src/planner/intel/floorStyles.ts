@@ -9,8 +9,10 @@
 export type FloorMark = "lines" | "cross" | "dots";
 
 export interface FloorStyle {
+  /** The marks. Pale ones stand out on every team's home colour. */
   readonly color: string;
-  /** Flat wash over the whole tile, 0–1. */
+  /** The flat wash over the whole tile, and how strong it is, 0–1. */
+  readonly wash: string;
   readonly tint: number;
   readonly mark: FloorMark;
   /** Lines or dots across one tile; whole numbers join up from tile to tile. */
@@ -25,23 +27,25 @@ const style = (
   mark: FloorMark,
   perTile: number,
   strength: number,
-): FloorStyle => ({ color, tint, mark, perTile, strength });
+  /** A deeper wash of its own sets the marks off where the ground has their colour. */
+  wash = color,
+): FloorStyle => ({ color, wash, tint, mark, perTile, strength });
 
 export const FLOOR_STYLES = {
   /** Fire from enemies in sight, by best chance to hit. */
   "danger-low": style("#ffcf8a", 0.07, "lines", 1, 0.6),
-  "danger-medium": style("#ffb066", 0.12, "lines", 2, 0.7),
-  "danger-high": style("#ff8d57", 0.17, "lines", 3, 0.78),
-  "danger-severe": style("#ff6f59", 0.18, "cross", 3, 0.76),
+  "danger-medium": style("#ffc48c", 0.12, "lines", 2, 0.78),
+  "danger-high": style("#ffc09a", 0.18, "lines", 3, 0.88, "#d9622a"),
+  "danger-severe": style("#ffb8aa", 0.2, "cross", 3, 0.78, "#d9402f"),
   /** Fire from where an enemy was last seen: round marks, no wash of danger colour. */
   "remembered-low": style("#dfe4f2", 0.05, "dots", 2, 0.55),
   "remembered-high": style("#dfe4f2", 0.09, "dots", 3, 0.7),
   /** What the squad watches. */
   "watched-one": style("#8fdcec", 0.09, "lines", 1, 0.55),
-  "watched-more": style("#8fdcec", 0.15, "lines", 3, 0.6),
-  "watched-firing": style("#b9f2c0", 0.17, "cross", 2, 0.7),
+  "watched-more": style("#c0f0fa", 0.2, "lines", 3, 0.84, "#4aa7bd"),
+  "watched-firing": style("#d4fad8", 0.2, "cross", 2, 0.94, "#4fae69"),
   /** What a robot on the inspected tile could see. */
-  sight: style("#a9ccff", 0.1, "lines", 2, 0.55),
+  sight: style("#cfe2ff", 0.16, "lines", 2, 0.76, "#5b90dd"),
 } as const satisfies Readonly<Record<string, FloorStyle>>;
 
 export type FloorStyleId = keyof typeof FLOOR_STYLES;
@@ -69,10 +73,10 @@ export const floorSwatch = (
   readonly backgroundImage: string;
   readonly backgroundSize?: string;
 } => {
-  const { color, tint, mark, perTile, strength } = FLOOR_STYLES[id];
+  const { color, wash, tint, mark, perTile, strength } = FLOOR_STYLES[id];
   // Small swatches need the marks a little stronger than the board does.
   const ink = alpha(color, Math.min(1, strength + 0.15));
-  const backgroundColor = alpha(color, tint * 1.6);
+  const backgroundColor = alpha(wash, tint * 1.6);
   if (mark === "dots") {
     const cell = tilePixels / perTile;
     const radius = cell * DOT_RADIUS;

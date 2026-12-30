@@ -10,7 +10,13 @@ import {
   sightFloor,
   unionMask,
 } from "./floorLayers";
-import { FLOOR_STYLE_IDS, FLOOR_STYLES, floorSwatch, type FloorStyleId } from "./floorStyles";
+import {
+  FLOOR_STYLE_IDS,
+  FLOOR_STYLES,
+  floorSwatch,
+  MARK_SIZE,
+  type FloorStyleId,
+} from "./floorStyles";
 import { planIntel } from "./planIntel";
 
 const walls: readonly (readonly [number, number, Terrain])[] = [
@@ -183,5 +189,42 @@ describe("floor styles", () => {
   it("gives the key the same colour as the board", () => {
     for (const id of FLOOR_STYLE_IDS)
       expect(floorSwatch(id, 20).backgroundImage).toContain(FLOOR_STYLES[id].color);
+  });
+
+  it("stand out on bare ground and on every team's home, and never darken it", () => {
+    // The floor as the board shows it without a view, measured on screen.
+    const ground = {
+      bare: "#38332e",
+      red: "#87443f",
+      blue: "#475982",
+      green: "#477450",
+      yellow: "#89733f",
+    };
+    const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+    const mix = (under: readonly number[], over: readonly number[], share: number) =>
+      under.map((value, index) => value + (over[index]! - value) * share);
+    const luminance = (color: readonly number[]) => {
+      const [r, g, b] = color.map((value) =>
+        value > 0.04045 ? ((value + 0.055) / 1.055) ** 2.4 : value / 12.92,
+      );
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const share = {
+      lines: MARK_SIZE.line,
+      cross: 1 - (1 - MARK_SIZE.line) ** 2,
+      dots: Math.PI * MARK_SIZE.dot ** 2,
+    };
+    for (const [home, hex] of Object.entries(ground))
+      for (const id of FLOOR_STYLE_IDS) {
+        const { color, wash, tint, mark, strength } = FLOOR_STYLES[id];
+        const floor = rgb(hex);
+        const gap = mix(floor, rgb(wash), tint);
+        const line = mix(gap, rgb(color), strength);
+        const contrast = (luminance(line) + 0.05) / (luminance(gap) + 0.05);
+        expect(contrast, `${id} on ${home}`).toBeGreaterThan(id === "danger-severe" ? 2.3 : 1.75);
+        expect(luminance(mix(gap, line, share[mark])), `${id} on ${home}`).toBeGreaterThan(
+          luminance(floor),
+        );
+      }
   });
 });

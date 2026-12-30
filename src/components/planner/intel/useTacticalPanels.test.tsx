@@ -95,6 +95,12 @@ describe("tactical panels in the planner", () => {
     expect(panels(null).orderFacts).toBeNull();
   });
 
+  it("name the robot a blast would reach, and call the one on the aimed tile it", () => {
+    expect(text(panels(rifle).orderFacts)).toMatch(/to destroy it with 6 shots/);
+    const beside = text(panels(grenade({ x: 12, y: 8 })).orderFacts);
+    expect(beside).toMatch(/to destroy team-2 R\d with 1 shot/);
+  });
+
   it("go by the numbers the match was created under", () => {
     const classic = matchWith({ x: 1, y: 13 });
     const tuned: MatchState = { ...classic, config: { ...classic.config, rulesRevision: 6 } };
