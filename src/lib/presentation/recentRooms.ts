@@ -72,8 +72,8 @@ export const summarizeRoom = (
         tone: "waiting",
         headline:
           matchStatus.waitingForPlayers === 1
-            ? `Orders locked · 1 team still planning`
-            : `Orders locked · ${matchStatus.waitingForPlayers} teams still planning`,
+            ? `Orders locked · 1 team planning`
+            : `Orders locked · ${matchStatus.waitingForPlayers} teams planning`,
         detail,
       };
     case "finished":
@@ -114,7 +114,7 @@ export const checkingRoom = (code: string): RecentRoomSummary => ({
   code,
   tone: "muted",
   headline: "Checking…",
-  detail: "Asking the room service for this room's status",
+  detail: "Looking up this room",
 });
 
 export const rejoinRoom = (code: string): RecentRoomSummary => ({
@@ -136,7 +136,7 @@ export const unavailableRoom = (code: string): RecentRoomSummary => ({
   code,
   tone: "muted",
   headline: "Room unavailable",
-  detail: "The room service did not answer. Try again later.",
+  detail: "The game server did not answer. Your seat is kept.",
 });
 
 /** Rooms that need this player first; otherwise keep most-recent-first order. */

@@ -202,8 +202,8 @@ export function ClaimSeat({
                 <MonitorSmartphone size={15} aria-hidden="true" /> I already have a seat
               </button>
               <p className="site-fine">
-                Next you pick your corner in the lobby. Up to four teams can join until the host
-                starts the match.
+                Next you choose the corner your robots start from. Up to four teams can join until
+                the host starts the match.
               </p>
             </form>
           )}

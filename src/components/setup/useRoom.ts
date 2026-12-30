@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   forgetRoom,
+  NO_SEAT_TOKEN,
   rememberMatch,
   rememberRoom,
   roomServerUrl,
@@ -16,9 +17,14 @@ import {
   type ConnectionStatus,
   type RoomRequest,
 } from "../../lib/net/roomConnection";
-import { seatCodeFromHash } from "../../lib/net/seatLink";
-import { OUTDATED_NOTICE, requestReason } from "../../lib/presentation/matchNotices";
-import type { PlayerColor } from "../../lib/setup/validate";
+import { seatCodeFromHash, usedSeatCode } from "../../lib/net/seatLink";
+import {
+  OUTDATED_NOTICE,
+  requestReason,
+  SEAT_OPENED_NOTICE,
+} from "../../lib/presentation/matchNotices";
+import { roomCodeSchema, type PlayerColor } from "../../lib/setup/validate";
+import { useNotice } from "../match/useNotice";
 
 type RoomView =
   | { readonly kind: "opening" }
@@ -54,6 +60,9 @@ export function useRoom(code: string) {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useNotice();
+  /** The seat code another device last used, so the window showing it can close. */
+  const [usedCode, setUsedCode] = useState<string>();
   /** From a seat link. Nothing is opened until the player asks for it. */
   const [offeredSeatCode, setOfferedSeatCode] = useState<string>();
   const connectionRef = useRef<RoomConnection | null>(null);
@@ -111,12 +120,24 @@ export function useRoom(code: string) {
   useEffect(() => {
     tokenRef.current = roomToken(code);
     setError(undefined);
+    if (!roomCodeSchema.safeParse(code).success) {
+      setView({ kind: "missing" });
+      return;
+    }
     setView(tokenRef.current === null ? { kind: "claim" } : { kind: "opening" });
     const connection = new RoomConnection({ url: roomServerUrl({ code }) });
     connectionRef.current = connection;
+    /** The greeting only asked whether the room exists, because this device has no seat. */
+    let askedWithoutSeat = false;
     connection.subscribe((message) => {
-      if (message.kind === "RoomSnapshot") show(message);
+      const used = usedSeatCode(message);
+      if (used !== undefined) {
+        setUsedCode(used);
+        setNotice(SEAT_OPENED_NOTICE);
+      } else if (message.kind === "RoomSnapshot") show(message);
       else if (message.kind === "ProtocolError") {
+        // It does. Never judge a seat by this answer: the player may have joined since.
+        if (askedWithoutSeat && message.code === "UNAUTHORIZED") return;
         fail(new RoomRequestError(message.code, message.message, message.supportId));
       }
     });
@@ -128,9 +149,10 @@ export function useRoom(code: string) {
     window.addEventListener("online", wake);
     window.addEventListener("pageshow", wake);
     document.addEventListener("visibilitychange", wake);
-    connection.open(() =>
-      tokenRef.current === null ? undefined : { kind: "ResumeRoom", code, token: tokenRef.current },
-    );
+    connection.open(() => {
+      askedWithoutSeat = tokenRef.current === null;
+      return { kind: "ResumeRoom", code, token: tokenRef.current ?? NO_SEAT_TOKEN };
+    });
     return () => {
       window.removeEventListener("online", wake);
       window.removeEventListener("pageshow", wake);
@@ -138,7 +160,7 @@ export function useRoom(code: string) {
       connection.close();
       if (connectionRef.current === connection) connectionRef.current = null;
     };
-  }, [code, fail, show]);
+  }, [code, fail, setNotice, show]);
 
   const room = view.kind === "lobby" ? view.snapshot.room : undefined;
   const matchId = room?.phase === "active" ? room.matchId : undefined;
@@ -218,6 +240,9 @@ export function useRoom(code: string) {
     status,
     error: status === "outdated" ? OUTDATED_NOTICE.detail : error,
     busy,
+    notice,
+    dismissNotice: () => setNotice(null),
+    usedCode,
     offeredSeatCode,
     /** A seat this device would give up by opening another one. */
     hasSeat: view.kind === "lobby" || view.kind === "opening",

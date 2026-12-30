@@ -38,7 +38,7 @@ describe("Final Ceremony presentation", () => {
       <FinalCeremony teams={teams} scores={scores} outcome="draw" />,
     );
     expect(html).toContain("Match ends in a draw");
-    expect(html).not.toContain("Winning Team");
+    expect(html).not.toContain("Last team standing");
   });
 
   it("falls back to a legacy Side number when no authorized Team maps to it", () => {
@@ -61,7 +61,9 @@ describe("Final Ceremony presentation", () => {
       <FinalCeremony teams={teams} scores={scores} outcome="won" winningSide={2} />,
     );
     expect(html).toContain("Bravo Guard wins");
-    expect(html).toContain("Winning Team");
+    expect(html).toContain("Last team standing");
+    // Players never choose or see a side number.
+    expect(html).not.toMatch(/Side \d/);
     expect(html).toContain('href="/"');
     expect(html).toContain("Return home");
     expect(html.toLowerCase()).not.toContain("rematch");
@@ -79,7 +81,7 @@ describe("Final Ceremony presentation", () => {
       />,
     );
     expect(html.indexOf("Rematch")).toBeLessThan(html.indexOf("Return home"));
-    expect(html.match(/· resigned/g)).toHaveLength(1);
+    expect(html.match(/>resigned</g)).toHaveLength(1);
   });
 });
 
@@ -152,7 +154,7 @@ describe("match-flow phase copy", () => {
     expect(html).toContain("Room ABC234");
     expect(html).toContain("Alpha Unit");
     expect(html).toContain("Turn 4");
-    expect(html).toContain("Room state saved");
+    expect(html).toContain("Match saved");
     expect(html).toContain("Field Guide");
     expect(html).not.toContain("robotId");
   });

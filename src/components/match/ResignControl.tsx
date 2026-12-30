@@ -2,10 +2,11 @@
 
 import { Flag } from "lucide-react";
 import { useState } from "react";
+import { ConfirmPanel } from "./ConfirmPanel";
 
 /**
- * Two-step resign affordance. Resigning is irreversible — it forfeits the match
- * for good — so the first click only arms an explicit confirm/cancel choice.
+ * Two-step resign affordance. Resigning is irreversible, so the first press only
+ * opens a confirmation that says what is given up.
  */
 export function ResignControl({
   onResign,
@@ -15,44 +16,34 @@ export function ResignControl({
   readonly disabled?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
-
   if (confirming) {
     return (
-      <span className="resign-confirm-group" role="group" aria-label="Confirm resignation">
-        <span className="resign-question">Resign for good? Your team forfeits this match.</span>
-        <button
-          type="button"
-          className="site-button resign-confirm"
-          data-variant="danger"
-          disabled={disabled}
-          onClick={() => {
-            setConfirming(false);
-            onResign();
-          }}
-        >
-          Confirm resign
-        </button>
-        <button
-          type="button"
-          className="site-button resign-cancel"
-          data-variant="ghost"
-          onClick={() => setConfirming(false)}
-        >
-          Cancel
-        </button>
-      </span>
+      <ConfirmPanel
+        title="Resign from this match?"
+        points={[
+          "Your team is out for good, robots and all. That cannot be undone.",
+          "The last team standing wins. You can still watch how the match ends.",
+        ]}
+        confirmLabel="Resign"
+        tone="danger"
+        busy={disabled}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          onResign();
+        }}
+      />
     );
   }
-
   return (
     <button
       type="button"
-      className="site-button resign-control"
+      className="site-button"
       data-variant="danger"
       disabled={disabled}
       onClick={() => setConfirming(true)}
     >
-      <Flag size={14} aria-hidden="true" /> Resign
+      <Flag size={14} aria-hidden="true" /> Resign…
     </button>
   );
 }

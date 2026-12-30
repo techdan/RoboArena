@@ -53,7 +53,7 @@ export function MatchFlowHeader({
       {children}
       <span className="site-matchbar-tools">
         <span className="site-matchbar-saved" title={`Match ${matchId}`}>
-          <ShieldCheck size={14} aria-hidden="true" /> Room state saved
+          <ShieldCheck size={14} aria-hidden="true" /> Match saved
         </span>
         {devices}
         <FieldGuideButton />

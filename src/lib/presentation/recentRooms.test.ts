@@ -67,8 +67,8 @@ describe("summarizeRoom", () => {
     const two = summarizeRoom(
       snapshot({ matchStatus: { status: "waiting", turnNumber: 2, waitingForPlayers: 2 } }),
     );
-    expect(one.headline).toBe("Orders locked · 1 team still planning");
-    expect(two.headline).toBe("Orders locked · 2 teams still planning");
+    expect(one.headline).toBe("Orders locked · 1 team planning");
+    expect(two.headline).toBe("Orders locked · 2 teams planning");
     expect(one.cta).toBeUndefined();
   });
 

@@ -206,6 +206,44 @@ describe("lobby updates on an open connection", () => {
     ).toMatchObject({ kind: "RoomLeft" });
   });
 
+  it("tells the device that made a seat code when it is used, and nobody else", async () => {
+    const { net, code, seats } = await openLobby(2);
+    const [host, second] = seats as [(typeof seats)[0], (typeof seats)[0]];
+    const issued = await net.request(host.socket, {
+      kind: "CreateSeatCode",
+      code,
+      token: host.token,
+    });
+    if (issued.kind !== "SeatCode") throw new Error("Expected a seat code.");
+    for (const socket of [host.socket, second.socket]) socket.take();
+    const codesSeenBy = (socket: TestSocket) =>
+      socket.take().filter((message) => message.kind === "SeatCode");
+
+    const tablet = net.connect();
+    await net.request(tablet, { kind: "RedeemSeatCode", code, seatCode: "WRNGCDE2" });
+    expect(codesSeenBy(host.socket)).toEqual([]);
+
+    const redeem = { kind: "RedeemSeatCode", code, seatCode: issued.seatCode } as const;
+    await net.request(tablet, redeem, "redeem");
+    // Only fields that pages opened before this existed accept, under an id they ignore.
+    expect(codesSeenBy(host.socket)).toEqual([
+      {
+        version: 1,
+        requestId: "broadcast",
+        kind: "SeatCode",
+        seatCode: issued.seatCode,
+        validForSeconds: issued.validForSeconds,
+        devices: 2,
+      },
+    ]);
+    expect(codesSeenBy(second.socket)).toEqual([]);
+    expect(codesSeenBy(tablet)).toEqual([]);
+
+    // A lost answer that is asked for again is not a second device.
+    await net.request(tablet, redeem, "redeem");
+    expect(codesSeenBy(host.socket)).toEqual([]);
+  });
+
   it("signs out only the other devices of the same seat", async () => {
     const { service, net, code, seats } = await openLobby(2);
     const [host, second] = seats as [(typeof seats)[0], (typeof seats)[0]];

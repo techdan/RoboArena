@@ -29,15 +29,16 @@ import { TurnReel } from "../match/TurnReel";
 import { useMatchRoom, type MatchRoomActions } from "../match/useMatchRoom";
 import { WaitingScreen } from "../match/WaitingScreen";
 import { PlannerExperience } from "../planner/PlannerExperience";
+import { MessagePage } from "../site/MessagePage";
 import { ResetLocalData } from "../site/ResetLocalData";
-import { SiteHeader } from "../site/SiteHeader";
 import { useSoundReady } from "../sound/useSound";
 
 /** One match for this device's seat: the planner, the wait, the movies and the results. */
 export function MatchGate({ matchId }: { readonly matchId: string }) {
   // For the whole match, so that a change of screen never cuts a sound off.
   useSoundReady();
-  const { state, roomCode, busy, notice, saveAcknowledgement, actions } = useMatchRoom(matchId);
+  const { state, roomCode, busy, notice, usedCode, saveAcknowledgement, actions } =
+    useMatchRoom(matchId);
   const tabStatus = state.kind === "open" ? state.snapshot.status : state.kind;
   const tabTurn =
     state.kind !== "open"
@@ -81,6 +82,7 @@ export function MatchGate({ matchId }: { readonly matchId: string }) {
           movie={state.movie}
           endedTurn={state.endedWhilePlanning}
           busy={busy}
+          usedCode={usedCode}
           saveAcknowledgement={saveAcknowledgement}
           actions={actions}
         />
@@ -96,6 +98,7 @@ function OpenMatch({
   movie,
   endedTurn,
   busy,
+  usedCode,
   saveAcknowledgement,
   actions,
 }: {
@@ -105,6 +108,7 @@ function OpenMatch({
   readonly movie: ParticipantTurnResult | null;
   readonly endedTurn: number | undefined;
   readonly busy: boolean;
+  readonly usedCode: string | undefined;
   readonly saveAcknowledgement: ReturnType<typeof useMatchRoom>["saveAcknowledgement"];
   readonly actions: MatchRoomActions;
 }) {
@@ -137,6 +141,7 @@ function OpenMatch({
   const seatDevices = (buttonClass?: string) => (
     <SeatDevices
       roomCode={roomCode}
+      usedCode={usedCode}
       onCreateCode={actions.createSeatCode}
       onSignOutOthers={actions.signOutOtherDevices}
       {...(buttonClass === undefined ? {} : { buttonClass })}
@@ -158,7 +163,9 @@ function OpenMatch({
             <PlayOnHeadsUp playOn={vote} teams={match.teams} turnNumber={match.turnNumber} />
             <button
               type="button"
-              className="room-icon-button"
+              className="site-button"
+              data-variant="ghost"
+              data-size="icon"
               aria-label="Close this message"
               onClick={() => setDismissedVote(vote.voteId)}
             >
@@ -168,8 +175,8 @@ function OpenMatch({
         ) : null}
         {snapshot.needsOrderReview ? (
           <p role="status" className="match-privacy-note">
-            This Turn needs review after recovery. Your draft was preserved. Review it and lock
-            again.
+            The server could not play this turn, so it is open again. Your orders are kept: check
+            them, then lock again.
           </p>
         ) : null}
         <MatchSectionBoundary
@@ -326,40 +333,39 @@ function SeatProblemPage({
   const { title, detail } = seatProblemCopy(problem);
   const roomLink = roomCode !== null && problem !== "room-missing";
   return (
-    <main className="site-page site-center-page">
-      <SiteHeader />
-      <div className="site-center">
-        <section className="site-panel site-message" aria-labelledby="denied-title">
-          <p className="site-label" data-tone="rail">
-            {roomCode === null ? "Match" : `Room ${roomCode}`}
-          </p>
-          <h1 id="denied-title" className="site-display site-message-title">
-            {title}
-          </h1>
-          <p>{detail}</p>
-          <div className="site-confirm-actions">
-            {roomLink ? (
-              <Link
-                href={`/room/${roomCode}`}
-                className="site-button"
-                data-variant="go"
-                data-size="lg"
-              >
-                Open room {roomCode}
-              </Link>
-            ) : null}
+    <MessagePage
+      eyebrow={
+        <p className="site-label" data-tone="rail">
+          {roomCode === null ? "Match" : `Room ${roomCode}`}
+        </p>
+      }
+      title={title}
+      text={detail}
+      actions={
+        <>
+          {roomLink ? (
             <Link
-              href="/"
+              href={`/room/${roomCode}`}
               className="site-button"
+              data-variant="go"
               data-size="lg"
-              {...(roomLink ? {} : { "data-variant": "go" })}
             >
-              <Home size={16} aria-hidden="true" /> Return home
+              Open room {roomCode}
             </Link>
-          </div>
-          <ResetLocalData />
-        </section>
-      </div>
-    </main>
+          ) : null}
+          <Link
+            href="/"
+            className="site-button"
+            data-size="lg"
+            {...(roomLink ? {} : { "data-variant": "go" })}
+          >
+            <Home size={16} aria-hidden="true" /> Return home
+          </Link>
+        </>
+      }
+    >
+      {/* Nothing saved here is at fault when a link belongs to someone else's match. */}
+      {problem === "no-seat" ? null : <ResetLocalData />}
+    </MessagePage>
   );
 }

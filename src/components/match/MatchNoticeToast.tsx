@@ -42,7 +42,9 @@ export function MatchNoticeToast({
       ) : (
         <button
           type="button"
-          className="room-icon-button"
+          className="site-button"
+          data-variant="ghost"
+          data-size="icon"
           aria-label="Close this message"
           onClick={onDismiss}
         >
