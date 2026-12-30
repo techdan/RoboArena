@@ -570,6 +570,7 @@ export function MoviePlayer({
       const observer = new ResizeObserver(() => scene?.resize());
       observer.observe(host);
       const created = scene;
+      feed.readClock = () => created.now;
       renderSnapshotRef.current = (index, animate, jump) =>
         created.render(index, {
           animate,
@@ -605,6 +606,7 @@ export function MoviePlayer({
       cleanupObserver?.();
       renderSnapshotRef.current = () => undefined;
       sceneRef.current = null;
+      feed.readClock = null;
       setStage(null);
       scene?.dispose();
     };

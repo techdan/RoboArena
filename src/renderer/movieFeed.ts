@@ -100,6 +100,11 @@ export interface MovieFeed {
   subscribe(listener: (message: MovieFeedMessage) => void): () => void;
   /** Where the camera currently shows a tile, for stereo and volume. */
   placeOf(at: TileCoord): ScreenPlace;
+  /**
+   * Seconds as the picture counts them. Only differences mean anything. They run
+   * slow during a kill's slow motion, and fall behind when frames are skipped.
+   */
+  clock(): number;
 }
 
 const CENTRE: ScreenPlace = { pan: 0, nearness: 0.5 };
@@ -108,6 +113,8 @@ const CENTRE: ScreenPlace = { pan: 0, nearness: 0.5 };
 export class MovieFeedSource implements MovieFeed {
   /** Set by the renderer once it can project tiles. */
   locate: ((at: TileCoord) => ScreenPlace) | null = null;
+  /** Set by a renderer that keeps its own time; the flat board does not. */
+  readClock: (() => number) | null = null;
   private readonly listeners = new Set<(message: MovieFeedMessage) => void>();
 
   private current: MovieState;
@@ -129,6 +136,10 @@ export class MovieFeedSource implements MovieFeed {
 
   placeOf(at: TileCoord): ScreenPlace {
     return this.locate?.(at) ?? CENTRE;
+  }
+
+  clock(): number {
+    return this.readClock?.() ?? performance.now() / 1000;
   }
 
   cue(cue: MovieCue): void {
