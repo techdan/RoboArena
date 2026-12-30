@@ -13,8 +13,6 @@ import type {
   TileCoord,
   TurnOrders,
 } from "../../engine/types";
-import { FORMATION_SETUPS, isSupportedFormation } from "../../engine/formations";
-import { createDockedRobot } from "../setup/matchState";
 import {
   homeSlotSchema,
   playerColorSchema,
@@ -27,6 +25,7 @@ import {
   type PlayerColor,
   type RoomConfig,
 } from "../setup/validate";
+import { completeObservedRobot } from "./observedRobot";
 
 export const PROTOCOL_VERSION = 1 as const;
 const requestIdSchema = z.string().min(1).max(64);
@@ -1150,38 +1149,13 @@ export const observeRobot = (robot: RobotState): ObservedRobotState => ({
   scanHeading: robot.scanHeading,
 });
 
-/**
- * Planner and movie code work on complete robots. Fill an observed one in with
- * its class's public starting loadout: a stand-in, never the robot's real
- * remaining ammunition.
- */
-const completeRobot = (
-  robot: RobotState | ObservedRobotState,
-  formation: MatchState["config"]["formation"],
-): RobotState => {
-  if ("definition" in robot) return robot;
-  const issued = createDockedRobot(
-    robot.teamId,
-    robot.robotClass,
-    1,
-    isSupportedFormation(formation) ? FORMATION_SETUPS[formation] : undefined,
-  );
-  return {
-    ...issued,
-    id: robot.id,
-    definition: { ...issued.definition, armor: robot.armor },
-    position: robot.position,
-    hp: robot.hp,
-    posture: robot.posture,
-    scanHeading: robot.scanHeading,
-  };
-};
-
 export const deserializeMatchState = (value: SerializedMatchState): MatchState => ({
   ...value,
   teams: value.teams.map((team) => ({
     ...team,
-    robots: team.robots.map((robot) => completeRobot(robot, value.config.formation)),
+    robots: team.robots.map((robot) =>
+      "definition" in robot ? robot : completeObservedRobot(robot, value.config.formation),
+    ),
   })),
   lastKnownMarkers: new Map(value.lastKnownMarkers.map((entry) => [entry.teamId, entry.markers])),
 });
