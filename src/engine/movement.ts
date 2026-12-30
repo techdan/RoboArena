@@ -13,9 +13,9 @@
  * waypoints and therefore cost 30 ticks per entered tile.
  */
 
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
-export { chunkMovementPath } from "./movementChunking.js";
-export { canTraverse, canTraverseTile, isFullSpeedTerrain, isFullSpeedTile } from "./traversal.js";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+export { chunkMovementPath } from "./movementChunking";
+export { canTraverse, canTraverseTile, isFullSpeedTerrain, isFullSpeedTile } from "./traversal";
 
 /**
  * Cost in ticks for one encoded movement command.

@@ -6,11 +6,11 @@
  * and—only for exact or near diagonals—the corner neighbor toward the shooter.
  */
 
-import { sightWalkTiles, targetCoverSamples } from "./geometry.js";
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
-import type { ArenaTile, CoverClass, Posture, Terrain, TileCoord } from "./types.js";
+import { sightWalkTiles, targetCoverSamples } from "./geometry";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+import type { ArenaTile, CoverClass, Posture, Terrain, TileCoord } from "./types";
 
-export { targetCoverSamples } from "./geometry.js";
+export { targetCoverSamples } from "./geometry";
 
 export type CoverResolution =
   | { readonly outcome: "blocked"; readonly stoppedAt: TileCoord }

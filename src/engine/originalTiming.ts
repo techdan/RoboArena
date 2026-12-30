@@ -7,10 +7,10 @@
  * path stop and flight time.
  */
 
-import { EXPLOSIVE_PATH_MINIMUM } from "./constants.js";
-import { floorEuclideanDistance, isWithinFrontArc } from "./geometry.js";
-import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset.js";
-import type { Arena, Heading, TileCoord } from "./types.js";
+import { EXPLOSIVE_PATH_MINIMUM } from "./constants";
+import { floorEuclideanDistance, isWithinFrontArc } from "./geometry";
+import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset";
+import type { Arena, Heading, TileCoord } from "./types";
 
 /** One draw from the game RNG stream; only the low bits are used. */
 export type DrawRandom = () => number;

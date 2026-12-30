@@ -1,7 +1,7 @@
 /** Browser-safe terrain traversal predicates shared by engine and planner.
  * Sourced from `docs/spec.md` §5 Movement. */
 
-import type { ArenaTile, Posture, Terrain } from "./types.js";
+import type { ArenaTile, Posture, Terrain } from "./types";
 
 /** TIL movement property 2: eligible to participate in a two-tile command. */
 export const isFullSpeedTerrain = (terrain: Terrain): boolean => terrain === "open";

@@ -6,9 +6,9 @@
  * events and digests are derived verification/playback data.
  */
 
-import { TICKS_PER_SECOND } from "./constants.js";
-import { resolveTurn } from "./resolver.js";
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
+import { TICKS_PER_SECOND } from "./constants";
+import { resolveTurn } from "./resolver";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
 import type {
   LastKnownMarker,
   MatchState,
@@ -17,7 +17,7 @@ import type {
   ResolutionEvent,
   TileCoord,
   TurnOrders,
-} from "./types.js";
+} from "./types";
 
 export const REPLAY_FORMAT_VERSION = 1 as const;
 

@@ -5,7 +5,7 @@
  * and are shared by LoS, cover, and renderer path construction.
  */
 
-import type { Arena, Heading, TileCoord } from "./types.js";
+import type { Arena, Heading, TileCoord } from "./types";
 
 /**
  * The original integer square root, seg9:0x0530. Its final fix-up returns one
