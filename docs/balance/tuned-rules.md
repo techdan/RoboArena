@@ -38,8 +38,8 @@ numbers: 55,296 matches, 8 blocks per match-up on every map, seed `confirm`, com
 - Four of one class now usually does a little worse than the mixed standard
   roster. That is a good place to be: a mixed team is worth building. It also means
   that not every number can reach 50%.
-- The aim was 45-55% in every style. The result is 42-56%. Burst and Auto are
-  10-13 points stronger when both sides wait than when both charge, before and
+- **The aim of 45-55% in every style is missed** by up to 3 points: the result is
+  42-56%. Burst and Auto are 10-13 points stronger when both sides wait than when both charge, before and
   after, and neither of these two numbers changes that.
 
 What each number does, in points of win rate (rush / hold / cover, seed `release`):
@@ -173,6 +173,27 @@ Tried on Rubble Two only and dropped: more missiles, faster launching and better
 Missile accuracy did almost nothing. Weakening the Auto and Burst instead needed five
 numbers, and the styles disagreed about the result (32-66%).
 
+### A third number does not reach the aim either
+
+Under the two tuned numbers, tried on Suburb Four, Rubble Six and Computer Four, where
+charging Bursts and Autos are weakest (21-26%):
+
+- Two missiles instead of three, or no damage lost beyond 12 tiles: no change for them.
+- A missile range of 12 tiles (tried on Suburb Four): no change for charging Missile
+  teams, because the bots only launch from that close anyway.
+- Weaker missile blasts: up to 4 points for Burst and 7 for Auto.
+
+So weaker blasts were played on all 24 maps, on the seeds of `pool-2`:
+
+| Added to the Rifle at 22                                | Outside | Lowest and highest | Lopsided |
+| ------------------------------------------------------- | ------: | ------------------ | -------: |
+| Armor 120 (the tuned rules)                             |    19.3 | 40.2-56.9%         |        8 |
+| Armor 120, missile 50-81 at the center, 30-45 beside it |    19.5 | 40.5-57.6%         |        6 |
+| Armor 130, missile 40-71 at the center, 20-35 beside it |    12.5 | 42.7-57.7%         |        3 |
+
+(Originally 60-91 and 40-55.) The last one comes closer, but still misses, changes four
+values instead of two, and makes a missile weaker than a grenade (45-76 and 25-40).
+
 ## The default scan distance: 12
 
 The planner now suggests 18, the least accurate setting there is. A style that
@@ -213,11 +234,13 @@ are unknown.
   who is in the blast. The planner's warnings will do more than a rule change.
 - **Corners.** They even out over all 24 maps (table above). The maps that favour a
   corner need a map fix, or random seats, not a rule.
-- **Match length.** This is the one limit that `check` fails. Aggressive matches on
-  Rubble Two take 2.2 turns, under the lab's own lower limit of 2.5
-  (`rulesets/targets.json`), with either ruleset.
-  Making them longer means weakening every gun, a much larger change that should
-  wait until people have played.
+- **Rubble Two.** `check` fails its limit of 40-60% for charging Missile teams on this
+  one map (34% ±5.8). The pooled limits of 45-55% are neither passed nor failed: with
+  4 blocks per map the intervals are too wide to tell.
+- **Match length.** `check` fails this limit too. Aggressive matches on Rubble Two
+  take 2.2 turns, under the lab's own lower limit of 2.5 (`rulesets/targets.json`),
+  with either ruleset. Making them longer means weakening every gun, a much larger
+  change that should wait until people have played.
 - **Waiting is the strongest style**, before (it wins 78-96%) and after (79-95%).
   Bots do not try to break a camper, so people should confirm this before any
   rule changes.

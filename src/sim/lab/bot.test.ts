@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { TUNED_RULES } from "../../engine/tunedRules";
 import type { MatchState, RobotClass } from "../../engine/types";
 import { loadArena } from "../../lib/arenas";
 import { projectMatchState } from "../../../server/view";
 import { createBot } from "./bot";
 import { createMatch, playMatch, playTurns, type MatchSpec } from "./match";
 import { isBlastSource } from "./record";
+import { changeRules } from "./rulesFile";
 import { COMPETENT_STYLES, STYLES, SWITCHABLE_TRAITS, parseStyle } from "./styles";
 
 const FULL: readonly RobotClass[] = ["rifle", "burst", "auto", "missile"];
@@ -78,6 +80,18 @@ describe("balance-lab bots", () => {
         if (played.record.winner === null) undecided += 1;
       }
     expect(undecided / matches).toBeLessThan(0.2);
+  });
+
+  it("keep to a launcher's own range when a ruleset shortens it", { timeout: 60_000 }, () => {
+    const rules = changeRules(TUNED_RULES, "short launchers", {
+      "weapons.missile-launcher.maxRange": 6,
+      "weapons.grenade-launcher.maxRange": 6,
+    });
+    for (const style of COMPETENT_STYLES)
+      for (let seed = 0; seed < 4; seed += 1) {
+        const played = playMatch(spec(`short/${seed}`, style), arena, rules);
+        expect(played.droppedSegments, style).toBe(0);
+      }
   });
 
   it("use launchers without mostly hitting their own side", { timeout: 60_000 }, () => {
