@@ -1,3 +1,4 @@
+import type { Ruleset } from "../engine/ruleset";
 import type { RobotState } from "../engine/types";
 import {
   canProgramPlaceBomb,
@@ -19,13 +20,17 @@ export interface OrderSlots {
  * That does not depend on who is selected, deployed or already has the order in
  * their plan, so the buttons never move while a turn is planned.
  */
-export const orderSlots = (rules: PlannerRules, robots: readonly RobotState[]): OrderSlots => {
+export const orderSlots = (
+  orders: PlannerRules,
+  robots: readonly RobotState[],
+  rules: Ruleset,
+): OrderSlots => {
   const fielded = robots
     .filter((robot) => robot.hp > 0)
-    .map((robot) => projectRobotAtTick({ ...robot, position: { x: 0, y: 0 } }, [], 0));
+    .map((robot) => projectRobotAtTick({ ...robot, position: { x: 0, y: 0 } }, [], rules, 0));
   return {
-    zap: fielded.some((robot) => canProgramZap(rules, robot)),
+    zap: fielded.some((robot) => canProgramZap(orders, robot)),
     placeBomb: fielded.some(canProgramPlaceBomb),
-    selfDestruct: fielded.some((robot) => canProgramSelfDestruct(rules, robot)),
+    selfDestruct: fielded.some((robot) => canProgramSelfDestruct(orders, robot)),
   };
 };

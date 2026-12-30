@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { makeRobot } from "../engine/__fixtures__/match";
-import { orderSlots } from "./orderSlots";
-import { appendSegment, projectRobotAtTick, timelineForRobot } from "./segments";
+import { ORIGINAL_RULES } from "../engine/ruleset";
+import { orderSlots as slotsFor } from "./orderSlots";
+import type { RobotState } from "../engine/types";
+import { appendSegment, projectRobotAtTick, timelineForRobot, type PlannerRules } from "./segments";
 
+const orderSlots = (orders: PlannerRules, robots: readonly RobotState[]) =>
+  slotsFor(orders, robots, ORIGINAL_RULES);
 const armed = { zapArmed: true, rulesRevision: 5, liveTeamRobots: 4 } as const;
 const carrier = { ...makeRobot("r1", "t1", "rifle", { x: 0, y: 0 }), timeBombs: 1 };
 const empty = { ...makeRobot("r2", "t1", "missile", { x: 1, y: 0 }), timeBombs: 0 };
@@ -19,7 +23,11 @@ describe("order slots", () => {
       kind: "place-bomb",
       fuseSeconds: 3,
     });
-    const planned = projectRobotAtTick(carrier, timelineForRobot(orders, "r1").segments, 900);
+    const planned = projectRobotAtTick(
+      carrier,
+      timelineForRobot(orders, "r1").segments,
+      ORIGINAL_RULES,
+    );
     expect(planned.timeBombs).toBe(0);
     expect(orderSlots(armed, [carrier, empty])).toEqual(before);
   });

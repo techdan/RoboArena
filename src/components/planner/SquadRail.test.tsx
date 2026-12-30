@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { makeRobot } from "../../engine/__fixtures__/match";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import type { MovieRoster } from "../../lib/explain/roster";
 import { healthBand } from "../../lib/presentation/health";
 import type { MovieSnapshot } from "../../renderer/animations";
@@ -20,6 +21,7 @@ const railAt = (hp: number): string =>
       orders={{ turnNumber: 1, timelines: [] }}
       selectedRobotId="r1"
       budgetTicks={900}
+      rules={ORIGINAL_RULES}
       onSelect={nothing}
       onClear={nothing}
     />,
@@ -48,7 +50,13 @@ const movieBandAt = (hp: number): string | undefined => {
     robots: { r1: { hp, destroyed: hp <= 0 } },
   } as unknown as MovieSnapshot;
   const html = renderToStaticMarkup(
-    <MovieOverlay stage={null} feed={{} as MovieFeed} roster={roster} snapshot={snapshot} />,
+    <MovieOverlay
+      stage={null}
+      feed={{} as MovieFeed}
+      roster={roster}
+      snapshot={snapshot}
+      furniture=""
+    />,
   );
   return /data-band="(\w+)"/.exec(html)?.[1];
 };

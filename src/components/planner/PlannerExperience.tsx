@@ -471,7 +471,7 @@ export function PlannerExperience({
   };
   const zapAllowed = canProgramZap(plannerRules, projected);
   const bombAllowed = canProgramPlaceBomb(projected);
-  const slots = orderSlots(plannerRules, team.robots);
+  const slots = orderSlots(plannerRules, team.robots, rules);
   // Nothing can follow a Self Destruct, so a second one is never offered.
   const selfDestructAllowed =
     canProgramSelfDestruct(plannerRules, projected) &&
