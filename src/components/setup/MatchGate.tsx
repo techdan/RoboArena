@@ -40,9 +40,10 @@ export function MatchGate({ matchId }: { readonly matchId: string }) {
       : state.snapshot.status === "turn-ready"
         ? (state.snapshot.unseenTurnNumbers?.[0] ?? 0)
         : state.snapshot.match.turnNumber;
+  const spectating = state.kind === "open" && state.snapshot.spectating === true;
   useEffect(() => {
-    document.title = `${matchTabTitle(tabStatus, tabTurn)} · RoboArena`;
-  }, [tabStatus, tabTurn]);
+    document.title = `${matchTabTitle(tabStatus, tabTurn, spectating)} · RoboArena`;
+  }, [tabStatus, tabTurn, spectating]);
 
   if (state.kind === "denied")
     return <SeatProblemPage problem={state.problem} roomCode={roomCode} />;

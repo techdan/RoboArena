@@ -1,7 +1,7 @@
 "use client";
 
-/** More chips than this wrap over several lines in a long match. */
-const MOST_CHIPS = 6;
+/** More chips than this do not fit the match bar on a tablet; the rest go in a menu. */
+const MOST_CHIPS = 3;
 
 /** Rewatch earlier turns as separate movies. The latest turn stays the default. */
 export function TurnReel({

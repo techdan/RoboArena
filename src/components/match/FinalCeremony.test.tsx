@@ -132,6 +132,8 @@ describe("match-flow phase copy", () => {
   it("names browser tabs by phase", () => {
     expect(matchTabTitle("planning", 2)).toBe("Turn 2 · Plan");
     expect(matchTabTitle("turn-ready", 2)).toBe("Turn 2 · Movie");
+    expect(matchTabTitle("waiting", 2)).toBe("Turn 2 · Locked");
+    expect(matchTabTitle("waiting", 2, true)).toBe("Turn 2 · Following");
     expect(matchTabTitle("finished", 9)).toBe("Results");
   });
 

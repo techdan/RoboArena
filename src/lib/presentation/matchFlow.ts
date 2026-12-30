@@ -150,12 +150,13 @@ export const spectatedMovieCopy = (turn: {
 export const matchTabTitle = (
   status: MatchSnapshotMessage["status"] | "checking" | "denied",
   turnNumber: number,
+  spectating = false,
 ): string => {
   switch (status) {
     case "planning":
       return `Turn ${turnNumber} · Plan`;
     case "waiting":
-      return `Turn ${turnNumber} · Locked`;
+      return `Turn ${turnNumber} · ${spectating ? "Following" : "Locked"}`;
     case "turn-ready":
       return `Turn ${turnNumber} · Movie`;
     case "finished":

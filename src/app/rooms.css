@@ -155,6 +155,36 @@
   background: var(--site-deck);
 }
 
+/* With turns to rewatch, a tablet's match bar needs the room of its less useful words. */
+@media (max-width: 1280px) {
+  .site-matchbar:has(.site-reel) {
+    column-gap: 13px;
+  }
+
+  .site-matchbar:has(.site-reel) .site-matchbar-saved,
+  .site-matchbar:has(.site-reel) .site-matchbar-room,
+  .site-matchbar .site-reel .site-label {
+    display: none;
+  }
+
+  .site-matchbar .site-reel {
+    margin-right: auto;
+  }
+
+  .site-matchbar:has(.site-reel) .site-matchbar-team {
+    display: block;
+    overflow: hidden;
+    max-width: 150px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .site-matchbar:has(.site-reel) .site-matchbar-team .site-lamp {
+    display: inline-block;
+    margin-right: 8px;
+  }
+}
+
 /* ── Rematch ────────────────────────────────────────────────────────────── */
 
 .room-rematch {
