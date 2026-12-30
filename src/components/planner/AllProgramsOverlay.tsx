@@ -6,7 +6,7 @@ import type { Ruleset } from "../../engine/ruleset";
 import type { RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
 import { timelineForRobot, timelineTiming } from "../../planner/segments";
-import { timelineTrackWidthPercent, TimelineLane } from "./Timeline";
+import { markerPlace, timelineTrackWidthPercent, TimelineLane } from "./Timeline";
 
 export interface AllProgramsOverlayProps {
   readonly robots: readonly RobotState[];
@@ -113,7 +113,11 @@ export function AllProgramsOverlay({
           <div className="all-programs-track" style={{ width: `${trackWidthPercent}%` }}>
             <div className="all-programs-axis" aria-hidden="true">
               {rulerMarks.map((second) => (
-                <span key={second} style={{ left: `${(second / rulerSeconds) * 100}%` }}>
+                <span
+                  key={second}
+                  data-end={second === rulerSeconds}
+                  style={{ left: `${(second / rulerSeconds) * 100}%` }}
+                >
                   {second}s
                 </span>
               ))}
@@ -146,7 +150,7 @@ export function AllProgramsOverlay({
               />
               <div
                 className="all-programs-marker"
-                style={{ left: `${(previewTick / Math.max(1, axisTicks)) * 100}%` }}
+                {...markerPlace(previewTick, axisTicks)}
                 aria-hidden="true"
               >
                 <output>{formatGameTime(previewTick)}</output>

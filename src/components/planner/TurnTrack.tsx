@@ -6,7 +6,7 @@ import type { Ruleset } from "../../engine/ruleset";
 import type { RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
 import { timelineForRobot, timelineTiming } from "../../planner/segments";
-import { timelineTrackWidthPercent, TimelineLane } from "./Timeline";
+import { markerPlace, timelineTrackWidthPercent, TimelineLane } from "./Timeline";
 
 export interface TurnTrackProps {
   readonly robots: readonly RobotState[];
@@ -152,6 +152,7 @@ export function TurnTrack({
                 <span
                   key={second}
                   data-major={second % 5 === 0}
+                  data-end={second === rulerSeconds}
                   style={{ left: `${(second / rulerSeconds) * 100}%` }}
                 >
                   {second % 5 === 0 ? `${second}s` : ""}
@@ -186,7 +187,7 @@ export function TurnTrack({
               />
               <div
                 className="all-programs-marker"
-                style={{ left: `${(previewTick / Math.max(1, axisTicks)) * 100}%` }}
+                {...markerPlace(previewTick, axisTicks)}
                 aria-hidden="true"
               >
                 <output>{formatGameTime(previewTick)}</output>

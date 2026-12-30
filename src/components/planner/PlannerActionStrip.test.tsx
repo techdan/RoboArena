@@ -7,6 +7,7 @@ import { PlannerActionStrip } from "./PlannerActionStrip";
 import { RobotSelector } from "./RobotSelector";
 import { timelineTrackWidthPercent, Timeline } from "./Timeline";
 import { AllProgramsOverlay } from "./AllProgramsOverlay";
+import { TurnTrack } from "./TurnTrack";
 import { robotDisplayNames } from "../../planner/presentation";
 import { HelpProvider } from "../help/HelpProvider";
 
@@ -260,6 +261,41 @@ describe("Phase 11.8.2 glyph timeline", () => {
     expect(markup).toContain("all-programs-track-scroll");
     expect(markup).not.toContain("all-programs-lane-scroll");
     expect(markup).toContain('disabled="" aria-label="Rifle 2, destroyed"');
+  });
+
+  it("keeps the labels at the end of the turn inside the track", () => {
+    const shared = {
+      rules: ORIGINAL_RULES,
+      robots: [robots[0]!],
+      names,
+      orders,
+      selectedRobotId: "r1",
+      budgetTicks: 900,
+      onPreviewTick: noop,
+      onSelectRobot: noop,
+      onSelectCommand: noop,
+      onRemoveFrom: noop,
+    };
+    for (const at of [
+      (tick: number) => <AllProgramsOverlay {...shared} previewTick={tick} onClose={noop} />,
+      (tick: number) => (
+        <TurnTrack
+          {...shared}
+          previewTick={tick}
+          rehearsing={false}
+          lanes="selected"
+          onRehearse={noop}
+        />
+      ),
+    ]) {
+      const ended = renderToStaticMarkup(at(900));
+      const lastMark = /<span[^>]*left:100%[^>]*>15s<\/span>/.exec(ended)?.[0];
+      expect(lastMark).toContain('data-end="true"');
+      expect(ended).toMatch(/all-programs-marker"[^>]*data-near-end="true"/);
+      const started = renderToStaticMarkup(at(0));
+      expect(started).toMatch(/all-programs-marker"[^>]*data-near-end="false"/);
+      expect(started.match(/data-end="true"/g)).toHaveLength(1);
+    }
   });
 
   it("expands the shared track only for an over-budget tail", () => {

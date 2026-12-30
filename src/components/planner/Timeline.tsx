@@ -19,6 +19,18 @@ const LONG_PRESS_MS = 500;
 export const timelineTrackWidthPercent = (longestTick: number, budgetTicks: number): number =>
   Math.max(100, (longestTick / Math.max(1, budgetTicks)) * 100);
 
+/**
+ * Where the time marker stands. Near the end its label turns to the left:
+ * a label hanging over the edge is cut off, and makes the track scroll.
+ */
+export const markerPlace = (tick: number, axisTicks: number) => {
+  const share = tick / Math.max(1, axisTicks);
+  return {
+    "data-near-end": share > 0.9,
+    style: { left: `min(${share * 100}%, calc(100% - 2px))` },
+  };
+};
+
 const weaponInitial = (
   segment: Extract<RobotCommandSegment, { readonly kind: "aim-and-fire" | "scan-and-fire" }>,
 ): string =>
@@ -405,7 +417,11 @@ export function Timeline({
           <div className="timeline-track" style={{ width: `${trackWidthPercent}%` }}>
             <div className="timeline-ticks" aria-hidden="true">
               {rulerMarks.map((second) => (
-                <span key={second} style={{ left: `${(second / rulerSeconds) * 100}%` }}>
+                <span
+                  key={second}
+                  data-end={second === rulerSeconds}
+                  style={{ left: `${(second / rulerSeconds) * 100}%` }}
+                >
                   {second}s
                 </span>
               ))}
@@ -431,7 +447,7 @@ export function Timeline({
             />
             <div
               className="timeline-marker"
-              style={{ left: `${(previewTick / Math.max(1, axisTicks)) * 100}%` }}
+              {...markerPlace(previewTick, axisTicks)}
               aria-hidden="true"
             >
               <output>{formatGameTime(previewTick)}</output>

@@ -508,6 +508,22 @@
   color: rgb(255 255 255 / 60%);
   line-height: 1;
 }
+/* At the end of the turn, labels stand on the inner side of their line. */
+:is(.all-programs-axis, .timeline-ticks) span[data-end="true"] {
+  padding-right: 0.25rem;
+  padding-left: 0;
+  border-right: 1px solid rgb(255 255 255 / 12%);
+  border-left: 0;
+  translate: -100% 0;
+}
+.turn-track .all-programs-marker[data-near-end="true"] output {
+  padding: 0 0.15rem 0 0.25rem;
+  border-radius: 0.25rem 0 0 0.25rem;
+}
+:is(.all-programs-marker, .timeline-marker)[data-near-end="true"] output {
+  right: 100%;
+  left: auto;
+}
 .turn-track .all-programs-scrub {
   bottom: 0.85rem;
 }
