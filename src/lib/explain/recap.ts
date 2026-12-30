@@ -90,6 +90,12 @@ interface Candidate extends Moment {
   readonly destroyedIds: readonly string[];
 }
 
+/** Whether the viewer still had robots when the turn began. Without any, they only follow. */
+const plays = (story: TurnStory): boolean =>
+  story.initialState.teams.some(
+    (team) => team.id === story.viewerTeamId && team.robots.some((robot) => robot.hp > 0),
+  );
+
 /** Everyone who hurt a robot during one beating, biggest share first. */
 const attackersOf = (hits: readonly DamageEntry[]): readonly (string | undefined)[] => {
   const bySource = new Map<string | undefined, number>();
@@ -292,7 +298,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
   const met = new Set(Object.keys(story.timeline.snapshots[0]?.robots ?? {}));
   const found = new Map<string, { readonly tick: number; readonly ids: string[] }>();
   for (const contact of story.contacts) {
-    if (story.viewerTeamId === null) break;
+    if (!plays(story)) break;
     if (contact.kind !== "spotted" || met.has(contact.robotId)) continue;
     met.add(contact.robotId);
     const team = teamOf(contact.robotId) ?? "";
@@ -387,6 +393,15 @@ const neutralHeadline = (downed: number, anyFighting: boolean): string => {
     : "A quiet turn: nobody fired a shot.";
 };
 
+/** For a player whose team is out: more may have happened than they were shown. */
+const followingHeadline = (downed: number, anyFighting: boolean): string => {
+  if (downed > 0)
+    return `${plural(downed, "robot")} ${downed === 1 ? "was" : "were"} destroyed in view.`;
+  return anyFighting
+    ? "There was fighting, but no robot was destroyed in view."
+    : "No fighting in view this turn.";
+};
+
 const headlineFor = (input: {
   readonly destroyed: readonly string[];
   readonly lost: readonly string[];
@@ -394,10 +409,8 @@ const headlineFor = (input: {
   readonly taken: number;
   readonly newContacts: number;
   readonly anyFighting: boolean;
-  readonly robotsLeft: boolean;
 }): string => {
   const { destroyed, lost, dealt, taken, newContacts } = input;
-  if (!input.robotsLeft) return "Your robots are all down, so there was nothing left to see.";
   const wins = destroyed.length > 0 ? `You destroyed ${plural(destroyed.length, "robot")}` : null;
   if (wins !== null)
     return lost.length > 0 ? `${wins} and lost ${lost.length}.` : `${wins} and lost none.`;
@@ -466,9 +479,7 @@ export const buildRecap = (story: TurnStory): TurnRecap => {
       story.contacts
         .filter(
           (contact) =>
-            viewerTeamId !== null &&
-            contact.kind === "spotted" &&
-            !seenAtStart.has(contact.robotId),
+            plays(story) && contact.kind === "spotted" && !seenAtStart.has(contact.robotId),
         )
         .map((contact) => contact.robotId),
     ),
@@ -490,15 +501,16 @@ export const buildRecap = (story: TurnStory): TurnRecap => {
     headline:
       viewerTeamId === null
         ? neutralHeadline(story.kills.length, anyFighting)
-        : headlineFor({
-            destroyed,
-            lost,
-            dealt,
-            taken,
-            newContacts: contactIds.length,
-            anyFighting,
-            robotsLeft: robots.length > 0,
-          }),
+        : plays(story)
+          ? headlineFor({
+              destroyed,
+              lost,
+              dealt,
+              taken,
+              newContacts: contactIds.length,
+              anyFighting,
+            })
+          : followingHeadline(story.kills.length, anyFighting),
     dealt,
     taken,
     destroyed,
