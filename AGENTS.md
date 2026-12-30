@@ -80,7 +80,7 @@ there is no custom not-found page; some type is still below 12px.
 
 ## Commands
 
-Use `npm.cmd` on Windows if PowerShell blocks `npm.ps1`. Node 22.13 or later; the
+Use `npm.cmd` on Windows if PowerShell blocks `npm.ps1`. Node 22.13 or later in the 22 line, or 24+; the
 packages behind the Worker tests ask for 22.19 and also pass on 22.15.
 
 - `npm test` - script tests (`node --test`), then Vitest.
