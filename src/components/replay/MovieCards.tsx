@@ -20,10 +20,10 @@ export function LeadInCard({
       <strong>Turn {turnNumber}</strong>
       <p>
         {quiet
-          ? "A quiet one: your robots saw no fighting."
+          ? "A quiet one: no fighting in sight."
           : resuming
             ? "Picking up where you left off."
-            : "Here is how your orders played out."}
+            : "Here is how the orders played out."}
       </p>
       <button type="button" className="site-button" onClick={onSkip}>
         <FastForward size={15} aria-hidden="true" /> Skip to the recap

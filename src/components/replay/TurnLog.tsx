@@ -51,7 +51,7 @@ export function TurnLog({
         ))}
       </div>
       {shown.length === 0 ? (
-        <p className="turn-log-empty">Nothing of this kind happened where your robots could see.</p>
+        <p className="turn-log-empty">Nothing of this kind happened in sight.</p>
       ) : (
         <ol className="turn-log-lines">
           {shown.map((line, index) => (

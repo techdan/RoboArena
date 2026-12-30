@@ -1,6 +1,7 @@
 /** The recap adds up, stays short, and links back to the right second. */
 
 import { beforeAll, describe, expect, it } from "vitest";
+import { createCannedMovie } from "../replays/cannedMovie";
 import { shotStory } from "./__fixtures__/shots";
 import { watchedTurns, type WatchedTurn } from "./__fixtures__/turns";
 import { buildRecap, missTitle } from "./recap";
@@ -133,6 +134,30 @@ describe("turn recap", () => {
       misses: [],
       headline: "A quiet turn: no fighting that your robots could see.",
     });
+  });
+
+  it("speaks to nobody in a movie that has no player, like the demo", async () => {
+    const { events, initialState } = await createCannedMovie();
+    const demo = buildRecap(buildTurnStory(initialState, events, null));
+    expect(demo.headline).toBe("1 robot was destroyed.");
+    const calm = shotStory();
+    const between = buildTurnStory(
+      calm.initialState,
+      [...calm.timeline.eventsByTick.values()].flat(),
+      null,
+    );
+    expect(buildRecap(between).headline).toBe("Shots were fired, but every robot is still up.");
+    expect(buildRecap(buildTurnStory(calm.initialState, [], null)).headline).toBe(
+      "A quiet turn: nobody fired a shot.",
+    );
+    const seen = turns.find(({ story }) => buildRecap(story).newContacts.count > 0)?.story;
+    if (seen === undefined) throw new Error("no turn with a new contact");
+    const watchedByNobody = buildRecap(
+      buildTurnStory(seen.initialState, [...seen.timeline.eventsByTick.values()].flat(), null),
+    );
+    expect(watchedByNobody.newContacts.count).toBe(0);
+    for (const recap of [demo, buildRecap(between), watchedByNobody])
+      expect(JSON.stringify([recap.headline, recap.moments])).not.toMatch(/\byour?s?\b/i);
   });
 
   it("does not call a wreck a contact that is still in sight", () => {

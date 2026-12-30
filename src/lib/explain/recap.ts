@@ -288,6 +288,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
   const met = new Set(Object.keys(story.timeline.snapshots[0]?.robots ?? {}));
   const found = new Map<string, { readonly tick: number; readonly ids: string[] }>();
   for (const contact of story.contacts) {
+    if (story.viewerTeamId === null) break;
     if (contact.kind !== "spotted" || met.has(contact.robotId)) continue;
     met.add(contact.robotId);
     const team = teamOf(contact.robotId) ?? "";
@@ -374,6 +375,14 @@ const buildMisses = (story: TurnStory): readonly MissGroup[] => {
     .sort((left, right) => right.missed - left.missed || left.tick - right.tick);
 };
 
+/** For a movie nobody in it is watching, such as the demo. */
+const neutralHeadline = (downed: number, anyFighting: boolean): string => {
+  if (downed > 0) return `${plural(downed, "robot")} ${downed === 1 ? "was" : "were"} destroyed.`;
+  return anyFighting
+    ? "Shots were fired, but every robot is still up."
+    : "A quiet turn: nobody fired a shot.";
+};
+
 const headlineFor = (input: {
   readonly destroyed: readonly string[];
   readonly lost: readonly string[];
@@ -394,8 +403,8 @@ const headlineFor = (input: {
   if (taken > 0) return "You were hit and landed nothing in return.";
   if (input.anyFighting)
     return newContacts > 0
-      ? `Shots were fired, but nobody of yours was hit. You found ${plural(newContacts, "new contact")}.`
-      : "Shots were fired, but nothing of yours was hit.";
+      ? `Shots were fired, but none of your robots was hit. You found ${plural(newContacts, "new contact")}.`
+      : "Shots were fired, but none of your robots was hit.";
   if (newContacts > 0) return `No fighting yet. You found ${plural(newContacts, "new contact")}.`;
   return "A quiet turn: no fighting that your robots could see.";
 };
@@ -451,7 +460,12 @@ export const buildRecap = (story: TurnStory): TurnRecap => {
   const contactIds = [
     ...new Set(
       story.contacts
-        .filter((contact) => contact.kind === "spotted" && !seenAtStart.has(contact.robotId))
+        .filter(
+          (contact) =>
+            viewerTeamId !== null &&
+            contact.kind === "spotted" &&
+            !seenAtStart.has(contact.robotId),
+        )
         .map((contact) => contact.robotId),
     ),
   ];
@@ -469,15 +483,18 @@ export const buildRecap = (story: TurnStory): TurnRecap => {
   return {
     turnNumber: story.turnNumber,
     anyFighting,
-    headline: headlineFor({
-      destroyed,
-      lost,
-      dealt,
-      taken,
-      newContacts: contactIds.length,
-      anyFighting,
-      robotsLeft: viewerTeamId === null || robots.length > 0,
-    }),
+    headline:
+      viewerTeamId === null
+        ? neutralHeadline(story.kills.length, anyFighting)
+        : headlineFor({
+            destroyed,
+            lost,
+            dealt,
+            taken,
+            newContacts: contactIds.length,
+            anyFighting,
+            robotsLeft: robots.length > 0,
+          }),
     dealt,
     taken,
     destroyed,
