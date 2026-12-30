@@ -1,6 +1,7 @@
 import { ROBOT_CATALOG_DATA, WEAPON_CATALOG_DATA } from "../../engine/catalogData";
 import {
   DEPLOY_COST_TICKS,
+  EXPLOSIVE_SCAN_MIN_DISTANCE,
   MOVE_DOUBLE_COST_TICKS,
   MOVE_SINGLE_COST_TICKS,
   BOMB_MAX_FUSE_SECONDS,
@@ -18,6 +19,8 @@ import {
 } from "../../engine/constants";
 import { canTraverse, isFullSpeedTerrain } from "../../engine/traversal";
 import type { Posture, RobotClass, Terrain, WeaponId } from "../../engine/types";
+import { SCAN_EXAMPLE_DISTANCE, scanOdds } from "../../planner/scanOdds";
+import { SPREAD_RULE_TEXT } from "../../planner/scatter";
 import { formatGameTime } from "../formatTime";
 
 export type HelpTab = "robots" | "terrain" | "actions" | "formations";
@@ -111,7 +114,7 @@ export const ROBOT_HELP: readonly HelpTopic[] = V1_ROBOT_CLASSES.map((robotClass
 
 const terrainSummary: Readonly<Record<Terrain, string>> = {
   open: "Clear ground and the only terrain eligible for compressed two-tile movement.",
-  rough: "Passable slow ground that forces one-tile movement selectors.",
+  rough: "Passable but slow: robots cross it one tile at a time.",
   "low-wall": "Passable while upright or ducking and valuable as endpoint cover.",
   wall: "Solid terrain that blocks movement and line of sight.",
   bush: "Passable slow terrain that changes endpoint cover.",
@@ -163,6 +166,14 @@ const weaponCadences = (mode: "aim" | "scan"): string =>
     )
     .join(" · ");
 
+/** The same enemy at three scan distances, so the trade-off shows in numbers. */
+const scanExamples = [SCAN_EXAMPLE_DISTANCE, 12, WEAPON_MAX_RANGE]
+  .map((maxDistance) => {
+    const odds = scanOdds("rifle", maxDistance);
+    return `Watching ${maxDistance} tiles: ${odds.standing}% standing, ${odds.crouching}% crouching`;
+  })
+  .join(" · ");
+
 export const ACTION_HELP: readonly HelpTopic[] = [
   {
     id: "action:movement",
@@ -210,6 +221,7 @@ export const ACTION_HELP: readonly HelpTopic[] = [
       "Target a tile immediately; a robot on another tile is never substituted as the target.",
     details: [
       "Repeat fire schedules another shot at the selected weapon cadence while time remains.",
+      `${SPREAD_RULE_TEXT["grenade-launcher"]} ${SPREAD_RULE_TEXT["missile-launcher"]} Throwing or launching to the side is less exact, so face the target first.`,
       "The authorized preview can explain range, sight, cover, and visible target state without exposing hidden contacts.",
     ],
     facts: [{ label: "Cadence", value: weaponCadences("aim") }],
@@ -222,9 +234,16 @@ export const ACTION_HELP: readonly HelpTopic[] = [
       "Watch the forward scan gate for a visible eligible contact, then fire on acquisition.",
     details: [
       "You choose both engagement distance and duration. Command boundaries create deterministic acquisition opportunities.",
-      "The engagement distance is a player-set cap and does not change the weapon’s maximum range.",
+      "The distance you set also changes the aim: watching less far aims better, but the robot ignores anyone beyond it.",
+      `Grenades and missiles have no hit roll, so for them the distance only limits who they fire at. They hold fire on anyone closer than ${EXPLOSIVE_SCAN_MIN_DISTANCE} tiles.`,
     ],
-    facts: [{ label: "Repeat cadence", value: weaponCadences("scan") }],
+    facts: [
+      {
+        label: `Rifle hit chance, enemy ${SCAN_EXAMPLE_DISTANCE} tiles away in the open`,
+        value: scanExamples,
+      },
+      { label: "Repeat cadence", value: weaponCadences("scan") },
+    ],
   },
   {
     id: "action:zap",

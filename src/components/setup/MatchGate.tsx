@@ -28,7 +28,6 @@ import { MovieExperience } from "../MovieExperience";
 import { ConnectionOverlay } from "../match/ConnectionOverlay";
 import { ReadyPanel } from "../match/ReadyPanel";
 import { TeamDataPanel } from "../match/TeamDataPanel";
-import { TurnExplanation } from "../match/TurnExplanation";
 import { ObservedTurnExport } from "../replay/ObservedTurnExport";
 import { ResignControl } from "../match/ResignControl";
 import { MatchSectionBoundary } from "../match/MatchSectionBoundary";
@@ -489,6 +488,7 @@ export function MatchGate({ matchId }: { readonly matchId: string }) {
                   key={`rewatch-${rewatch.turnNumber}`}
                   initialState={deserializeMatchState(rewatch.initialState)}
                   events={rewatch.events}
+                  viewerTeamId={snapshot.selfPlayerId}
                   arenaTheme={snapshot.arenaTheme}
                 />
               ) : (
@@ -498,6 +498,7 @@ export function MatchGate({ matchId }: { readonly matchId: string }) {
                   events={turn.events}
                   initialTick={turn.playbackTick}
                   onTickChange={(tick) => savePlaybackPosition(turn.turnNumber, tick)}
+                  viewerTeamId={snapshot.selfPlayerId}
                   arenaTheme={snapshot.arenaTheme}
                 />
               )}
@@ -508,9 +509,6 @@ export function MatchGate({ matchId }: { readonly matchId: string }) {
               After the turn
             </h2>
             <div className="site-after-grid">
-              <div className="site-panel site-after-events">
-                <TurnExplanation events={turn.events} />
-              </div>
               <div className="site-after-side">
                 <TeamDataPanel match={match} selfPlayerId={snapshot.selfPlayerId} />
                 <div className="site-match-actions">
@@ -576,6 +574,7 @@ export function MatchGate({ matchId }: { readonly matchId: string }) {
                 key={`rewatch-${rewatch.turnNumber}`}
                 initialState={deserializeMatchState(rewatch.initialState)}
                 events={rewatch.events}
+                viewerTeamId={snapshot.selfPlayerId}
               />
             </MatchSectionBoundary>
           </div>

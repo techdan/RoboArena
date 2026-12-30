@@ -121,6 +121,18 @@ export interface CommandPresentation {
   readonly weapon: WeaponId | null;
 }
 
+const MOVING_POSTURE = {
+  upright: "standing",
+  ducking: "ducking",
+  crouching: "crouching",
+} as const;
+
+/** Counts tiles walked: a two-tile stride is two steps. */
+const moveDetail = (segment: Extract<RobotCommandSegment, { readonly kind: "move" }>): string => {
+  const steps = segment.path.reduce((sum, step) => sum + (step.via === undefined ? 1 : 2), 0);
+  return `${steps} step${steps === 1 ? "" : "s"}, ${MOVING_POSTURE[segment.posture]}`;
+};
+
 export const commandPresentation = (
   segment: RobotCommandSegment,
   startPosition?: TileCoord | "dock",
@@ -137,7 +149,7 @@ export const commandPresentation = (
       return {
         label: "Move",
         compact: moveArrows(segment, startPosition).join("").slice(0, 8) || "Move",
-        detail: `${segment.path.length} movement selector${segment.path.length === 1 ? "" : "s"} while ${segment.posture}`,
+        detail: moveDetail(segment),
         weapon: null,
       };
     case "set-posture":

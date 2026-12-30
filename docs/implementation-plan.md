@@ -2034,6 +2034,21 @@ evidence remains Phase 12.2.
 
 ---
 
+### Phase 12.1.1 — planner space, plain rules and starting facing [✅ IMPLEMENTED / IPAD CHECK OPEN]
+
+Plan and results: [`tasks/planner-fixes-plan.md`](../tasks/planner-fixes-plan.md).
+
+- The planner opens on the whole home corner, Fit shows the whole board, and
+  opening a panel no longer moves the camera (`src/renderer3d/cameraFraming.ts`).
+- Camera buttons, first-turn guide and order card share one right-hand column.
+- The rules that decide shots are stated where they matter: Scan & Fire distance
+  with its hit chance, and how far grenades and missiles can land off target.
+- Locking with idle robots asks first and names them.
+- New matches start every robot facing the middle of the arena (`docs/spec.md`
+  §6). Matches already in progress and replays are unchanged.
+
+---
+
 ### Phase 12.2 — local v1 release-candidate evidence gate [⬜ MANUAL GATE]
 
 **2026-10-17 3D functional audit**: planner/movie usability and full-fidelity
@@ -2187,6 +2202,26 @@ non-planner surfaces (movie, lobby, results) rather than the planning board.
 **Pulled forward (2026-12-29)**: the movie impact pass, so hits, wrecks and thrown
 turrets follow the force that caused them, and visible kills get a short slow
 motion. Built; a full-speed owner watch is still open. See `tasks/todo.md`.
+
+**Pulled forward (2026-12-30, v1 release, `movie` stream)** [✅ DRAFT COMPLETE]:
+the turn movie as the place where a player learns the game.
+
+- It opens with the turn number, plays by itself and ends on a recap. A pause is
+  remembered; reduced motion waits for the player.
+- `src/renderer3d/movieDirector.ts` plans the camera for the whole turn before it
+  plays: who is about to do something, held framings, two fights in one picture
+  when they fit, a closer view of part of a fight when they do not. Its tests
+  prove that moving a hidden enemy changes nothing.
+- `src/lib/explain/turnStory.ts` is the one account of a turn that the picture,
+  names, recap and log share. It starts from `viewerEvents.ts`, which drops what
+  a shot's result would give away about a robot the player cannot see, so
+  `MovieExperience` must be told whose screen it is (`viewerTeamId`).
+- `src/lib/explain/recap.ts` and `missReasons.ts` say what decided the turn and
+  why the player's own shots missed, in terms of the rules.
+- `src/renderer/movieFeed.ts` announces what is on screen and when. Names, hit
+  words and sound subscribe to it.
+
+Still open: a check on a physical iPad, and an owner watch.
 
 **Note**: audio explicitly deferred per user direction. Existing intentional
 SVG/vector art is sufficient for the v1 gate.

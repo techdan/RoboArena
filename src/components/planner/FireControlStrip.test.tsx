@@ -67,7 +67,7 @@ describe("compact fire controls", () => {
 });
 
 describe("targeting map legend", () => {
-  it("keeps mode, range, chance bands, and blocked states over the map", () => {
+  it("keeps chance bands, blocked states and the assumed posture over the map", () => {
     const html = renderToStaticMarkup(
       <TargetingLegend
         overlay={{
@@ -88,13 +88,12 @@ describe("targeting map legend", () => {
       />,
     );
     expect(html).toContain('aria-label="Targeting overlay legend"');
-    expect(html).toContain("Auto-acquire");
-    expect(html).toContain("12 tiles");
-    expect(html).toContain("Excellent 75–94%");
-    expect(html).toContain("Behind cone");
-    // Posture trio is icon-only now: caption reads "Posture"; names live on the buttons.
-    expect(html).toContain("<legend>Posture</legend>");
-    expect(html).toContain('aria-label="Preview upright target"');
+    expect(html).toContain("Chance to hit");
+    expect(html).toContain("75–94%");
+    expect(html).toContain("Behind robot");
+    // The posture trio is icon-only; the names live on the buttons.
+    expect(html).toContain("<legend>If it is</legend>");
+    expect(html).toContain('aria-label="Odds against a standing robot"');
     expect(html).toContain("posture-silhouette");
   });
 });

@@ -1,7 +1,7 @@
 /** Survival victory and Final Ceremony rules from `docs/spec.md` §9. */
 
-import { SURVIVAL_ROBOT_BONUS, SURVIVAL_TEAM_BONUS } from "./constants.js";
-import type { TeamState } from "./types.js";
+import { SURVIVAL_ROBOT_BONUS, SURVIVAL_TEAM_BONUS } from "./constants";
+import type { TeamState } from "./types";
 
 export type SurvivalOutcome =
   | { readonly status: "ongoing" }
