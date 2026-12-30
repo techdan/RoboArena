@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Crosshair, ShieldAlert, Target, X } from "lucide-react";
 import { useMemo } from "react";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { Arena, Posture, RobotState, TileCoord, WeaponId } from "../../engine/types";
 import { blastDamagePresentation, fireActionCount } from "../../planner/combatPresentation";
 import { previewAim, WEAPON_LABELS, type AuthorizedContact } from "../../planner/firingHelpers";
@@ -16,6 +17,8 @@ export interface AimAndFireDialogProps {
   readonly fireSeconds: number;
   readonly assumedPosture: Posture;
   readonly authorizedContacts: readonly AuthorizedContact[];
+  /** The match's own rules. */
+  readonly rules?: Ruleset;
   readonly onConfirm: () => void;
   readonly onBack: () => void;
 }
@@ -45,16 +48,17 @@ export function AimAndFireDialog({
   fireSeconds,
   assumedPosture,
   authorizedContacts,
+  rules = ORIGINAL_RULES,
   onConfirm,
   onBack,
 }: AimAndFireDialogProps) {
   const dialogRef = usePlannerDialogFocus<HTMLElement>(onBack);
   const preview = useMemo(
-    () => previewAim({ arena, shooter, target, weapon, authorizedContacts }),
-    [arena, authorizedContacts, shooter, target, weapon],
+    () => previewAim({ arena, shooter, target, weapon, authorizedContacts }, rules),
+    [arena, authorizedContacts, rules, shooter, target, weapon],
   );
   const count = fireActionCount(weapon, shots);
-  const blast = blastDamagePresentation(weapon);
+  const blast = blastDamagePresentation(weapon, rules);
   return (
     <div className="aim-review-backdrop" role="presentation">
       <section

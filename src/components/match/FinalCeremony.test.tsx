@@ -5,6 +5,8 @@ import {
   matchFlowCopy,
   matchTabTitle,
   movieHandoffCopy,
+  spectatedMovieCopy,
+  watchedTurns,
 } from "../../lib/presentation/matchFlow";
 import { HelpProvider } from "../help/HelpProvider";
 import { FinalCeremony } from "./FinalCeremony";
@@ -36,7 +38,7 @@ describe("Final Ceremony presentation", () => {
       <FinalCeremony teams={teams} scores={scores} outcome="draw" />,
     );
     expect(html).toContain("Match ends in a draw");
-    expect(html).not.toContain("Winning Team");
+    expect(html).not.toContain("Last team standing");
   });
 
   it("falls back to a legacy Side number when no authorized Team maps to it", () => {
@@ -54,15 +56,32 @@ describe("Final Ceremony presentation", () => {
     ]);
   });
 
-  it("renders non-color Team identity, Home navigation, and no rematch action", () => {
+  it("renders non-color Team identity and Home navigation", () => {
     const html = renderToStaticMarkup(
       <FinalCeremony teams={teams} scores={scores} outcome="won" winningSide={2} />,
     );
     expect(html).toContain("Bravo Guard wins");
-    expect(html).toContain("Winning Team");
+    expect(html).toContain("Last team standing");
+    // Players never choose or see a side number.
+    expect(html).not.toMatch(/Side \d/);
     expect(html).toContain('href="/"');
     expect(html).toContain("Return home");
     expect(html.toLowerCase()).not.toContain("rematch");
+  });
+
+  it("puts the way into another match first and marks who resigned", () => {
+    const html = renderToStaticMarkup(
+      <FinalCeremony
+        teams={teams}
+        scores={scores}
+        outcome="won"
+        winningSide={2}
+        resignedTeamIds={["charlie"]}
+        rematch={<button type="button">Rematch</button>}
+      />,
+    );
+    expect(html.indexOf("Rematch")).toBeLessThan(html.indexOf("Return home"));
+    expect(html.match(/>resigned</g)).toHaveLength(1);
   });
 });
 
@@ -70,7 +89,7 @@ describe("match-flow phase copy", () => {
   it("names waiting, movie, and finished phases with one primary action each", () => {
     expect(matchFlowCopy("waiting", 4)).toMatchObject({
       heading: "Orders locked",
-      primaryAction: "Check now",
+      primaryAction: "Return home",
     });
     expect(matchFlowCopy("turn-ready", 4)).toMatchObject({
       heading: "Turn 4 is ready to watch",
@@ -89,9 +108,34 @@ describe("match-flow phase copy", () => {
     expect(movieHandoffCopy(3, true).detail).toContain("Your team is out");
   });
 
+  it("explains an arena that looks empty to a spectator", () => {
+    const turn = (hp: readonly number[]) => ({
+      turnNumber: 4,
+      events: [{ kind: "turn-start" }, { kind: "turn-end" }],
+      initialState: { teams: [{ robots: hp.map((value) => ({ hp: value })) }] },
+    });
+    expect(spectatedMovieCopy(turn([90])).title).toBe("Watching Turn 4");
+    // The spectator's own destroyed robots are not something to watch.
+    expect(spectatedMovieCopy(turn([0])).detail).toContain("the arena looks empty");
+  });
+
+  it("does not say the team survived before its movie has been watched", () => {
+    expect(movieHandoffCopy(3, false).detail).toContain("if your team is still standing");
+  });
+
+  it("offers only finished movies again", () => {
+    const at = (turnNumber: number, unseenTurnNumbers: number[]) =>
+      watchedTurns({ match: { turnNumber }, unseenTurnNumbers });
+    expect(at(1, [])).toEqual([]);
+    expect(at(4, [])).toEqual([1, 2, 3]);
+    expect(at(4, [2, 3])).toEqual([1]);
+  });
+
   it("names browser tabs by phase", () => {
     expect(matchTabTitle("planning", 2)).toBe("Turn 2 · Plan");
     expect(matchTabTitle("turn-ready", 2)).toBe("Turn 2 · Movie");
+    expect(matchTabTitle("waiting", 2)).toBe("Turn 2 · Locked");
+    expect(matchTabTitle("waiting", 2, true)).toBe("Turn 2 · Following");
     expect(matchTabTitle("finished", 9)).toBe("Results");
   });
 
@@ -110,7 +154,7 @@ describe("match-flow phase copy", () => {
     expect(html).toContain("Room ABC234");
     expect(html).toContain("Alpha Unit");
     expect(html).toContain("Turn 4");
-    expect(html).toContain("Room state saved");
+    expect(html).toContain("Match saved");
     expect(html).toContain("Field Guide");
     expect(html).not.toContain("robotId");
   });

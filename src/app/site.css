@@ -43,7 +43,8 @@
     radial-gradient(1100px 480px at 50% -12%, #12203a 0%, transparent 70%), var(--site-night);
 }
 
-.site-page :focus-visible {
+/* The last three also open over the planner, outside any site page. */
+:is(.site-page, .room-dialog, .site-toast, .room-planner-note) :focus-visible {
   outline: 2px solid var(--site-go);
   outline-offset: 2px;
 }
@@ -84,6 +85,8 @@
 
 .site-wordmark {
   display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
   cursor: pointer;
   align-items: center;
   gap: 10px;
@@ -109,8 +112,8 @@
 
 .site-header-label {
   color: var(--site-ink-3);
-  font: 700 11px/1 var(--site-mono);
-  letter-spacing: 0.16em;
+  font: 700 12px/1 var(--site-mono);
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -127,8 +130,8 @@
 .site-label {
   margin: 0;
   color: var(--site-ink-3);
-  font: 700 10.5px/1.2 var(--site-mono);
-  letter-spacing: 0.16em;
+  font: 700 12px/1.2 var(--site-mono);
+  letter-spacing: 0.07em;
   text-transform: uppercase;
 }
 
@@ -228,6 +231,36 @@
   font-size: 15px;
 }
 
+/* Turn numbers and other short choices in a row; the chosen one is lit. */
+.site-button[data-size="chip"] {
+  min-width: 44px;
+  border-radius: 8px;
+  padding: 0 9px;
+  font: 700 12px/1 var(--site-mono);
+}
+
+.site-button[data-size="icon"] {
+  width: 44px;
+  flex: none;
+  padding: 0;
+}
+
+.site-button[aria-pressed="true"] {
+  border-color: var(--site-go);
+  color: var(--site-go-ink);
+  background: var(--site-go);
+}
+
+/* Controls that other parts of the game bring along keep to the same height here. */
+:is(.site-header, .site-matchbar) :is(.site-button, .sound-button) {
+  min-height: 44px;
+}
+
+:is(.site-header, .site-matchbar) .sound-button {
+  width: 44px;
+  border-radius: 10px;
+}
+
 .site-button:disabled,
 .site-button[aria-disabled="true"] {
   cursor: not-allowed;
@@ -252,9 +285,9 @@
   font-size: 15px;
 }
 
-.site-input:focus {
-  border-color: rgb(190 242 100 / 55%);
-  outline: 2px solid rgb(190 242 100 / 16%);
+.site-page .site-input:focus-visible {
+  border-color: transparent;
+  outline-offset: -1px;
 }
 
 .site-input:disabled {
@@ -280,8 +313,8 @@
   border: 1px solid currentColor;
   border-radius: 999px;
   padding: 5px 9px;
-  font: 700 10.5px/1 var(--site-mono);
-  letter-spacing: 0.12em;
+  font: 700 12px/1 var(--site-mono);
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -374,6 +407,10 @@
   box-shadow: 0 0 10px color-mix(in srgb, var(--site-team) 55%, transparent);
 }
 
+:is(.site-team-option, .site-corner, .site-option):hover:not(:disabled, [aria-pressed="true"]) {
+  border-color: rgb(255 255 255 / 26%);
+}
+
 .site-team-option[aria-pressed="true"] {
   border-color: var(--site-team);
   color: var(--site-ink);
@@ -429,6 +466,13 @@
 .site-code-input {
   position: relative;
   width: fit-content;
+}
+
+/* The field itself is invisible, so its cells carry the focus ring. */
+.site-code-input:has(input:focus-visible) {
+  border-radius: 10px;
+  outline: 2px solid var(--site-go);
+  outline-offset: 5px;
 }
 
 .site-code-input input {
@@ -563,6 +607,7 @@
 
 .site-steps li {
   display: grid;
+  align-content: start;
   gap: 4px;
   border-right: 1px solid var(--site-line-2);
   padding: 12px 18px;
@@ -574,9 +619,8 @@
 
 .site-steps em {
   color: var(--site-rail);
-  font: 700 10px/1 var(--site-mono);
+  font: 700 12px/1 var(--site-mono);
   font-style: normal;
-  letter-spacing: 0.14em;
 }
 
 .site-steps strong {
@@ -626,6 +670,11 @@
   border-color: rgb(255 255 255 / 22%);
 }
 
+.site-match-row:hover .site-button:not([data-variant="go"]) {
+  border-color: rgb(255 255 255 / 24%);
+  color: var(--site-ink);
+}
+
 .site-match-row[data-tone="action"] {
   border-color: rgb(190 242 100 / 42%);
   background: linear-gradient(90deg, rgb(190 242 100 / 9%), rgb(11 17 28 / 82%) 60%);
@@ -647,29 +696,10 @@
 }
 
 .site-match-copy span {
-  overflow: hidden;
   color: var(--site-ink-3);
   font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.site-match-cta {
-  display: inline-flex;
-  min-height: 36px;
-  align-items: center;
-  border-radius: 9px;
-  padding: 0 13px;
-  color: var(--site-go-ink);
-  background: var(--site-go);
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.site-match-cta[data-tone="attention"] {
-  border: 1px solid var(--site-rail);
-  color: var(--site-rail);
-  background: transparent;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .site-start {
@@ -689,7 +719,7 @@
 }
 
 .site-tab {
-  min-height: 40px;
+  min-height: 44px;
   cursor: pointer;
   border: 0;
   border-radius: 7px;
@@ -706,6 +736,10 @@
   color: var(--site-ink);
   background: var(--site-deck-2);
   box-shadow: inset 0 0 0 1px var(--site-line-2);
+}
+
+.site-tab:hover {
+  color: var(--site-ink);
 }
 
 .site-start form {
@@ -729,6 +763,7 @@
 
 .site-explore a {
   display: inline-flex;
+  min-height: 44px;
   cursor: pointer;
   align-items: center;
   gap: 6px;
@@ -1029,8 +1064,8 @@
   padding: 4px 6px;
   color: var(--site-ink);
   background: rgb(255 255 255 / 9%);
-  font: 700 10px/1 var(--site-mono);
-  letter-spacing: 0.14em;
+  font: 700 12px/1 var(--site-mono);
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
@@ -1043,28 +1078,10 @@
   font-size: 12.5px;
 }
 
-.site-seat-edit {
-  display: inline-flex;
-  min-height: 32px;
-  cursor: pointer;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  padding: 0 8px;
-  color: var(--site-ink-2);
-  background: transparent;
-  font: inherit;
-  font-size: 12.5px;
-}
-
-.site-seat-edit:hover {
-  border-color: rgb(255 255 255 / 14%);
-}
-
-.site-seat-edit:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
+/* The words line up with the card's edge, not the button's. */
+.site-seat-row .site-button {
+  margin-right: -10px;
+  padding: 0 10px;
 }
 
 .site-seat-editor {
@@ -1395,6 +1412,10 @@
   font-size: 13.5px;
 }
 
+.site-matchbar .site-wordmark {
+  margin-right: -12px;
+}
+
 .site-matchbar .site-wordmark-glyph {
   width: 26px;
   height: 26px;
@@ -1431,11 +1452,20 @@
   font: 700 13px/1 var(--site-mono);
 }
 
+/* One group, so that a full bar wraps it whole and the sound panel stays on screen. */
+.site-matchbar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: inherit;
+  margin-left: auto;
+}
+
 .site-matchbar-saved {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   color: var(--site-ink-3);
   font-size: 12.5px;
 }
@@ -1451,27 +1481,6 @@
   margin-right: 2px;
 }
 
-.site-reel-chip {
-  min-height: 32px;
-  cursor: pointer;
-  border: 1px solid var(--site-line-2);
-  border-radius: 7px;
-  padding: 0 9px;
-  color: var(--site-ink-2);
-  background: transparent;
-  font: 700 11.5px/1 var(--site-mono);
-}
-
-.site-reel-chip:hover {
-  border-color: rgb(255 255 255 / 25%);
-}
-
-.site-reel-chip[aria-pressed="true"] {
-  border-color: var(--site-go);
-  color: var(--site-go-ink);
-  background: var(--site-go);
-}
-
 .site-toast {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top, 0px));
@@ -1485,7 +1494,7 @@
   border-radius: 12px;
   padding: 12px 14px;
   color: var(--site-ink);
-  background: rgb(11 17 28 / 96%);
+  background: var(--site-deck);
   box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
   transform: translateX(-50%);
 }
@@ -1630,8 +1639,12 @@
 .site-match-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+}
+
+.site-match-actions .site-confirm {
+  width: min(620px, 100%);
 }
 
 .site-known {
@@ -1667,6 +1680,7 @@
 
 .site-movie-stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   padding: 18px var(--site-gutter) 0;
 }
@@ -1892,10 +1906,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .site-matchbar-saved {
-    margin-left: 0;
-  }
-
   .site-scoreboard li {
     grid-template-columns: 32px minmax(0, 1fr) 70px;
   }
@@ -1985,7 +1995,7 @@
 
 .site-atlas-thumb-name small {
   color: var(--site-ink-3);
-  font: 500 10.5px/1.4 var(--site-mono);
+  font: 500 12px/1.4 var(--site-mono);
 }
 
 .site-atlas-detail {
@@ -2257,8 +2267,8 @@
 .site-squad-role {
   margin: 0;
   color: var(--site-team);
-  font: 700 11px/1 var(--site-mono);
-  letter-spacing: 0.14em;
+  font: 700 12px/1 var(--site-mono);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
@@ -2315,7 +2325,7 @@
   border-radius: 999px;
   padding: 6px 10px;
   color: var(--site-ink-2);
-  font: 700 11px/1 var(--site-mono);
+  font: 700 12px/1 var(--site-mono);
 }
 
 .site-primer {

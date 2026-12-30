@@ -48,6 +48,10 @@ export const arenaThemeSchema = z.enum(ARENA_THEME_IDS);
 export type ArenaThemeName = z.infer<typeof arenaThemeSchema>;
 export const DEFAULT_ARENA_THEME_ID: ArenaThemeName = "coliseum";
 
+/** RoboArena's own balance, or the original's numbers. See `rulesChoice.ts`. */
+export const RULES_CHOICES = ["tuned", "classic"] as const;
+export type RulesChoice = (typeof RULES_CHOICES)[number];
+
 export const roomConfigSchema = z
   .object({
     gameLength: z.enum(["melee", "battle"]),
@@ -56,6 +60,8 @@ export const roomConfigSchema = z
     turnLengthSeconds: z.number().int().min(1).max(40),
     // Optional so rooms saved before arena looks existed still load.
     arenaTheme: arenaThemeSchema.optional(),
+    // Optional for the same reason. Read it with `roomRulesChoice`: absent means Classic.
+    rules: z.enum(RULES_CHOICES).optional(),
   })
   .strict();
 
@@ -67,6 +73,7 @@ export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   formation: "standard",
   turnLengthSeconds: 15,
   arenaTheme: DEFAULT_ARENA_THEME_ID,
+  rules: "tuned",
 };
 
 /** Any of the 24 original maps can host either game length; this is the classic pairing. */
@@ -79,4 +86,17 @@ export const configForLength = (gameLength: RoomConfig["gameLength"]): RoomConfi
   ...DEFAULT_ROOM_CONFIG,
   gameLength,
   arenaName: DEFAULT_ARENA_FOR_LENGTH[gameLength],
+});
+
+/** The same room at another length. A map the host picked stays; otherwise the usual one follows. */
+export const withGameLength = (
+  config: RoomConfig,
+  gameLength: RoomConfig["gameLength"],
+): RoomConfig => ({
+  ...config,
+  gameLength,
+  arenaName:
+    config.arenaName === DEFAULT_ARENA_FOR_LENGTH[config.gameLength]
+      ? DEFAULT_ARENA_FOR_LENGTH[gameLength]
+      : config.arenaName,
 });

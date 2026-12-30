@@ -50,11 +50,28 @@ export const createManifest = (input: {
   rulesets: input.rulesets.map((rules) => ({ name: rules.name, hash: hashRules(rules) })),
 });
 
-export const describeSize = (cells: readonly Cell[], blocks: number, rulesets = 1): string =>
-  `${countMatches(cells, blocks, rulesets).toLocaleString("en-US")} matches in ${blocks} blocks per cell`;
+/** How many blocks a cell plays. Suites on all maps need fewer: they have 24 maps to learn from. */
+export interface RunSize {
+  readonly blocks: number;
+  readonly mapBlocks: number;
+}
 
-export const countMatches = (cells: readonly Cell[], blocks: number, rulesets = 1): number =>
-  rulesets * cells.reduce((sum, cell) => sum + matchesPerBlock(cell) * blocks, 0);
+export const playsAllMaps = (cell: Cell): boolean =>
+  ["maps", "roster-maps", "team-maps"].includes(cell.suite);
+
+const blocksOf = (cell: Cell, size: RunSize): number =>
+  playsAllMaps(cell) ? size.mapBlocks : size.blocks;
+
+export const describeSize = (cells: readonly Cell[], size: RunSize, rulesets = 1): string => {
+  const parts = [
+    ...(cells.every(playsAllMaps) ? [] : [`${size.blocks} blocks per cell`]),
+    ...(cells.some(playsAllMaps) ? [`${size.mapBlocks} blocks per cell on each map`] : []),
+  ];
+  return `${countMatches(cells, size, rulesets).toLocaleString("en-US")} matches in ${parts.join(" and ")}`;
+};
+
+export const countMatches = (cells: readonly Cell[], size: RunSize, rulesets = 1): number =>
+  rulesets * cells.reduce((sum, cell) => sum + matchesPerBlock(cell) * blocksOf(cell, size), 0);
 
 /**
  * Plays every cell under every ruleset. `cells` holds one list per ruleset, so
@@ -64,14 +81,14 @@ export const countMatches = (cells: readonly Cell[], blocks: number, rulesets = 
 export const runCells = async (input: {
   readonly cells: readonly (readonly Cell[])[];
   readonly rulesets: readonly Ruleset[];
-  readonly blocks: number;
+  readonly size: RunSize;
   readonly seed: string;
   readonly workers?: number;
   readonly onProgress?: (done: number, total: number) => void;
 }): Promise<readonly Samples[]> => {
   const plan = input.cells.flatMap((cells, ruleset) =>
     cells.flatMap((cell) =>
-      planCell(cell, input.blocks, input.seed).map((match) => ({ ruleset, match })),
+      planCell(cell, blocksOf(cell, input.size), input.seed).map((match) => ({ ruleset, match })),
     ),
   );
   const records = await runJobs(

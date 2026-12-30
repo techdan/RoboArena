@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { createReplayLog, deserializeReplay, serializeReplay } from "../../engine/replay";
 import { resolveTurn } from "../../engine/resolver";
 import { ORIGINAL_RULES } from "../../engine/ruleset";
+import { TUNED_RULES, rulesFor } from "../../engine/tunedRules";
 import type { HomeSlot, Posture, RobotClass } from "../../engine/types";
 import { ARENA_NAMES, isArenaName, loadArena, type ArenaName } from "../../lib/arenas";
 import { formatInterval, toHtml, toMarkdown, type ReportDocument } from "./document";
@@ -33,11 +34,20 @@ import {
   compareSamples,
   metricRows,
   precisionNote,
+  singleMapSections,
   sweepSections,
 } from "./reports";
 import { changeRules, diffRules, listRules, loadRules, readJson } from "./rulesFile";
-import { countMatches, createManifest, describeSize, runCells, type Samples } from "./run";
-import { loadSituation } from "./situation";
+import {
+  countMatches,
+  createManifest,
+  describeSize,
+  playsAllMaps,
+  runCells,
+  type RunSize,
+  type Samples,
+} from "./run";
+import { loadSituation, prepareCase } from "./situation";
 import {
   DUEL_COVERS,
   duelSections,
@@ -55,7 +65,7 @@ Usage: npm run sim -- <command> [options]
 
 Whole matches between bots
   baseline                     Report on the current rules
-  compare <rules.json> [other] Two rulesets on the same seeds ("original" is the shipped game)
+  compare <rules> [other]      Two rulesets on the same seeds; one is compared with the shipped game
   sweep --path <rule> --values <a,b,c> [--metric win,turns] [--target 0.5]
   sweep <a.json> <b.json> ...  Several values of one number, or several rulesets, side by side
   check [--targets <file>]     Balance targets; exit code 1 when one fails
@@ -73,9 +83,11 @@ Common options
   --suite <a,b>    ${SUITE_NAMES.join(", ")}
   --cell <pattern> Only these cells, like "rosters/*-vs-standard/*"
   --blocks <n>     Matches per cell / 12 (default 20)      --seed <text>    (default "lab")
-  --rules <file>   Rules for baseline, check, duel, match  --map <map>      (default ${DEFAULT_ARENA})
+  --map-blocks <n> The same on each map, for the suites that play all 24 maps (default 4)
+  --rules <rules>  For baseline, check, duel, match       --map <map>      (default ${DEFAULT_ARENA})
   --styles <a,b>   (default ${COMPETENT_STYLES.join(",")})        --workers <n>    (default ${defaultWorkers()} here)
   --out <folder>   (default out/sim/<command>)             --dry-run        Show the plan only
+Rules: a ruleset file, "tuned" (the shipped game, the default) or "original" (Classic).
 Styles: ${Object.keys(STYLES).join(", ")}. cover-no-posture drops a habit, cover@8 always scans to 8.
 Exit codes: 0 fine, 1 a target or expectation failed, 2 wrong input.
 Guide: docs/balance-lab.md
@@ -87,8 +99,9 @@ const { values: options, positionals } = parseArgs({
     help: { type: "boolean", short: "h" },
     suite: { type: "string" },
     blocks: { type: "string" },
+    "map-blocks": { type: "string" },
     seed: { type: "string", default: "lab" },
-    rules: { type: "string", default: "original" },
+    rules: { type: "string", default: "tuned" },
     map: { type: "string", default: DEFAULT_ARENA },
     styles: { type: "string" },
     workers: { type: "string" },
@@ -138,11 +151,22 @@ const oneOf = <T extends string>(name: string, value: string, allowed: readonly 
 const seed = options.seed;
 const workers =
   options.workers === undefined ? defaultWorkers() : wholeNumber("workers", options.workers, 1, 64);
-/** Fewer than 8 blocks give intervals that cannot be trusted. */
-const blocks = options.blocks === undefined ? 20 : wholeNumber("blocks", options.blocks, 8, 2000);
 const arena: ArenaName = oneOf("map", options.map, ARENA_NAMES);
 const styles = options.styles === undefined ? COMPETENT_STYLES : list(options.styles);
 for (const style of styles) parseStyle(style);
+/**
+ * Fewer than 8 separate results give intervals that cannot be trusted. On all
+ * maps every style adds its own, so 3 blocks of 3 styles are enough for one map.
+ */
+const FEWEST = 8;
+const fewestOnMaps = Math.ceil(FEWEST / styles.length);
+const size: RunSize = {
+  blocks: options.blocks === undefined ? 20 : wholeNumber("blocks", options.blocks, FEWEST, 2000),
+  mapBlocks:
+    options["map-blocks"] === undefined
+      ? Math.max(4, fewestOnMaps)
+      : wholeNumber("map-blocks", options["map-blocks"], fewestOnMaps, 2000),
+};
 
 const chosenSuites = (fallback: readonly SuiteName[]): readonly SuiteName[] =>
   options.suite === undefined
@@ -153,7 +177,7 @@ const chosenSuites = (fallback: readonly SuiteName[]): readonly SuiteName[] =>
       ? SUITE_NAMES
       : list(options.suite).map((suite) => oneOf("suite", suite, SUITE_NAMES));
 
-const cellsOf = (suites: readonly SuiteName[], rules = ORIGINAL_RULES): readonly Cell[] => {
+const cellsOf = (suites: readonly SuiteName[], rules = TUNED_RULES): readonly Cell[] => {
   const cells = suites.flatMap((suite) => suiteCells(suite, { arena, styles, rules }));
   if (options.cell === undefined) return cells;
   const chosen = cells.filter((cell) => matchesCell(options.cell!, cell));
@@ -200,7 +224,10 @@ const metricFiles = (cells: readonly Cell[], samples: Samples): Record<string, s
 };
 
 const planOnly = (cells: readonly Cell[], rulesets: number): boolean => {
-  const matches = countMatches(cells, blocks, rulesets);
+  if (options.blocks !== undefined && cells.every(playsAllMaps)) {
+    throw new Error("These suites play all 24 maps: set --map-blocks instead of --blocks.");
+  }
+  const matches = countMatches(cells, size, rulesets);
   if (options["dry-run"] !== true) {
     process.stderr.write(`${matches} matches on ${workers} processes\n`);
     return false;
@@ -216,12 +243,14 @@ const planOnly = (cells: readonly Cell[], rulesets: number): boolean => {
 
 const baseline = async (): Promise<number> => {
   const { rules, why } = loadRules(options.rules);
-  const cells = cellsOf(chosenSuites(SUITE_NAMES), rules);
+  // These two on every map are more work than all the other suites together.
+  const usual = SUITE_NAMES.filter((suite) => suite !== "roster-maps" && suite !== "team-maps");
+  const cells = cellsOf(chosenSuites(usual), rules);
   if (planOnly(cells, 1)) return 0;
   const [samples] = await runCells({
     cells: [cells],
     rulesets: [rules],
-    blocks,
+    size,
     seed,
     workers,
     onProgress: progress,
@@ -231,7 +260,7 @@ const baseline = async (): Promise<number> => {
     intro: [...(why === undefined ? [] : [why]), precisionNote(cells, samples!)],
     manifest: createManifest({
       seed,
-      size: describeSize(cells, blocks),
+      size: describeSize(cells, size),
       rulesets: [rules],
     }),
     sections: baselineSections(cells, samples!, await loadArena(arena)),
@@ -244,7 +273,7 @@ const baseline = async (): Promise<number> => {
 const compare = async (): Promise<number> => {
   const [first, second] = positionals.slice(1);
   if (first === undefined) throw new Error("compare needs a ruleset file.");
-  const before = second === undefined ? loadRules("original") : loadRules(first);
+  const before = second === undefined ? loadRules("tuned") : loadRules(first);
   const after = loadRules(second ?? first);
   const suites = chosenSuites(["mirror", "styles", "rosters", "traits"]);
   const cells = cellsOf(suites, before.rules);
@@ -252,7 +281,7 @@ const compare = async (): Promise<number> => {
   const [a, b] = await runCells({
     cells: [cells, cellsOf(suites, after.rules)],
     rulesets: [before.rules, after.rules],
-    blocks,
+    size,
     seed,
     workers,
     onProgress: progress,
@@ -262,14 +291,16 @@ const compare = async (): Promise<number> => {
     intro: [precisionNote(cells, a!)],
     manifest: createManifest({
       seed,
-      size: describeSize(cells, blocks, 2),
+      size: describeSize(cells, size, 2),
       rulesets: [before.rules, after.rules],
     }),
-    sections: comparisonSections(
-      [before.rules, after.rules],
-      after.why,
-      compareSamples(cells, a!, b!),
-    ),
+    sections: [
+      ...comparisonSections([before.rules, after.rules], after.why, compareSamples(cells, a!, b!)),
+      ...singleMapSections(cells, [
+        { value: before.rules.name, samples: a! },
+        { value: after.rules.name, samples: b! },
+      ]),
+    ],
   };
   say(toMarkdown(report));
   save("compare", report);
@@ -298,7 +329,7 @@ const sweep = async (): Promise<number> => {
   const results = await runCells({
     cells: rulesets.map(cellsFrom),
     rulesets,
-    blocks,
+    size,
     seed,
     workers,
     onProgress: progress,
@@ -311,7 +342,7 @@ const sweep = async (): Promise<number> => {
     intro: [precisionNote(cells, results[0]!)],
     manifest: createManifest({
       seed,
-      size: describeSize(cells, blocks, rulesets.length),
+      size: describeSize(cells, size, rulesets.length),
       rulesets,
     }),
     sections: sweepSections({
@@ -334,7 +365,7 @@ const check = async (): Promise<number> => {
   const [samples] = await runCells({
     cells: [cells],
     rulesets: [rules],
-    blocks,
+    size,
     seed,
     workers,
     onProgress: progress,
@@ -349,7 +380,7 @@ const check = async (): Promise<number> => {
     ],
     manifest: createManifest({
       seed,
-      size: describeSize(cells, blocks),
+      size: describeSize(cells, size),
       rulesets: [rules],
     }),
     sections: [targetSection(verdicts)],
@@ -385,13 +416,14 @@ const test = async (): Promise<number> => {
     { workers, onProgress: progress },
   );
   const { sections, checks } = await situationReport(cases, results);
+  const prepared = await prepareCase(cases[0]!.situation);
   const report: ReportDocument = {
     title: cases[0]!.situation.name,
     intro: [`${cases[0]!.situation.trials} trials for each of ${cases.length} cases.`],
     manifest: createManifest({
       seed,
       size: `${trials.toLocaleString("en-US")} trials`,
-      rulesets: [ORIGINAL_RULES],
+      rulesets: [prepared.rules],
     }),
     sections,
   };
@@ -490,10 +522,8 @@ const match = async (): Promise<number> => {
       : `t${winner + 1} (${teamStyles[winner]}) wins in ${turns} turns with ${played.record.teams[winner]!.survivors} robots left.`,
   );
   if (options.replay !== undefined) {
-    if (rules !== ORIGINAL_RULES) {
-      throw new Error(
-        "A replay file does not record changed rules, so --replay needs the original.",
-      );
+    if (rules !== rulesFor(played.initialState.config)) {
+      throw new Error("A replay file cannot hold changed rules; use --rules tuned or original.");
     }
     const log = createReplayLog({
       initialState: played.initialState,
@@ -549,7 +579,7 @@ const rulesCommand = (): number => {
     readJson(argument);
     const { rules, why } = loadRules(argument);
     say(`${rules.name} is valid.${why === undefined ? "" : ` ${why}`}`);
-    for (const { path, from, to } of diffRules(ORIGINAL_RULES, rules)) {
+    for (const { path, from, to } of diffRules(TUNED_RULES, rules)) {
       say(`  ${path}: ${JSON.stringify(from)} -> ${JSON.stringify(to)}`);
     }
     return 0;

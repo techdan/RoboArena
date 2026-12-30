@@ -16,7 +16,8 @@ import { floorEuclideanDistance, isWithinFrontArc, scanSightStrength } from "../
 import { chunkMovementPath } from "../../engine/movementChunking";
 import { explosiveFlightTicks, explosivePathTiles } from "../../engine/originalTiming";
 import { createRng, type Rng } from "../../engine/rng";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
+import { TUNED_RULES } from "../../engine/tunedRules";
 import { canTraverse } from "../../engine/traversal";
 import type {
   Arena,
@@ -188,7 +189,7 @@ class LabBot implements Bot {
   private dropped = 0;
 
   constructor(private readonly options: BotOptions) {
-    this.rules = options.rules ?? ORIGINAL_RULES;
+    this.rules = options.rules ?? TUNED_RULES;
     this.traits = parseStyle(options.style);
   }
 
@@ -223,7 +224,7 @@ class LabBot implements Bot {
         robot,
         team.homeSlot,
         program.segments,
-        undefined,
+        view.config,
         this.rules,
       );
       this.dropped += validated.droppedCount;
@@ -567,7 +568,8 @@ class LabBot implements Bot {
     );
     if (weapon === undefined) return null;
     if (gun !== null && this.expectedDamage(gun) >= this.expectedDamage(weapon)) return null;
-    const { radius } = this.rules.weapons[weapon].blast!;
+    const { blast, maxRange } = this.rules.weapons[weapon];
+    const { radius } = blast!;
     const teammates = [
       ...own
         .filter((robot) => robot.id !== program.robot.id)
@@ -579,7 +581,7 @@ class LabBot implements Bot {
       .filter((tile) => isWithinFrontArc(from, program.heading, tile))
       .reduce(
         (limit, tile) => Math.min(limit, floorEuclideanDistance(from, tile) - radius - 1),
-        this.scanDistance(context, target),
+        Math.min(maxRange, this.scanDistance(context, target)),
       );
     return maxDistance < MIN_LAUNCHER_SCAN ? null : { weapon, maxDistance };
   }

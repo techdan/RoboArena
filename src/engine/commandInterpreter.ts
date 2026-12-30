@@ -5,12 +5,12 @@
  * `tasks/phase2-resolver-design.md`.
  */
 
-import { TICKS_PER_SECOND } from "./constants.js";
-import { chebyshevDistance } from "./geometry.js";
-import { moveStepCostTicks } from "./movement.js";
-import { headingTurnSteps, postureChangeSteps } from "./orientation.js";
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
-import type { Heading, Posture, RobotCommandSegment, RobotState, TileCoord } from "./types.js";
+import { TICKS_PER_SECOND } from "./constants";
+import { chebyshevDistance } from "./geometry";
+import { moveStepCostTicks } from "./movement";
+import { headingTurnSteps, postureChangeSteps } from "./orientation";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+import type { Heading, Posture, RobotCommandSegment, RobotState, TileCoord } from "./types";
 
 /**
  * Selectors 70..72 cost 10 ticks per record. With `stepped` (rules revision 2)

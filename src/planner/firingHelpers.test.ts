@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ORIGINAL_RULES } from "../engine/ruleset";
 import { makeOpenArena, makeRobot } from "../engine/__fixtures__/match";
 import { WEAPONS } from "../engine/catalog";
 import { LIVE_FIRE_HIT_THRESHOLDS } from "../engine/constants";
@@ -26,33 +27,42 @@ describe("authorized firing previews", () => {
     const base = makeOpenArena(30, 5);
     const shooter = makeRobot("r1", "t1", "rifle", { x: 5, y: 2 }, { scanHeading: "E" });
     expect(
-      previewAim({
-        arena: base,
-        shooter,
-        target: { x: 4, y: 2 },
-        weapon: "rifle",
-        authorizedContacts: [],
-      }).status,
+      previewAim(
+        {
+          arena: base,
+          shooter,
+          target: { x: 4, y: 2 },
+          weapon: "rifle",
+          authorizedContacts: [],
+        },
+        ORIGINAL_RULES,
+      ).status,
     ).toBe("angle-blocked");
     expect(
-      previewAim({
-        arena: base,
-        shooter,
-        target: { x: 29, y: 2 },
-        weapon: "rifle",
-        authorizedContacts: [],
-      }).status,
+      previewAim(
+        {
+          arena: base,
+          shooter,
+          target: { x: 29, y: 2 },
+          weapon: "rifle",
+          authorizedContacts: [],
+        },
+        ORIGINAL_RULES,
+      ).status,
     ).toBe("out-of-range");
     const tiles = base.tiles.map((row) => [...row]);
     tiles[2]![8] = { terrain: "wall" };
     const walled: Arena = { ...base, tiles };
-    const blocked = previewAim({
-      arena: walled,
-      shooter,
-      target: { x: 10, y: 2 },
-      weapon: "rifle",
-      authorizedContacts: [],
-    });
+    const blocked = previewAim(
+      {
+        arena: walled,
+        shooter,
+        target: { x: 10, y: 2 },
+        weapon: "rifle",
+        authorizedContacts: [],
+      },
+      ORIGINAL_RULES,
+    );
     expect(blocked).toMatchObject({ status: "sight-blocked", stoppedAt: { x: 8, y: 2 } });
     expect(blocked).not.toHaveProperty("roll");
   });
@@ -61,13 +71,16 @@ describe("authorized firing previews", () => {
     const arena = makeOpenArena(20, 5);
     const shooter = makeRobot("r1", "t1", "rifle", { x: 2, y: 2 }, { scanHeading: "E" });
     const target = { x: 7, y: 2 };
-    const anonymous = previewAim({
-      arena,
-      shooter,
-      target,
-      weapon: "rifle",
-      authorizedContacts: [],
-    });
+    const anonymous = previewAim(
+      {
+        arena,
+        shooter,
+        target,
+        weapon: "rifle",
+        authorizedContacts: [],
+      },
+      ORIGINAL_RULES,
+    );
     expect(anonymous.authorizedContact).toBeNull();
     expect(anonymous.estimates).toHaveLength(3);
     const cover = resolveCover({
@@ -89,15 +102,18 @@ describe("authorized firing previews", () => {
       score,
       threshold: LIVE_FIRE_HIT_THRESHOLDS[score],
     });
-    const authorized = previewAim({
-      arena,
-      shooter,
-      target,
-      weapon: "rifle",
-      authorizedContacts: [
-        { id: "visible", label: "Visible contact", tile: target, posture: "ducking" },
-      ],
-    });
+    const authorized = previewAim(
+      {
+        arena,
+        shooter,
+        target,
+        weapon: "rifle",
+        authorizedContacts: [
+          { id: "visible", label: "Visible contact", tile: target, posture: "ducking" },
+        ],
+      },
+      ORIGINAL_RULES,
+    );
     expect(authorized.authorizedContact?.label).toBe("Visible contact");
     expect(authorized.estimates.map((entry) => entry.posture)).toEqual(["ducking"]);
   });
@@ -110,42 +126,51 @@ describe("authorized firing previews", () => {
     const shooter = makeRobot("r1", "t1", "rifle", { x: 1, y: 2 }, { scanHeading: "E" });
 
     expect(
-      previewAim({
-        arena,
-        shooter,
-        target: { x: 4, y: 2 },
-        weapon: "rifle",
-        authorizedContacts: [],
-        assumedPostures: ["upright"],
-      }).estimates[0],
+      previewAim(
+        {
+          arena,
+          shooter,
+          target: { x: 4, y: 2 },
+          weapon: "rifle",
+          authorizedContacts: [],
+          assumedPostures: ["upright"],
+        },
+        ORIGINAL_RULES,
+      ).estimates[0],
     ).toMatchObject({
       coverClass: 3,
       coverSource: "target-low-wall",
       targetTerrain: "low-wall",
     });
     expect(
-      previewAim({
-        arena,
-        shooter,
-        target: { x: 5, y: 2 },
-        weapon: "rifle",
-        authorizedContacts: [],
-        assumedPostures: ["upright"],
-      }).estimates[0],
+      previewAim(
+        {
+          arena,
+          shooter,
+          target: { x: 5, y: 2 },
+          weapon: "rifle",
+          authorizedContacts: [],
+          assumedPostures: ["upright"],
+        },
+        ORIGINAL_RULES,
+      ).estimates[0],
     ).toMatchObject({
       coverClass: 3,
       coverSource: "adjacent-low-wall",
       targetTerrain: "open",
     });
     expect(
-      previewAim({
-        arena,
-        shooter,
-        target: { x: 6, y: 2 },
-        weapon: "rifle",
-        authorizedContacts: [],
-        assumedPostures: ["upright"],
-      }).estimates[0],
+      previewAim(
+        {
+          arena,
+          shooter,
+          target: { x: 6, y: 2 },
+          weapon: "rifle",
+          authorizedContacts: [],
+          assumedPostures: ["upright"],
+        },
+        ORIGINAL_RULES,
+      ).estimates[0],
     ).toMatchObject({
       coverClass: 4,
       coverSource: "none",
@@ -156,13 +181,16 @@ describe("authorized firing previews", () => {
   it("explains blast weapons without inventing a direct-fire hit score", () => {
     const arena = makeOpenArena(20, 5);
     const shooter = makeRobot("r1", "t1", "missile", { x: 2, y: 2 }, { scanHeading: "E" });
-    const preview = previewAim({
-      arena,
-      shooter,
-      target: { x: 7, y: 2 },
-      weapon: "missile-launcher",
-      authorizedContacts: [],
-    });
+    const preview = previewAim(
+      {
+        arena,
+        shooter,
+        target: { x: 7, y: 2 },
+        weapon: "missile-launcher",
+        authorizedContacts: [],
+      },
+      ORIGINAL_RULES,
+    );
     expect(preview).toMatchObject({ status: "eligible", resolution: "blast", estimates: [] });
   });
 

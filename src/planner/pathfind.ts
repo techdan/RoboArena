@@ -1,6 +1,6 @@
 /** Deterministic eight-direction A* used by the Phase 9 order planner. */
 
-import { ORIGINAL_RULES, type Ruleset } from "../engine/ruleset";
+import type { Ruleset } from "../engine/ruleset";
 import { canTraverse } from "../engine/traversal";
 import type { Arena, Posture, TileCoord } from "../engine/types";
 
@@ -136,7 +136,7 @@ export const findPath = (
   start: TileCoord,
   goal: TileCoord,
   posture: Posture,
-  { movement }: Ruleset = ORIGINAL_RULES,
+  { movement }: Ruleset,
 ): PathResult => {
   if (!isInBounds(arena, goal)) return { kind: "error", reason: "out-of-bounds" };
   const goalTile = tileAt(arena, goal);

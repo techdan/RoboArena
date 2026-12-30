@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Crosshair,
+  Eye,
   Flame,
   Footprints,
   LayoutGrid,
@@ -14,19 +15,19 @@ import {
   PersonStanding,
   Radar,
   ScanEye,
+  SquareMousePointer,
+  TriangleAlert,
   Users,
   X,
   Zap,
   type LucideIcon,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  helpTopicsForTab,
-  type HelpTab,
-  type HelpTopic,
-  type HelpTopicId,
-} from "../../lib/help/content";
+import { helpTopics, type HelpTab, type HelpTopic, type HelpTopicId } from "../../lib/help/content";
+import { NEW_ROOM_RULES, rulesetFor } from "../../lib/setup/rulesChoice";
+import type { RulesChoice } from "../../lib/setup/validate";
 import { BootCampLink } from "./BootCampPrompt";
+import { GuideRules } from "./GuideRules";
 import { SquadComparison } from "./SquadComparison";
 
 const TABS: readonly { readonly id: HelpTab; readonly label: string; readonly icon: LucideIcon }[] =
@@ -34,6 +35,7 @@ const TABS: readonly { readonly id: HelpTab; readonly label: string; readonly ic
     { id: "robots", label: "Robots", icon: Bot },
     { id: "terrain", label: "Terrain", icon: Map },
     { id: "actions", label: "Actions", icon: Footprints },
+    { id: "views", label: "Views", icon: Eye },
     { id: "formations", label: "Formations", icon: Users },
   ];
 
@@ -48,6 +50,13 @@ const TOPIC_ICONS: Readonly<Partial<Record<HelpTopicId, LucideIcon>>> = {
   "action:self-destruct": Flame,
   "action:timeline": Clock,
   "action:lock-orders": Lock,
+  "view:danger": TriangleAlert,
+  "view:coverage": Radar,
+  "view:sight": Eye,
+  "view:tile-details": SquareMousePointer,
+  "view:destroy-chance": Crosshair,
+  "view:blast-warnings": Bomb,
+  "view:last-seen": X,
 };
 
 /** Terrain rows show the tile as it looks in the arena (scripts/capture-terrain-tiles.mjs). */
@@ -73,10 +82,13 @@ function TopicArt({ topic }: { readonly topic: HelpTopic }) {
 
 export function FieldGuideDialog({
   initialTab,
+  rules: chosenRules,
   onClose,
   onTopic,
 }: {
   readonly initialTab: HelpTab;
+  /** Null when no room or match is on screen. */
+  readonly rules: RulesChoice | null;
   readonly onClose: () => void;
   readonly onTopic: (id: HelpTopicId, trigger: HTMLElement) => void;
 }) {
@@ -92,7 +104,9 @@ export function FieldGuideDialog({
     };
   }, []);
   // The robot cards carry everything the robot topics say, so that tab lists no rows.
-  const topics = tab === "robots" ? [] : helpTopicsForTab(tab);
+  const rules = chosenRules ?? NEW_ROOM_RULES;
+  const topics =
+    tab === "robots" ? [] : helpTopics(rulesetFor(rules)).filter((topic) => topic.tab === tab);
   return (
     <dialog
       ref={dialogRef}
@@ -151,7 +165,8 @@ export function FieldGuideDialog({
         ))}
       </div>
       <div className="field-guide-list" role="tabpanel" data-tab={tab}>
-        {tab === "robots" ? <SquadComparison /> : null}
+        <GuideRules rules={rules} chosen={chosenRules !== null} />
+        {tab === "robots" ? <SquadComparison rules={rules} /> : null}
         {topics.length === 0 ? null : (
           <ul className="guide-topics">
             {topics.map((topic) => (

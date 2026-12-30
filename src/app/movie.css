@@ -1,0 +1,771 @@
+/*
+ * The turn movie: the picture and its controls, names and hit results over it,
+ * the recap that follows, and the log. Colours come from the site tokens. Own
+ * robots stand out by value (a light plate among dark ones), not by outlines.
+ */
+
+/* ── Picture and controls ───────────────────────────────────────────────── */
+
+.movie-theater {
+  display: grid;
+  /* Not wider than the page, however long a line of the technical log is. */
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 14px;
+}
+
+.movie-shell.movie-shell-3d {
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* What stands above and below the picture on the page: header, controls, the
+   bar with the next step. The picture gets the rest, so all of it fits. */
+.movie-shell-3d .movie-viewport {
+  --movie-around: 290px;
+
+  width: 100%;
+  height: clamp(300px, calc(100dvh - var(--movie-around)), 1100px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  touch-action: none;
+}
+
+.movie-shell-3d .movie-controls {
+  margin: 0;
+  border-top: 1px solid var(--site-line);
+  padding: 10px 14px;
+}
+
+.movie-controls {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.movie-controls .transport-button {
+  width: 44px;
+  height: 44px;
+}
+
+.movie-controls .speed-button {
+  min-width: 44px;
+  height: 44px;
+  font-size: 13px;
+}
+
+.movie-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.movie-track {
+  position: relative;
+  display: grid;
+  min-width: 90px;
+  flex: 1 1 auto;
+  align-items: center;
+}
+
+.movie-track .movie-scrubber {
+  position: relative;
+  z-index: 1;
+  height: 44px;
+  margin: 0;
+}
+
+/* Where the recap's moments are; the thumb travels half its width inside. */
+.movie-marks {
+  position: absolute;
+  inset: 0 8px;
+  pointer-events: none;
+}
+
+.movie-marks span {
+  position: absolute;
+  top: calc(50% - 13px);
+  width: 3px;
+  height: 7px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--site-flood);
+  opacity: 0.75;
+}
+
+.movie-clock {
+  color: var(--site-flood);
+  font: 700 14px/1 var(--site-mono);
+  white-space: nowrap;
+}
+
+.movie-clock small {
+  color: var(--site-ink-2);
+  font-size: 13px;
+}
+
+.movie-skip {
+  min-height: 44px;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.movie-view-toolbar {
+  right: 10px;
+  top: 10px;
+}
+
+.movie-view-group {
+  border-radius: 12px;
+}
+
+.movie-view-button {
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.movie-shell .graphics-quality-control {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* Buttons over the picture's lower edge: take the camera back, go to the recap. */
+.movie-prompts {
+  position: absolute;
+  z-index: 3;
+  right: 10px;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.movie-prompts .site-button {
+  color: var(--site-ink);
+  background: rgb(11 17 28 / 86%);
+  pointer-events: auto;
+}
+
+.movie-prompts .site-button[data-variant="go"] {
+  color: var(--site-go-ink);
+  background: var(--site-go);
+}
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+
+.movie-card {
+  position: absolute;
+  z-index: 4;
+  bottom: 9%;
+  left: 50%;
+  display: grid;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  justify-items: center;
+  gap: 8px;
+  border-radius: 16px;
+  padding: 18px 28px 16px;
+  color: var(--site-ink);
+  background: rgb(7 11 19 / 78%);
+  text-align: center;
+  transform: translateX(-50%);
+  animation: movie-card-in 260ms ease-out;
+}
+
+.movie-card strong {
+  font: 900 clamp(40px, 5vw, 60px)/0.95 var(--site-display);
+  text-transform: uppercase;
+}
+
+.movie-card p {
+  margin: 0 0 4px;
+  color: var(--site-ink-2);
+  font-size: 15px;
+}
+
+@keyframes movie-card-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.movie-play-card {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  cursor: pointer;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  color: var(--site-ink);
+  background: rgb(7 11 19 / 38%);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.movie-play-card span {
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--site-go-ink);
+  background: var(--site-go);
+}
+
+.movie-play-card:hover span {
+  filter: brightness(1.08);
+}
+
+.movie-play-card:focus-visible {
+  outline: 2px solid var(--site-go);
+  outline-offset: -4px;
+}
+
+/* ── Names, health and what landed ──────────────────────────────────────── */
+
+.movie-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.movie-tag {
+  --tag-team: var(--site-team-red);
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 3px;
+  border-radius: 6px;
+  padding: 3px 7px 4px 10px;
+  color: #f1f3f6;
+  background: linear-gradient(90deg, var(--tag-team) 5px, rgb(17 22 32 / 82%) 5px);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 35%);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.movie-tag[data-team="blue"] {
+  --tag-team: var(--site-team-blue);
+}
+.movie-tag[data-team="green"] {
+  --tag-team: var(--site-team-green);
+}
+.movie-tag[data-team="yellow"] {
+  --tag-team: var(--site-team-yellow);
+}
+
+.movie-tag[data-own] {
+  color: #18202c;
+  background: linear-gradient(90deg, var(--tag-team) 5px, rgb(246 240 228 / 95%) 5px);
+  font-size: 13px;
+}
+
+.movie-tag-short,
+.movie-tag[data-short] .movie-tag-full {
+  display: none;
+}
+
+.movie-tag[data-short] .movie-tag-short {
+  display: inline;
+}
+
+.movie-tag-health {
+  display: block;
+  overflow: hidden;
+  height: 4px;
+  min-width: 26px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 22%);
+}
+
+.movie-tag[data-own] .movie-tag-health {
+  background: rgb(24 32 44 / 20%);
+}
+
+.movie-tag-health > span {
+  display: block;
+  height: 100%;
+  background: #a9c39a;
+  transform-origin: 0 50%;
+}
+
+.movie-tag[data-own] .movie-tag-health > span {
+  background: #4d7a48;
+}
+
+.movie-tag-health[data-band="worn"] > span,
+.movie-tag[data-own] .movie-tag-health[data-band="worn"] > span {
+  background: #c98d35;
+}
+
+.movie-tag-health[data-band="low"] > span,
+.movie-tag[data-own] .movie-tag-health[data-band="low"] > span {
+  background: #c4523f;
+}
+
+/* No room for the words: a sliver of the team's colour still marks the spot. */
+.movie-tag[data-crowded] {
+  opacity: 0.5;
+}
+
+.movie-tag[data-away]::after {
+  content: "off screen";
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.movie-tag[data-down] {
+  animation: movie-tag-gone 500ms 2s forwards;
+}
+
+.movie-tag[data-down] .movie-tag-name {
+  opacity: 0.7;
+  text-decoration: line-through;
+}
+
+.movie-tag[data-down] .movie-tag-health {
+  visibility: hidden;
+}
+
+@keyframes movie-tag-gone {
+  to {
+    opacity: 0;
+  }
+}
+
+.movie-callout {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  color: #fbf3e2;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow:
+    0 1px 2px rgb(10 14 22 / 85%),
+    0 0 9px rgb(10 14 22 / 60%);
+  transform-origin: 50% 100%;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.movie-callout[data-kind="damage"][data-own],
+.movie-callout[data-kind="down"][data-own] {
+  color: #f6b9a4;
+}
+
+.movie-callout[data-kind="miss"],
+.movie-callout[data-kind="blocked"] {
+  color: #d9dee6;
+  font-weight: 700;
+}
+
+/* ── Recap ──────────────────────────────────────────────────────────────── */
+
+.turn-recap {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  color: var(--site-ink);
+  background: rgb(8 12 21 / 93%);
+  animation: movie-card-in 220ms ease-out;
+}
+
+.turn-recap-body {
+  display: grid;
+  overflow: auto;
+  align-content: start;
+  gap: 16px 32px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr);
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 20px 24px 16px;
+  overscroll-behavior: contain;
+}
+
+/* Nothing to list on the left: the robots take the middle of the panel. */
+.turn-recap-body[data-quiet] {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(720px, 100%);
+}
+
+/* What the recap covers should not show through it. */
+.movie-viewport:has(.turn-recap) .movie-overlay {
+  opacity: 0;
+}
+
+.movie-viewport:has(.turn-recap) .movie-view-toolbar {
+  visibility: hidden;
+}
+
+.turn-recap-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  grid-column: 1 / -1;
+}
+
+.turn-recap-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.turn-recap-head h2 {
+  margin: 6px 0 0;
+  font: 800 clamp(26px, 3vw, 36px)/1.05 var(--site-display);
+}
+
+/* Focus lands here when the recap opens; it is a heading, not a control. */
+.site-page .turn-recap-head h2:focus-visible {
+  outline: none;
+}
+
+.turn-recap .site-label {
+  color: var(--site-ink-2);
+  font-size: 12px;
+}
+
+.turn-recap-main,
+.turn-recap-side {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 16px;
+}
+
+.turn-recap-moments,
+.turn-recap-misses {
+  display: grid;
+  margin: 8px 0 0;
+  padding: 0;
+  gap: 6px;
+  list-style: none;
+}
+
+.turn-recap-moments button,
+.turn-recap-misses button {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 7px 12px;
+  background: rgb(255 255 255 / 5%);
+  text-align: left;
+}
+
+.turn-recap-moments button {
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+
+.turn-recap-moments button:hover,
+.turn-recap-misses button:hover,
+.turn-log-lines button:hover {
+  border-color: rgb(238 242 248 / 34%);
+  background: rgb(255 255 255 / 9%);
+}
+
+.turn-recap-moments button:focus-visible,
+.turn-recap-misses button:focus-visible,
+.turn-log button:focus-visible,
+.turn-log summary:focus-visible {
+  outline: 2px solid var(--site-go);
+  outline-offset: 1px;
+}
+
+.turn-recap-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--site-flood);
+  font: 700 14px/1 var(--site-mono);
+}
+
+.turn-recap-what {
+  display: grid;
+  gap: 2px;
+}
+
+.turn-recap-what strong,
+.turn-recap-misses strong {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.turn-recap-moments [data-tone="good"] strong {
+  color: #cfe6b4;
+}
+
+.turn-recap-moments [data-tone="bad"] strong {
+  color: #f6c3b3;
+}
+
+.turn-recap-what small,
+.turn-recap-misses span {
+  color: var(--site-ink-2);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.turn-recap-more,
+.turn-log-empty {
+  margin: 8px 0 0;
+  color: var(--site-ink-2);
+  font-size: 13px;
+}
+
+.turn-recap-robots {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.turn-recap-robots caption {
+  padding-bottom: 6px;
+  text-align: left;
+}
+
+.turn-recap-robots thead th {
+  padding: 0 0 4px;
+  color: var(--site-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.turn-recap-robots th {
+  text-align: left;
+}
+
+.turn-recap-robots tbody th,
+.turn-recap-robots td,
+.turn-recap-robots tfoot th {
+  border-top: 1px solid var(--site-line);
+  padding: 6px 0;
+}
+
+.turn-recap-robots td,
+.turn-recap-robots thead th:not(:first-child) {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.turn-recap-robots tfoot {
+  color: var(--site-ink-2);
+}
+
+.turn-recap-of {
+  color: var(--site-ink-2);
+}
+
+.turn-recap-lost {
+  color: #f6b9a4;
+  font-weight: 700;
+}
+
+.turn-recap-robots [data-lost] th {
+  text-decoration: line-through;
+}
+
+.turn-recap-contacts p {
+  margin: 6px 0 0;
+  color: var(--site-ink-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.turn-recap-contacts strong {
+  color: var(--site-ink);
+  font-weight: 600;
+}
+
+/* ── Log ────────────────────────────────────────────────────────────────── */
+
+.turn-log {
+  border: 1px solid var(--site-line-2);
+  border-radius: 14px;
+  background: rgb(11 17 28 / 94%);
+}
+
+.turn-log > summary {
+  display: flex;
+  min-height: 48px;
+  cursor: pointer;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.turn-log > summary::-webkit-details-marker {
+  display: none;
+}
+
+.turn-log[open] > summary svg {
+  transform: rotate(90deg);
+}
+
+.turn-log-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 10px;
+}
+
+.turn-log-filters button {
+  min-height: 44px;
+  cursor: pointer;
+  border: 1px solid var(--site-line-2);
+  border-radius: 10px;
+  padding: 0 14px;
+  color: var(--site-ink-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.turn-log-filters button[aria-pressed="true"] {
+  border-color: rgb(238 242 248 / 45%);
+  color: var(--site-ink);
+  background: var(--site-deck-2);
+}
+
+.turn-log-empty {
+  padding: 0 14px 14px;
+}
+
+.turn-log-lines {
+  overflow: auto;
+  max-height: 46vh;
+  margin: 0;
+  border-top: 1px solid var(--site-line);
+  padding: 6px;
+  list-style: none;
+}
+
+.turn-log-lines button {
+  display: grid;
+  width: 100%;
+  min-height: 36px;
+  cursor: pointer;
+  align-items: baseline;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 7px 8px;
+  gap: 10px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.turn-log-lines button[aria-current="true"] {
+  background: rgb(255 233 199 / 9%);
+}
+
+.turn-log-lines [data-major] {
+  font-weight: 700;
+}
+
+.turn-log-time {
+  color: var(--site-flood);
+  font: 700 13px/1.4 var(--site-mono);
+}
+
+.turn-technical {
+  border-top: 1px solid var(--site-line);
+  padding: 0 14px;
+}
+
+.turn-technical > summary {
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--site-ink-2);
+  font-size: 13px;
+  line-height: 44px;
+}
+
+.turn-technical p {
+  margin: 0 0 8px;
+  color: var(--site-ink-2);
+  font-size: 13px;
+}
+
+.turn-technical pre {
+  overflow: auto;
+  max-height: 260px;
+  margin: 0 0 14px;
+  font: 12px/1.6 var(--site-mono);
+}
+
+/* ── Smaller screens ────────────────────────────────────────────────────── */
+
+/* One row down to a landscape iPad: a second one would end up under the bar
+   with the next step. */
+@media (max-width: 1100px) {
+  .movie-shell-3d .movie-controls {
+    gap: 9px;
+    padding: 10px 12px;
+  }
+
+  .turn-recap-body {
+    gap: 14px 22px;
+    padding: 16px 18px 12px;
+  }
+}
+
+@media (max-width: 960px) {
+  .movie-controls {
+    flex-wrap: wrap;
+  }
+
+  .movie-track {
+    flex-basis: 220px;
+  }
+}
+
+@media (pointer: coarse) {
+  .turn-log-lines button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .movie-card,
+  .turn-recap {
+    animation: none;
+  }
+
+  .movie-tag[data-down] {
+    animation-duration: 1ms;
+  }
+}

@@ -8,16 +8,9 @@
  * (re-map/setup.md §4, options `+0x1A` bit 0x01).
  */
 
-import { WEAPON_MAX_RANGE } from "./constants.js";
-import { floorEuclideanDistance, isWithinScanCone, scanSightStrength } from "./geometry.js";
-import type {
-  Arena,
-  MatchState,
-  RobotState,
-  TeamState,
-  TileCoord,
-  VisibilityState,
-} from "./types.js";
+import { WEAPON_MAX_RANGE } from "./constants";
+import { floorEuclideanDistance, isWithinScanCone, scanSightStrength } from "./geometry";
+import type { Arena, MatchState, RobotState, TeamState, TileCoord, VisibilityState } from "./types";
 
 /** Enemy ids a Team carries as spotted in rules-revision-2 state. */
 export const spottedEnemyIds = (state: MatchState, teamId: string): ReadonlySet<string> =>

@@ -18,19 +18,20 @@ import {
   SIMULATION_STEP_TICKS,
   TICKS_PER_SECOND,
   ZAP_MAX_SECONDS,
-} from "./constants.js";
-import { resolveBlast, resolveBlastProfile } from "./blast.js";
-import { commandDurationTicks, moveStepDurationTicks, moveStepSize } from "./commandInterpreter.js";
-import { resolveCover } from "./cover.js";
-import { floorEuclideanDistance, isWithinScanCone } from "./geometry.js";
-import { canTraverseTile, isFullSpeedTile } from "./movement.js";
-import { headingTurnSteps, postureChangeSteps } from "./orientation.js";
-import { createRng } from "./rng.js";
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
-import { resolveFire } from "./firing.js";
-import { findScanAndFireTarget } from "./scanAndFire.js";
-import { updateSpotting, type SpottingActivity, type SpottingTeam } from "./spotting.js";
-import { computeVisibility, spottedEnemyIds, visibilityTileKey } from "./visibility.js";
+} from "./constants";
+import { resolveBlast, resolveBlastProfile } from "./blast";
+import { commandDurationTicks, moveStepDurationTicks, moveStepSize } from "./commandInterpreter";
+import { resolveCover } from "./cover";
+import { floorEuclideanDistance, isWithinScanCone } from "./geometry";
+import { canTraverseTile, isFullSpeedTile } from "./movement";
+import { headingTurnSteps, postureChangeSteps } from "./orientation";
+import { createRng } from "./rng";
+import type { Ruleset } from "./ruleset";
+import { resolveFire } from "./firing";
+import { findScanAndFireTarget } from "./scanAndFire";
+import { updateSpotting, type SpottingActivity, type SpottingTeam } from "./spotting";
+import { rulesFor } from "./tunedRules";
+import { computeVisibility, spottedEnemyIds, visibilityTileKey } from "./visibility";
 import {
   explosiveFlightTicks,
   explosiveLanding,
@@ -38,7 +39,7 @@ import {
   scatterGrenade,
   scatterMissile,
   takeDueImpacts,
-} from "./originalTiming.js";
+} from "./originalTiming";
 import type {
   Arena,
   ArmedBomb,
@@ -57,7 +58,7 @@ import type {
   VisibilityState,
   WeaponDefinition,
   WeaponId,
-} from "./types.js";
+} from "./types";
 
 const COMMAND_KINDS: readonly RobotCommandSegment["kind"][] = [
   "deploy",
@@ -98,7 +99,7 @@ export interface ResolveTurnInput {
   readonly state: MatchState;
   readonly orders: TurnOrders;
   readonly seed: string;
-  /** Balance-lab override; omitted, the shipped rules apply. */
+  /** Balance-lab override; omitted, the rules named by the match apply. */
   readonly rules?: Ruleset;
 }
 
@@ -345,7 +346,7 @@ const movementDestinationIsLegal = (
 
 export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
   const { state, orders } = input;
-  const rules = input.rules ?? ORIGINAL_RULES;
+  const rules = input.rules ?? rulesFor(state.config);
   if (orders.turnNumber !== state.turnNumber) {
     return malformed(
       "turn-number",
@@ -1298,6 +1299,10 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
 
   const latestVisibility = new Map<string, VisibilityState>();
   const lastSeenByTeam = new Map<string, Map<string, TileCoord>>();
+  /** Enemies each Team had in sight when their armor ran out. */
+  const seenDestroyed = new Map<string, Set<string>>(
+    state.teams.map((team) => [team.id, new Set()]),
+  );
 
   const snapshotState = (): MatchState => ({
     ...state,
@@ -1323,6 +1328,8 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     if (previous) {
       for (const enemyId of previous) {
         if (next.has(enemyId)) continue;
+        // Still in sight at the last pass, so the Team was shown the fatal hit.
+        if ((robots.get(enemyId)?.hp ?? 0) <= 0) seenDestroyed.get(teamId)?.add(enemyId);
         const lastSeenAt = lastSeen.get(enemyId);
         if (lastSeenAt) emit(tick, { kind: "enemy-lost", teamId, enemyId, lastSeenAt });
       }
@@ -2496,21 +2503,31 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     }
   }
 
+  const { deathsNeedWitness } = rules.lastKnown;
   const nextLastKnownMarkers = new Map<string, readonly LastKnownMarker[]>();
   for (const team of state.teams) {
     const visibility = latestVisibility.get(team.id);
+    /**
+     * A robot the Team no longer has to look for. In the original's rules any
+     * death ends the hunt, which tells the Team about a kill nobody on it saw,
+     * while a kill it does see leaves the marker of an earlier turn standing.
+     */
+    const accountedFor = (enemyId: string): boolean =>
+      deathsNeedWitness
+        ? seenDestroyed.get(team.id)?.has(enemyId) === true
+        : (robots.get(enemyId)?.hp ?? 0) <= 0;
     const markerByEnemy = new Map<string, LastKnownMarker>();
     for (const marker of state.lastKnownMarkers.get(team.id) ?? []) {
       if (
         !visibility?.visibleEnemies.has(marker.enemyId) &&
-        !visibility?.visibleTiles.has(visibilityTileKey(marker.at))
+        !visibility?.visibleTiles.has(visibilityTileKey(marker.at)) &&
+        !(deathsNeedWitness && accountedFor(marker.enemyId))
       ) {
         markerByEnemy.set(marker.enemyId, marker);
       }
     }
     for (const [enemyId, at] of lastSeenByTeam.get(team.id) ?? []) {
-      const enemy = robots.get(enemyId);
-      if (!enemy || enemy.hp <= 0 || visibility?.visibleEnemies.has(enemyId)) continue;
+      if (accountedFor(enemyId) || visibility?.visibleEnemies.has(enemyId)) continue;
       markerByEnemy.set(enemyId, { enemyId, at });
       emit(endTick, { kind: "last-known-marker", teamId: team.id, enemyId, at });
     }

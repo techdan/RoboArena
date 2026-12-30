@@ -1,7 +1,8 @@
 "use client";
 
 import { Crosshair, Minus, Plus } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { Arena, Posture, RobotState, TileCoord, WeaponId } from "../../engine/types";
 import { blastDamagePresentation, fireActionCount } from "../../planner/combatPresentation";
 import { previewAim, type AuthorizedContact, type HitEstimate } from "../../planner/firingHelpers";
@@ -23,6 +24,10 @@ export interface ShotCardProps {
   readonly firingIntervalTicks: number;
   readonly assumedPosture: Posture;
   readonly authorizedContacts: readonly AuthorizedContact[];
+  /** The match's own rules. */
+  readonly rules?: Ruleset;
+  /** What the chosen shots are worth, and who a blast could catch. */
+  readonly facts?: ReactNode;
   readonly onWeapon: (weapon: WeaponId) => void;
   readonly onShots: (shots: number) => void;
   readonly onConfirm: () => void;
@@ -55,18 +60,20 @@ const PLACE_COPY: Readonly<Record<HitEstimate["coverSource"], string>> = {
  * exact numbers for the chosen tile before anything is committed.
  */
 export function ShotCard(props: ShotCardProps) {
-  const { arena, shooter, target, weapon, authorizedContacts } = props;
+  const { arena, shooter, target, weapon, authorizedContacts, rules = ORIGINAL_RULES } = props;
   const preview = useMemo(
     () =>
-      target === null ? null : previewAim({ arena, shooter, target, weapon, authorizedContacts }),
-    [arena, authorizedContacts, shooter, target, weapon],
+      target === null
+        ? null
+        : previewAim({ arena, shooter, target, weapon, authorizedContacts }, rules),
+    [arena, authorizedContacts, rules, shooter, target, weapon],
   );
   const contact = preview?.authorizedContact ?? null;
   const estimate =
     preview?.estimates.find(
       (entry) => entry.posture === (contact === null ? props.assumedPosture : contact.posture),
     ) ?? preview?.estimates[0];
-  const blast = blastDamagePresentation(weapon);
+  const blast = blastDamagePresentation(weapon, rules);
   const count = fireActionCount(weapon, props.shots);
   const seconds = (props.shots * props.firingIntervalTicks) / 60;
   const eligible = preview?.status === "eligible";
@@ -174,6 +181,7 @@ export function ShotCard(props: ShotCardProps) {
           )}
         </>
       )}
+      {props.facts}
       <p className="order-card-cost">
         {seconds.toFixed(1)}s ·{" "}
         {props.ammo === "unlimited" ? "unlimited ammo" : `${props.ammo} left`}

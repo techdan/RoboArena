@@ -1,42 +1,44 @@
 "use client";
 
-import { Check, Clipboard, Home, Link2, LockKeyhole, Play } from "lucide-react";
+import { Check, Clipboard, Home, Link2, LockKeyhole, LogOut, Play, Share2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { PROTOCOL_VERSION, type PublicRoom, type ServerMessage } from "../../lib/net/protocol";
-import {
-  forgetRoom,
-  rememberMatch,
-  rememberRoom,
-  requestId,
-  roomToken,
-  RoomSocket,
-} from "../../lib/net/client";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import type { RoomSnapshotMessage } from "../../lib/net/protocol";
+import type { ConnectionStatus } from "../../lib/net/roomConnection";
+import { leaveLobbyPoints } from "../../lib/presentation/matchNotices";
 import { ROBOTS_PER_TEAM_BY_LENGTH } from "../../engine/constants";
 import type { Arena } from "../../engine/types";
 import { ARENA_CATALOG, ARENA_TOWNS, arenaCatalogEntry, loadArena } from "../../lib/arenas";
 import { terrainCounts, type Corner } from "../../lib/presentation/arenaSchematic";
 import {
   arenaThemeSchema,
-  configForLength,
-  DEFAULT_ARENA_FOR_LENGTH,
   DEFAULT_ARENA_THEME_ID,
+  roomCodeSchema,
   roomConfigSchema,
   HOME_CORNER_LABELS,
   HOME_SLOTS,
+  RULES_CHOICES,
+  withGameLength,
   type PlayerColor,
   type RoomConfig,
 } from "../../lib/setup/validate";
+import { roomRulesChoice, RULES_DETAILS } from "../../lib/setup/rulesChoice";
 import { ARENA_THEME_ORDER, ARENA_THEMES } from "../../renderer3d/themes";
+import { ConfirmPanel } from "../match/ConfirmPanel";
+import { MatchNoticeToast } from "../match/MatchNoticeToast";
+import { SeatDevices } from "../match/SeatDevices";
+import { copyText, shareLink, usesShareSheet } from "../match/share";
 import { ArenaSchematic, type SchematicHome } from "../site/ArenaSchematic";
-import { ResetLocalData } from "../site/ResetLocalData";
+import { MessagePage } from "../site/MessagePage";
 import { RoomCode } from "../site/RoomCode";
 import { SiteHeader } from "../site/SiteHeader";
+import { SoundControl } from "../sound/SoundControl";
 import { TeamColorPicker } from "../site/TeamColorPicker";
+import { ClaimSeat } from "./ClaimSeat";
 import { OpenSeat, TeamRow } from "./TeamRow";
+import { useRoom } from "./useRoom";
 import { BootCampLink, BootCampPrompt } from "../help/BootCampPrompt";
-import { FieldGuideButton } from "../help/HelpProvider";
+import { FieldGuideButton, useHelpRules } from "../help/HelpProvider";
 
 const FORMATION_ORDER: readonly RoomConfig["formation"][] = ["beginner", "standard"];
 const GAME_LENGTHS = ["melee", "battle"] as const;
@@ -59,145 +61,148 @@ const LENGTH_LABELS: Readonly<Record<(typeof GAME_LENGTHS)[number], string>> = {
   battle: "Battle",
 };
 
-const CONNECTION_LABELS = {
+const CONNECTION_LABELS: Readonly<
+  Record<ConnectionStatus, { readonly text: string; readonly tone: string }>
+> = {
   connecting: { text: "Connecting", tone: "muted" },
-  connected: { text: "Live", tone: "live" },
-  resumed: { text: "Reconnected", tone: "live" },
+  live: { text: "Live", tone: "live" },
   retrying: { text: "Reconnecting", tone: "rail" },
-  "incompatible-protocol": { text: "Update needed", tone: "danger" },
-} as const;
+  outdated: { text: "Update needed", tone: "danger" },
+};
 
 const hexColor = (value: number): string => `#${value.toString(16).padStart(6, "0")}`;
 
 export function RoomSetup({ code }: { readonly code: string }) {
-  const router = useRouter();
-  const socketRef = useRef<RoomSocket | undefined>(undefined);
-  const tokenRef = useRef<string | undefined>(undefined);
-  const [room, setRoom] = useState<PublicRoom>();
-  const [selfPlayerId, setSelfPlayerId] = useState<string>();
-  const [token, setToken] = useState<string>();
-  const [needsJoin, setNeedsJoin] = useState(false);
-  const [name, setName] = useState("Azure Unit");
-  const [color, setColor] = useState<PlayerColor>("blue");
+  const lobby = useRoom(code);
+  const { view, status, error, busy, offeredSeatCode, hasSeat, actions } = lobby;
+  const opening = view.kind === "opening" || (view.kind === "lobby" && isStarted(view.snapshot));
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!opening) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), SLOW_REJOIN_MS);
+    return () => clearTimeout(timer);
+  }, [opening]);
+
+  if (view.kind === "missing") {
+    return (
+      <MessagePage
+        eyebrow={
+          <p className="site-label" data-tone="rail">
+            {roomCodeSchema.safeParse(code).success ? `Room ${code}` : "Room link"}
+          </p>
+        }
+        title="There is no room with this code"
+        text="The code may have a typing mistake, or the room was closed. Check it with whoever sent it, or open a room of your own."
+        actions={
+          <Link className="site-button" data-variant="go" data-size="lg" href="/">
+            <Home size={16} aria-hidden="true" /> Create or join a room
+          </Link>
+        }
+      />
+    );
+  }
+  if (offeredSeatCode !== undefined || view.kind === "claim") {
+    return (
+      <ClaimSeat
+        code={code}
+        offeredSeatCode={offeredSeatCode}
+        hasSeat={hasSeat}
+        error={error}
+        busy={busy}
+        onJoin={(name, color) => void actions.join(name, color)}
+        onOpenSeat={(seatCode) => void actions.openSeat(seatCode)}
+        onDismissSeatCode={actions.dismissSeatCode}
+      />
+    );
+  }
+  if (view.kind === "opening" || isStarted(view.snapshot)) {
+    return (
+      <main className="site-page site-center-page">
+        <div className="site-center">
+          <div className="site-loader" role="status">
+            <p className="site-label">
+              {view.kind === "opening" ? "Opening your seat" : "Opening the match"}
+            </p>
+            <RoomCode code={code} />
+            <span className="site-scan" aria-hidden="true" />
+            <p className="site-fine">
+              {view.kind !== "opening"
+                ? "The match is on. Loading the arena…"
+                : slow
+                  ? "The game server has not answered yet. This page keeps trying, and your seat is safe."
+                  : "Your seat is saved in this browser."}
+            </p>
+            {error === undefined ? null : (
+              <p className="site-alert" role="alert">
+                {error}
+              </p>
+            )}
+            {slow || error !== undefined ? (
+              <Link className="site-button" href="/">
+                <Home size={15} aria-hidden="true" /> Back to home
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      </main>
+    );
+  }
+  return (
+    <>
+      {lobby.notice === null ? null : (
+        <MatchNoticeToast
+          notice={lobby.notice}
+          planning={false}
+          busy={busy}
+          onRetry={lobby.dismissNotice}
+          onDismiss={lobby.dismissNotice}
+        />
+      )}
+      <Lobby
+        code={code}
+        snapshot={view.snapshot}
+        status={status}
+        error={error}
+        busy={busy}
+        usedCode={lobby.usedCode}
+        actions={actions}
+      />
+    </>
+  );
+}
+
+const isStarted = (snapshot: RoomSnapshotMessage): boolean =>
+  snapshot.room.phase === "active" && snapshot.room.matchId !== undefined;
+
+function Lobby({
+  code,
+  snapshot,
+  status,
+  error,
+  busy,
+  usedCode,
+  actions,
+}: {
+  readonly code: string;
+  readonly snapshot: RoomSnapshotMessage;
+  readonly status: ConnectionStatus;
+  readonly error: string | undefined;
+  readonly busy: boolean;
+  readonly usedCode: string | undefined;
+  readonly actions: ReturnType<typeof useRoom>["actions"];
+}) {
+  const { room, selfPlayerId } = snapshot;
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editColor, setEditColor] = useState<PlayerColor>("red");
-  const [error, setError] = useState<string>();
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const [slowRejoin, setSlowRejoin] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [shareStatus, setShareStatus] = useState("");
   const [arena, setArena] = useState<Arena>();
-  const [connectionStatus, setConnectionStatus] = useState<
-    "connecting" | "connected" | "retrying" | "resumed" | "incompatible-protocol"
-  >("connecting");
 
-  const handleMessage = useCallback(
-    (message: ServerMessage) => {
-      if (message.kind === "ProtocolError") {
-        if (message.code === "UNAUTHORIZED") {
-          forgetRoom(code);
-          tokenRef.current = undefined;
-          setToken(undefined);
-          setRoom(undefined);
-          setSelfPlayerId(undefined);
-          setNeedsJoin(true);
-          setError("That saved seat is no longer valid. Join the room again to claim a seat.");
-          return;
-        }
-        setError(message.message);
-        return;
-      }
-      if (message.kind !== "RoomSnapshot") return;
-      setRoom(message.room);
-      setSelfPlayerId(message.selfPlayerId);
-      setError(undefined);
-      if (message.participantToken !== undefined) {
-        rememberRoom(message.room.code, message.participantToken);
-        tokenRef.current = message.participantToken;
-        setToken(message.participantToken);
-        setNeedsJoin(false);
-      }
-    },
-    [code],
-  );
-
-  useEffect(() => {
-    const socket = new RoomSocket({ code });
-    socketRef.current = socket;
-    const unsubscribe = socket.subscribe(handleMessage);
-    let disposed = false;
-    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-    let reconnectDelay = 500;
-    let incompatibleProtocol = false;
-    let connectedBefore = false;
-    const storedToken = roomToken(code);
-    tokenRef.current = storedToken ?? undefined;
-    if (storedToken === null) setNeedsJoin(true);
-    else setToken(storedToken);
-
-    const connect = () => {
-      void socket.connect().catch((caught: unknown) => {
-        if (disposed) return;
-        setConnectionStatus("retrying");
-        setError(caught instanceof Error ? caught.message : "Connection failed.");
-        scheduleReconnect();
-      });
-    };
-    const scheduleReconnect = () => {
-      if (disposed || reconnectTimer !== undefined) return;
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = undefined;
-        connect();
-      }, reconnectDelay);
-      reconnectDelay = Math.min(reconnectDelay * 2, 5_000);
-    };
-    const unsubscribeConnection = socket.subscribeConnection((isConnected) => {
-      if (!isConnected) {
-        if (incompatibleProtocol) return;
-        setConnectionStatus("retrying");
-        if (!disposed) setError("Connection lost. Reconnecting…");
-        scheduleReconnect();
-        return;
-      }
-      setConnectionStatus(connectedBefore ? "resumed" : "connected");
-      connectedBefore = true;
-      reconnectDelay = 500;
-      const activeToken = tokenRef.current;
-      if (activeToken === undefined) return;
-      void socket
-        .send({
-          version: PROTOCOL_VERSION,
-          requestId: requestId(),
-          kind: "ResumeRoom",
-          code,
-          token: activeToken,
-        })
-        .catch((caught) =>
-          setError(caught instanceof Error ? caught.message : "Connection failed."),
-        );
-    });
-    const unsubscribeProtocolError = socket.subscribeProtocolError((caught) => {
-      incompatibleProtocol = true;
-      setConnectionStatus("incompatible-protocol");
-      setError(caught.message);
-    });
-    connect();
-    return () => {
-      disposed = true;
-      if (reconnectTimer !== undefined) clearTimeout(reconnectTimer);
-      unsubscribe();
-      unsubscribeConnection();
-      unsubscribeProtocolError();
-      socket.close();
-    };
-  }, [code, handleMessage]);
-
-  useEffect(() => {
-    if (room?.phase !== "active" || room.matchId === undefined) return;
-    rememberMatch(room.matchId, room.code);
-    router.push(`/match/${room.matchId}/edit`);
-  }, [room, router]);
-
-  const selfPlayer = room?.players.find((player) => player.id === selfPlayerId);
+  const selfPlayer = room.players.find((player) => player.id === selfPlayerId);
   useEffect(() => {
     if (selfPlayer === undefined || editing) return;
     setEditName(selfPlayer.name);
@@ -210,24 +215,13 @@ export function RoomSetup({ code }: { readonly code: string }) {
   }, [selfPlayer?.ready]);
 
   useEffect(() => {
-    if (copyStatus === "idle") return;
-    const timer = setTimeout(() => setCopyStatus("idle"), 2000);
+    if (shareStatus === "") return;
+    const timer = setTimeout(() => setShareStatus(""), 4000);
     return () => clearTimeout(timer);
-  }, [copyStatus]);
+  }, [shareStatus]);
 
-  const waitingForRoom = room === undefined || selfPlayerId === undefined || token === undefined;
+  const arenaName = room.config.arenaName;
   useEffect(() => {
-    if (!waitingForRoom || needsJoin) {
-      setSlowRejoin(false);
-      return;
-    }
-    const timer = setTimeout(() => setSlowRejoin(true), SLOW_REJOIN_MS);
-    return () => clearTimeout(timer);
-  }, [needsJoin, waitingForRoom]);
-
-  const arenaName = room?.config.arenaName;
-  useEffect(() => {
-    if (arenaName === undefined) return;
     let cancelled = false;
     void loadArena(arenaName).then((loaded) => {
       if (!cancelled) setArena(loaded);
@@ -237,12 +231,12 @@ export function RoomSetup({ code }: { readonly code: string }) {
     };
   }, [arenaName]);
 
-  const players = room?.players;
+  const players = room.players;
   const schematicHomes = useMemo(() => {
     const homes: Partial<Record<Corner, SchematicHome>> = {};
     for (const slot of HOME_SLOTS) {
       const corner = HOME_CORNER_LABELS[slot] as Corner;
-      const occupant = players?.find((player) => player.homeSlot === slot);
+      const occupant = players.find((player) => player.homeSlot === slot);
       homes[corner] =
         occupant === undefined
           ? {}
@@ -255,199 +249,103 @@ export function RoomSetup({ code }: { readonly code: string }) {
     return homes;
   }, [players, selfPlayerId]);
 
-  const copyText = async (text: string) => {
-    try {
-      if (navigator.clipboard?.writeText !== undefined) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        // Clipboard API is unavailable outside a secure context (e.g. a plain
-        // http:// LAN address during device testing). Fall back to the
-        // legacy select-and-copy technique so the invite link still copies.
-        const textarea = document.createElement("textarea");
-        textarea.value = text;
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-      }
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("failed");
-    }
-  };
-
-  const send = (message: Parameters<RoomSocket["send"]>[0]) => {
-    setError(undefined);
-    void socketRef.current
-      ?.send(message)
-      .catch((caught) => setError(caught instanceof Error ? caught.message : "Connection failed."));
-  };
-
-  const join = (event: FormEvent) => {
-    event.preventDefault();
-    send({
-      version: PROTOCOL_VERSION,
-      requestId: requestId(),
-      kind: "JoinRoom",
-      code,
-      name,
-      color,
-    });
-  };
-
-  if (needsJoin) {
-    return (
-      <main className="site-page site-center-page">
-        <div className="site-hero" data-blur="true" aria-hidden="true">
-          <div className="site-hero-image" />
-        </div>
-        <SiteHeader>
-          <BootCampLink returnTo={`/room/${code}`} />
-          <FieldGuideButton />
-        </SiteHeader>
-        <div className="site-center">
-          <section className="site-panel site-claim" aria-labelledby="claim-title">
-            <p className="site-label" data-tone="rail">
-              You’re invited
-            </p>
-            <RoomCode code={code} />
-            <h1 id="claim-title" className="site-display site-claim-title">
-              Claim your seat
-            </h1>
-            <form className="site-claim-form" onSubmit={join}>
-              <div className="site-field">
-                <label className="site-label" htmlFor="claim-team-name">
-                  Team name
-                </label>
-                <input
-                  id="claim-team-name"
-                  className="site-input"
-                  name="team-name"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={name}
-                  maxLength={24}
-                  onChange={(event) => setName(event.currentTarget.value)}
-                  required
-                />
-              </div>
-              <TeamColorPicker value={color} onChange={setColor} />
-              {error === undefined ? null : (
-                <div className="site-claim-error">
-                  <p className="site-alert" role="alert">
-                    {error}
-                  </p>
-                  <ResetLocalData />
-                </div>
-              )}
-              <button className="site-button" data-variant="go" data-size="lg" type="submit">
-                Join room
-              </button>
-              <p className="site-fine">
-                Seats stay open until the host starts the match. Up to four teams can play.
-              </p>
-            </form>
-          </section>
-        </div>
-      </main>
-    );
-  }
-
-  if (waitingForRoom) {
-    return (
-      <main className="site-page site-center-page">
-        <div className="site-center">
-          <div className="site-loader" role="status">
-            <p className="site-label">Rejoining room</p>
-            <RoomCode code={code} />
-            <span className="site-scan" aria-hidden="true" />
-            <p className="site-fine">Restoring your seat from this browser…</p>
-            {error === undefined ? null : (
-              <p className="site-alert" role="alert">
-                {error}
-              </p>
-            )}
-            {slowRejoin || error !== undefined ? (
-              <Link className="site-button" href="/">
-                <Home size={15} aria-hidden="true" /> Back to home
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      </main>
-    );
-  }
-
   const self = room.players.find((player) => player.id === selfPlayerId)!;
   const isHost = self.isHost;
   const readyCount = room.players.filter((player) => player.ready).length;
+  const full = room.players.length === 4;
+  const stillOpen = full ? "" : " Players can still join.";
   const allReady = room.players.length >= 2 && readyCount === room.players.length;
   const openSeats = Math.max(0, SEAT_COUNT - room.players.length);
-  const inviteUrl =
-    typeof window === "undefined" ? `/room/${code}` : `${window.location.origin}/room/${code}`;
+  const otherNames = room.players
+    .filter((player) => player.id !== selfPlayerId)
+    .map((player) => player.name);
   const theme = room.config.arenaTheme ?? DEFAULT_ARENA_THEME_ID;
-  const connection = CONNECTION_LABELS[connectionStatus];
+  const rules = roomRulesChoice(room.config);
+  useHelpRules(rules);
+  const connection = CONNECTION_LABELS[status];
   const counts = arena === undefined ? undefined : terrainCounts(arena);
   const catalogEntry = arenaCatalogEntry(room.config.arenaName);
 
   const updateConfig = (config: RoomConfig) =>
-    send({
-      version: PROTOCOL_VERSION,
-      requestId: requestId(),
-      kind: "UpdateConfig",
-      code,
-      token,
-      config,
-    });
+    void actions.change({ kind: "UpdateConfig", config });
   const claimCorner = (slot: (typeof HOME_SLOTS)[number]) => {
-    if (self.ready) return;
-    send({
-      version: PROTOCOL_VERSION,
-      requestId: requestId(),
-      kind: "SetHomeSlot",
-      code,
-      token,
-      homeSlot: slot,
-    });
+    if (!self.ready) void actions.change({ kind: "SetHomeSlot", homeSlot: slot });
   };
   const saveTeam = (event: FormEvent) => {
     event.preventDefault();
-    if (editName !== self.name || editColor !== self.color) {
-      send({
-        version: PROTOCOL_VERSION,
-        requestId: requestId(),
-        kind: "UpdatePlayer",
-        code,
-        token,
-        name: editName,
-        color: editColor,
-      });
+    if (editName === self.name && editColor === self.color) {
+      setEditing(false);
+      return;
     }
-    setEditing(false);
+    // Stay in the editor if the name or colour is refused, so the reason makes sense.
+    void actions
+      .change({ kind: "UpdatePlayer", name: editName, color: editColor })
+      .then((saved) => setEditing(!saved));
+  };
+  const invite = async () => {
+    const result = await shareLink({
+      title: "RoboArena",
+      text: `Join my RoboArena match. Room code ${code}`,
+      url: `${window.location.origin}/room/${code}`,
+    });
+    if (result === "copied") setShareStatus("Link copied. Paste it to whoever should play.");
+    if (result === "failed") setShareStatus(`Couldn’t copy the link. Share the code ${code}.`);
   };
 
   const dockMessage =
     room.players.length < 2
-      ? "A match needs at least two teams. Share the code; players can join any time before the start."
+      ? "Next: share the link. A match needs at least two teams, and players can join any time before the start."
       : allReady
         ? isHost
-          ? "Everyone seated is ready. Start now, or wait for more players to join."
-          : "Everyone seated is ready. The host can start the match."
-        : isHost
-          ? "You can start once everyone seated is ready. Players can still join."
-          : "The host starts once everyone seated is ready. Players can still join.";
+          ? full
+            ? "Everyone is ready. You can start the match."
+            : "Everyone seated is ready. Start now, or leave the room open for more players."
+          : "Everyone seated is ready. The match opens here by itself when the host starts it."
+        : self.ready
+          ? isHost
+            ? `You can start once everyone seated is ready.${stillOpen}`
+            : "You are set. The match opens here by itself when the host starts it, and you can close this page until then."
+          : `Next: check your team and corner, then ready up.${stillOpen}`;
 
   return (
     <main className="site-page site-lobby">
       <SiteHeader rail>
         <BootCampLink returnTo={`/room/${code}`} />
         <FieldGuideButton />
+        <SeatDevices
+          roomCode={code}
+          usedCode={usedCode}
+          onCreateCode={actions.createSeatCode}
+          onSignOutOthers={actions.signOutOtherDevices}
+        />
         <Link className="site-button" data-variant="ghost" href="/">
           <Home size={15} aria-hidden="true" /> Home
         </Link>
+        <button
+          type="button"
+          className="site-button"
+          data-variant="ghost"
+          aria-expanded={leaving}
+          onClick={() => setLeaving(true)}
+        >
+          <LogOut size={15} aria-hidden="true" /> Leave room…
+        </button>
+        <SoundControl />
       </SiteHeader>
+
+      {leaving ? (
+        <div className="room-leave">
+          <ConfirmPanel
+            title={otherNames.length === 0 ? "Close this room?" : "Leave this room?"}
+            points={leaveLobbyPoints({ isHost, otherNames })}
+            confirmLabel={otherNames.length === 0 ? "Close room" : "Leave room"}
+            tone="danger"
+            busy={busy}
+            onCancel={() => setLeaving(false)}
+            onConfirm={() => void actions.leave()}
+          />
+        </div>
+      ) : null}
 
       <div className="site-lobby-prompt">
         <BootCampPrompt returnTo={`/room/${code}`} />
@@ -456,26 +354,49 @@ export function RoomSetup({ code }: { readonly code: string }) {
       <section className="site-lobby-head" aria-labelledby="lobby-title">
         <div className="site-field">
           <h1 id="lobby-title" className="site-label">
-            Private room
+            {room.rematch === true ? "Rematch room" : "Private room"}
           </h1>
           <RoomCode code={code} />
         </div>
         <div className="site-lobby-share">
-          <p>Send the code or invite link. Players can join until the host starts.</p>
+          <p>
+            {full
+              ? "Every seat is taken. If one frees up, anyone with the link can take it."
+              : room.rematch === true
+                ? "Everyone from the last match sees an invitation on its results page. Others can join with the link."
+                : "Anyone with the link can join until the host starts."}
+          </p>
           <div className="site-lobby-share-actions">
-            <button type="button" className="site-button" onClick={() => void copyText(inviteUrl)}>
-              <Link2 size={15} aria-hidden="true" /> Copy invite link
+            <button
+              type="button"
+              className="site-button"
+              {...(room.players.length < 2 ? { "data-variant": "go" } : {})}
+              onClick={() => void invite()}
+            >
+              {usesShareSheet() ? (
+                <>
+                  <Share2 size={15} aria-hidden="true" /> Send invite link
+                </>
+              ) : (
+                <>
+                  <Link2 size={15} aria-hidden="true" /> Copy invite link
+                </>
+              )}
             </button>
             <button
               type="button"
               className="site-button"
               data-variant="ghost"
-              onClick={() => void copyText(code)}
+              onClick={() =>
+                void copyText(code).then((copied) =>
+                  setShareStatus(copied ? "Code copied." : `Couldn’t copy. The code is ${code}.`),
+                )
+              }
             >
               <Clipboard size={15} aria-hidden="true" /> Copy code
             </button>
             <span className="site-fine" role="status">
-              {copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Couldn't copy" : ""}
+              {shareStatus}
             </span>
           </div>
         </div>
@@ -495,7 +416,14 @@ export function RoomSetup({ code }: { readonly code: string }) {
             player={player}
             isSelf={player.id === selfPlayerId}
             editing={player.id === selfPlayerId && editing}
-            {...(player.id === selfPlayerId ? { onEdit: () => setEditing(true) } : {})}
+            {...(player.id === selfPlayerId
+              ? { onEdit: () => setEditing(true) }
+              : isHost
+                ? {
+                    onRemove: () =>
+                      void actions.change({ kind: "RemovePlayer", playerId: player.id }),
+                  }
+                : {})}
           >
             <form className="site-seat-editor" onSubmit={saveTeam}>
               <label className="site-label" htmlFor="lobby-team-name">
@@ -632,8 +560,8 @@ export function RoomSetup({ code }: { readonly code: string }) {
             </fieldset>
             <p className="site-fine">
               {self.ready
-                ? "Click Ready to change your corner."
-                : "Pick a corner here or on the map. Taking a held corner swaps seats with its owner."}
+                ? "Press Ready below to change your corner."
+                : "Your robots start from this corner. Pick one here or on the map. If another team has it, you swap."}
             </p>
           </div>
         </section>
@@ -649,17 +577,8 @@ export function RoomSetup({ code }: { readonly code: string }) {
                   className="site-option"
                   aria-pressed={room.config.gameLength === gameLength}
                   onClick={() => {
-                    if (room.config.gameLength === gameLength) return;
-                    // Keep a map the host picked; follow the classic pairing otherwise.
-                    const keepArena =
-                      room.config.arenaName !== DEFAULT_ARENA_FOR_LENGTH[room.config.gameLength];
-                    const next = configForLength(gameLength);
-                    updateConfig({
-                      ...next,
-                      arenaName: keepArena ? room.config.arenaName : next.arenaName,
-                      formation: room.config.formation,
-                      arenaTheme: room.config.arenaTheme ?? DEFAULT_ARENA_THEME_ID,
-                    });
+                    if (room.config.gameLength !== gameLength)
+                      updateConfig(withGameLength(room.config, gameLength));
                   }}
                 >
                   <strong>{LENGTH_LABELS[gameLength]}</strong>
@@ -684,6 +603,25 @@ export function RoomSetup({ code }: { readonly code: string }) {
                 >
                   <strong>{FORMATION_LABELS[formation].name}</strong>
                   <span>{FORMATION_LABELS[formation].tagline}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="site-fieldset" disabled={!isHost}>
+            <legend className="site-label">Rules</legend>
+            <div className="site-options" data-columns="2">
+              {RULES_CHOICES.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className="site-option"
+                  aria-pressed={rules === choice}
+                  onClick={() => {
+                    if (rules !== choice) updateConfig({ ...room.config, rules: choice });
+                  }}
+                >
+                  <strong>{RULES_DETAILS[choice].name}</strong>
+                  <span>{RULES_DETAILS[choice].summary}</span>
                 </button>
               ))}
             </div>
@@ -724,7 +662,7 @@ export function RoomSetup({ code }: { readonly code: string }) {
           {isHost ? null : (
             <p className="site-fine site-lock-note">
               <LockKeyhole size={13} aria-hidden="true" />
-              The host sets the match. Changes appear here live.
+              The host chooses these. Changes show here at once.
             </p>
           )}
         </section>
@@ -735,7 +673,11 @@ export function RoomSetup({ code }: { readonly code: string }) {
           <p className="site-alert" role="alert">
             {error}
           </p>
-          {connectionStatus === "incompatible-protocol" ? <ResetLocalData /> : null}
+          {status === "outdated" ? (
+            <button type="button" className="site-button" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -752,28 +694,20 @@ export function RoomSetup({ code }: { readonly code: string }) {
           {dockMessage}
         </p>
         <span className="site-fine site-dock-rules">
-          Survival · {room.config.turnLengthSeconds}s turns
+          Last team standing wins · {RULES_DETAILS[rules].name} rules ·{" "}
+          {room.config.turnLengthSeconds}-second turns
         </span>
         <button
           type="button"
           className="site-button"
           data-size="lg"
           {...(self.ready ? {} : { "data-variant": "go" })}
-          onClick={() =>
-            send({
-              version: PROTOCOL_VERSION,
-              requestId: requestId(),
-              kind: "SetReady",
-              code,
-              token,
-              ready: !self.ready,
-            })
-          }
+          onClick={() => void actions.change({ kind: "SetReady", ready: !self.ready })}
         >
           {self.ready ? (
             <>
               <Check size={16} aria-hidden="true" />
-              Ready · click to change
+              Ready · change
             </>
           ) : (
             "Ready up"
@@ -787,15 +721,7 @@ export function RoomSetup({ code }: { readonly code: string }) {
             data-size="lg"
             disabled={!allReady}
             aria-describedby="lobby-dock-status"
-            onClick={() =>
-              send({
-                version: PROTOCOL_VERSION,
-                requestId: requestId(),
-                kind: "StartMatch",
-                code,
-                token,
-              })
-            }
+            onClick={() => void actions.change({ kind: "StartMatch" })}
           >
             <Play size={15} className="fill-current" aria-hidden="true" />
             Start match

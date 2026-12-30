@@ -2,10 +2,10 @@
  * Exact explosive base/mask rolls and Euclidean falloff (RE §7).
  */
 
-import { floorEuclideanDistance } from "./geometry.js";
-import type { Rng } from "./rng.js";
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
-import type { CoverClass, TileCoord, WeaponDefinition } from "./types.js";
+import { floorEuclideanDistance } from "./geometry";
+import type { Rng } from "./rng";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+import type { CoverClass, TileCoord, WeaponDefinition } from "./types";
 
 export interface BlastTarget {
   readonly robotId: string;

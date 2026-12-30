@@ -2,14 +2,16 @@
 
 import { createHmac, randomBytes } from "node:crypto";
 import type { ServerMessage } from "../src/lib/net/protocol.js";
+import { TurnCache, decodeRoom, decodeTurn, encodeRoom, encodeTurn } from "./roomCodec.js";
 import type { RoomRecord } from "./rooms.js";
 import {
   ROOM_SCHEMA_SQL,
   decodeStored,
   encodeStored,
-  withoutIssuedToken,
+  storedReply,
   type LockOrdersInput,
   type RoomStore,
+  type StoredReply,
 } from "./store.js";
 
 type SqlValue = string | number | null;
@@ -28,6 +30,7 @@ export interface SqlExecutor {
 export class SqlRoomStorage implements RoomStore {
   readonly #sql: SqlExecutor;
   readonly #idempotencySecret: string;
+  readonly #turns = new TurnCache();
 
   constructor(sql: SqlExecutor) {
     this.#sql = sql;
@@ -48,20 +51,69 @@ export class SqlRoomStorage implements RoomStore {
 
   loadRoom(code: string): RoomRecord | undefined {
     const row = this.#sql.exec("SELECT data_json FROM rooms WHERE code = ?", code).toArray()[0];
-    return row === undefined ? undefined : decodeStored<RoomRecord>(String(row["data_json"]));
+    if (row === undefined) return undefined;
+    return decodeRoom(String(row["data_json"]), (count, arena) =>
+      this.#turns.read(code, count, () =>
+        this.#sql
+          .exec(
+            "SELECT data_json FROM match_turns WHERE room_code = ? ORDER BY turn_number LIMIT ?",
+            code,
+            count,
+          )
+          .toArray()
+          .map((turn) => decodeTurn(String(turn["data_json"]), arena)),
+      ),
+    );
   }
 
+  /**
+   * Runs without an await, so Cloudflare commits all of it or none of it. Turn
+   * rows still go first: if a later statement throws, the old room row stays in
+   * charge and simply does not count them.
+   */
   saveRoom(room: RoomRecord): void {
+    const match = room.match;
+    if (match !== undefined) {
+      const committed = Number(
+        this.#sql
+          .exec(
+            "SELECT json_extract(data_json, '$.match.turnCount') AS turns FROM rooms WHERE code = ?",
+            room.code,
+          )
+          .toArray()[0]?.["turns"] ?? 0,
+      );
+      for (const turn of match.turns.slice(committed)) {
+        this.#sql.exec(
+          "INSERT OR REPLACE INTO match_turns (room_code, turn_number, data_json) VALUES (?, ?, ?)",
+          room.code,
+          turn.turnNumber,
+          encodeTurn(turn, match.initialState.arena),
+        );
+      }
+    }
     this.#sql.exec(
       `INSERT INTO rooms (code, data_json, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(code) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`,
       room.code,
-      encodeStored(room),
+      encodeRoom(room),
       new Date().toISOString(),
     );
+    if (match !== undefined) this.#turns.remember(room.code, [...match.turns]);
   }
 
-  getRequestResult(principal: string, requestId: string): ServerMessage | undefined {
+  deleteRoom(code: string): void {
+    this.#sql.exec("DELETE FROM match_turns WHERE room_code = ?", code);
+    this.#sql.exec("DELETE FROM locked_orders WHERE room_code = ?", code);
+    this.#sql.exec("DELETE FROM rooms WHERE code = ?", code);
+    this.#turns.forget(code);
+  }
+
+  /** Drop decoded history after a save that did not commit. */
+  protected forgetTurns(code: string): void {
+    this.#turns.forget(code);
+  }
+
+  getRequestResult(principal: string, requestId: string): StoredReply | undefined {
     const row = this.#sql
       .exec(
         "SELECT response_json FROM request_results WHERE principal = ? AND request_id = ?",
@@ -69,9 +121,7 @@ export class SqlRoomStorage implements RoomStore {
         requestId,
       )
       .toArray()[0];
-    return row === undefined
-      ? undefined
-      : decodeStored<ServerMessage>(String(row["response_json"]));
+    return row === undefined ? undefined : decodeStored<StoredReply>(String(row["response_json"]));
   }
 
   saveRequestResult(principal: string, requestId: string, response: ServerMessage): void {
@@ -79,7 +129,7 @@ export class SqlRoomStorage implements RoomStore {
       "INSERT OR IGNORE INTO request_results (principal, request_id, response_json) VALUES (?, ?, ?)",
       principal,
       requestId,
-      encodeStored(withoutIssuedToken(response)),
+      encodeStored(storedReply(response)),
     );
   }
 

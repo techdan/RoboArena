@@ -1,6 +1,7 @@
-/** Planner-facing firing counts and blast damage derived from the canonical catalog. */
+/** Planner-facing firing counts, and blast damage under a match's own rules. */
 
 import { WEAPON_CATALOG_DATA } from "../engine/catalogData";
+import type { Ruleset } from "../engine/ruleset";
 import type { WeaponId } from "../engine/types";
 
 export interface FireActionCount {
@@ -13,8 +14,8 @@ const counted = (count: number, singular: string, plural = `${singular}s`): stri
 
 /** Labels firing actions. A Burst action is one hit roll and one damage roll. */
 export const fireActionCount = (weapon: WeaponId, actions: number): FireActionCount => {
-  const weaponData = WEAPON_CATALOG_DATA[weapon];
-  if (weaponData.kind === "burst") {
+  // What a weapon fires is its identity, not a number any ruleset changes.
+  if (WEAPON_CATALOG_DATA[weapon].kind === "burst") {
     return { primary: counted(actions, "burst", "bursts"), projectiles: null };
   }
   if (weapon === "missile-launcher") {
@@ -31,8 +32,11 @@ export interface BlastDamagePresentation {
   readonly bands: string;
 }
 
-export const blastDamagePresentation = (weapon: WeaponId): BlastDamagePresentation | null => {
-  const blast = WEAPON_CATALOG_DATA[weapon].blast;
+export const blastDamagePresentation = (
+  weapon: WeaponId,
+  rules: Ruleset,
+): BlastDamagePresentation | null => {
+  const { blast } = rules.weapons[weapon];
   if (blast === undefined) return null;
   return {
     radius: blast.radius,

@@ -2,14 +2,24 @@ import { ChevronDown } from "lucide-react";
 import {
   formatRange,
   formatSeconds,
-  SQUAD_STATS,
   squadPrimer,
   squadStatBars,
+  squadStats,
   type ClassStats,
 } from "../../lib/help/bootCamp";
+import { rulesetFor } from "../../lib/setup/rulesChoice";
+import { RULES_CHOICES, type RulesChoice } from "../../lib/setup/validate";
 
-const BARS = squadStatBars();
-const PRIMER = new Map(squadPrimer().map((card) => [card.robotClass, card]));
+const squadUnder = (choice: RulesChoice) => {
+  const rules = rulesetFor(choice);
+  const squad = squadStats(rules);
+  return {
+    squad,
+    bars: squadStatBars(squad),
+    primer: new Map(squadPrimer(rules).map((card) => [card.robotClass, card])),
+  };
+};
+const SQUADS = new Map(RULES_CHOICES.map((choice) => [choice, squadUnder(choice)]));
 
 const ammoLabel = (stats: ClassStats): string =>
   stats.ammo === "unlimited" ? "Unlimited" : `${stats.ammo} per match`;
@@ -17,14 +27,15 @@ const ammoLabel = (stats: ClassStats): string =>
 /**
  * Field Guide Robots tab: the four v1 classes as Boot Camp shows them (arena
  * portrait, job, three ratings), with the full catalog numbers one tap away.
- * Every number comes from the engine catalog through `lib/help/bootCamp`.
+ * Every number comes from the rules on screen through `lib/help/bootCamp`.
  */
-export function SquadComparison() {
+export function SquadComparison({ rules }: { readonly rules: RulesChoice }) {
+  const { squad, bars: allBars, primer } = SQUADS.get(rules)!;
   return (
     <ul className="guide-squad" aria-label="The four robots">
-      {SQUAD_STATS.map((stats) => {
-        const card = PRIMER.get(stats.robotClass);
-        const bars = BARS.get(stats.robotClass) ?? [];
+      {squad.map((stats) => {
+        const card = primer.get(stats.robotClass);
+        const bars = allBars.get(stats.robotClass) ?? [];
         if (card === undefined) return null;
         return (
           <li key={stats.robotClass} className="guide-robot" data-class={stats.robotClass}>

@@ -10,10 +10,16 @@ import { toHtml, toMarkdown, type ReportDocument } from "./document";
 import { SUITE_NAMES, planCell, suiteCells, type Cell, type Sample } from "./experiments";
 import { measure, measureChange, metricById } from "./metrics";
 import type { MatchRecord } from "./record";
-import { baselineSections, compareSamples, comparisonSections, sweepSections } from "./reports";
+import {
+  baselineSections,
+  compareSamples,
+  comparisonSections,
+  singleMapSections,
+  sweepSections,
+} from "./reports";
 import { changeRules, diffRules, hashRules, loadRules } from "./rulesFile";
 import { createManifest, runCells, type Samples } from "./run";
-import { judge, judgeTargets } from "./targets";
+import { cellsFor, judge, judgeTargets } from "./targets";
 
 const DUO: readonly RobotClass[] = ["rifle", "auto"];
 /** Small and quick; Rubble One is the smallest map. */
@@ -89,17 +95,25 @@ describe("experiment plan", () => {
 
 describe("runner", () => {
   it("gives the same results on one process and on several", { timeout: 60_000 }, async () => {
-    const run = async (workers: number): Promise<string> => {
-      const [samples] = await runCells({
-        cells: [[smallCell("parallel")]],
-        rulesets: [ORIGINAL_RULES],
-        blocks: 1,
+    // A worker gets a copy of the rules, so nothing may depend on which object
+    // they are. The marker rule is one that depended on it.
+    const roster: readonly RobotClass[] = ["rifle", "burst", "auto"];
+    const small = smallCell("parallel", "hold", "hold");
+    const cell = { ...small, contenders: small.contenders.map((side) => ({ ...side, roster })) };
+    const markers = changeRules(ORIGINAL_RULES, "markers", { "lastKnown.deathsNeedWitness": true });
+    const run = async (workers: number): Promise<readonly string[]> => {
+      const results = await runCells({
+        cells: [[cell], [cell]],
+        rulesets: [ORIGINAL_RULES, markers],
+        size: { blocks: 3, mapBlocks: 3 },
         seed: "s",
         workers,
       });
-      return JSON.stringify([...samples!]);
+      return results.map((samples) => JSON.stringify([...samples]));
     };
-    expect(await run(3)).toBe(await run(1));
+    const [original, changed] = await run(1);
+    expect(original).not.toBe(changed);
+    expect(await run(3)).toEqual([original, changed]);
   });
 
   it(
@@ -122,7 +136,7 @@ describe("runner", () => {
       const [a, same, b] = await runCells({
         cells: [[cell], [cell], [cell]],
         rulesets: [ORIGINAL_RULES, { ...ORIGINAL_RULES, name: "copy" }, broken],
-        blocks: 4,
+        size: { blocks: 4, mapBlocks: 4 },
         seed: "s",
         workers: 1,
       });
@@ -301,6 +315,72 @@ describe("reports and targets", () => {
     const text = toMarkdown(report(baselineSections(mapCells, mapSamples, null)));
     expect(text).toMatch(/rubble-one \| 100\.0% \S+ †/);
     expect(text).toMatch(/\| rush \| 52\.1% ±\S+ \|/);
+  });
+
+  it("shows a class that is too strong on one map only", () => {
+    const own = suiteCells("roster-maps");
+    expect(own).toHaveLength(24 * 4 * 3);
+    const won: Samples = new Map(
+      own.map((cell) => [
+        cell.id,
+        Array.from({ length: 24 }, (_, index) =>
+          sample(
+            index >> 1,
+            index % 2 === 0 || (cell.arena === "suburb-four" && cell.id.includes("/missile/"))
+              ? 0
+              : 1,
+          ),
+        ),
+      ]),
+    );
+    const text = toMarkdown(report(baselineSections(own, won, null)));
+    expect(text).toContain("|  | rifle | burst | auto | missile |");
+    expect(text).toMatch(/\| hold \| 50\.0% \S+ \| 50\.0% \S+ \| 50\.0% \S+ \| 52\.1% \S+ \|/);
+    expect(text).toMatch(/\| suburb-four \| 50\.0% .* \| 100\.0% \S+ † \|/);
+    expect(text).toContain("| Class and map | 1 of 96 |");
+    expect(text).toContain("| Class and map in one style | 3 of 288 |");
+    expect(text).toMatch(/class and map: suburb-four\/missile 100\.0% \S+\./);
+
+    const target = { cells: "all-maps/missile/*", metric: "win", min: 0.45, max: 0.55 };
+    expect(cellsFor(own, [target])).toHaveLength(24 * 3);
+    const verdicts = judgeTargets([target], own, won);
+    expect(verdicts.map(({ cell }) => cell)).toEqual([
+      "all-maps/missile/rush",
+      "all-maps/missile/hold",
+      "all-maps/missile/cover",
+    ]);
+    // Whole maps are the evidence: 23 even ones and one lost to a single class.
+    expect(verdicts[0]!.value).toMatchObject({ mean: expect.closeTo(12.5 / 24), n: 24 * 24 });
+    expect(verdicts[0]!.value.margin).toBeCloseTo((2.069 * 0.5) / 24, 3);
+    const single = report(singleMapSections(own, [{ value: "x", samples: won }]));
+    expect(toMarkdown(single)).toMatch(/\*\*x\*\*, class and map: suburb-four\/missile 100/);
+    expect(singleMapSections(suiteCells("rosters"), [])).toEqual([]);
+    const changes = compareSamples(own, won, won, ["win"]);
+    expect(changes.map(({ cell }) => cell.id)).toHaveLength(4 * 3);
+  });
+
+  it("pools match length with three and four teams over all maps", () => {
+    const own = suiteCells("team-maps");
+    expect(own).toHaveLength(24 * 2 * 3);
+    // One map of 24 always ends without a winner.
+    const played: Samples = new Map(
+      own.map((cell) => [
+        cell.id,
+        Array.from({ length: 8 }, (_, index) =>
+          sample(index >> 2, cell.arena === "suburb-one" ? null : 0),
+        ),
+      ]),
+    );
+    const undecided = compareSamples(own, played, played, ["undecided"]);
+    expect(undecided.map(({ cell }) => cell.id)).toEqual(
+      ["3-teams", "4-teams"].flatMap((teams) =>
+        ["rush", "hold", "cover"].map((style) => `all-maps/${teams}/${style}`),
+      ),
+    );
+    for (const { before } of undecided) expect(before.mean).toBeCloseTo(1 / 24);
+    expect(toMarkdown(report(baselineSections(own, played, null)))).toContain(
+      "|  | 3-teams/rush | 3-teams/hold | 3-teams/cover | 4-teams/rush |",
+    );
   });
 
   it("passes or fails a target only when the whole interval agrees", () => {

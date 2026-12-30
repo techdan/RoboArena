@@ -4,18 +4,18 @@ import { ArrowRight, Film, Map as MapIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { PROTOCOL_VERSION } from "../../lib/net/protocol";
 import {
   forgetRoom,
   recentRooms,
   rememberRoom,
-  requestId,
   requestOnce,
   roomToken,
-  RoomRequestError,
 } from "../../lib/net/client";
+import { RoomRequestError } from "../../lib/net/roomConnection";
+import { requestReason } from "../../lib/presentation/matchNotices";
 import {
   checkingRoom,
+  closedRoom,
   rejoinRoom,
   sortRecentRooms,
   summarizeRoom,
@@ -34,24 +34,25 @@ import { useGraphicsQuality } from "../site/useGraphicsQuality";
 
 type Mode = "create" | "join";
 
-const summarizeRemembered = async (code: string): Promise<RecentRoomSummary> => {
+const summarizeRemembered = async (
+  code: string,
+  joinedCodes: readonly string[],
+): Promise<RecentRoomSummary> => {
   const token = roomToken(code);
   if (token === null) return rejoinRoom(code);
   try {
-    const response = await requestOnce({
-      version: PROTOCOL_VERSION,
-      requestId: requestId(),
-      kind: "ResumeRoom",
-      code,
-      token,
-    });
-    return summarizeRoom(response);
+    return summarizeRoom(
+      await requestOnce<"ResumeRoom">({ kind: "ResumeRoom", code, token }),
+      joinedCodes,
+    );
   } catch (caught) {
     if (caught instanceof RoomRequestError && caught.code === "UNAUTHORIZED") {
       forgetRoom(code);
       return rejoinRoom(code);
     }
-    return unavailableRoom(code);
+    return caught instanceof RoomRequestError && caught.code === "ROOM_NOT_FOUND"
+      ? closedRoom(code)
+      : unavailableRoom(code);
   }
 };
 
@@ -70,7 +71,7 @@ export function HomeSetup() {
     let disposed = false;
     const rooms = recentRooms();
     setRemembered(rooms.map(checkingRoom));
-    void Promise.all(rooms.map(summarizeRemembered)).then((summaries) => {
+    void Promise.all(rooms.map((code) => summarizeRemembered(code, rooms))).then((summaries) => {
       if (!disposed) setRemembered(sortRecentRooms(summaries));
     });
     return () => {
@@ -87,24 +88,16 @@ export function HomeSetup() {
     setBusy(true);
     setError(undefined);
     try {
-      const response = await requestOnce(
+      const response =
         mode === "create"
-          ? { version: PROTOCOL_VERSION, requestId: requestId(), kind: "CreateRoom", name, color }
-          : {
-              version: PROTOCOL_VERSION,
-              requestId: requestId(),
-              kind: "JoinRoom",
-              code,
-              name,
-              color,
-            },
-      );
+          ? await requestOnce<"CreateRoom">({ kind: "CreateRoom", name, color })
+          : await requestOnce<"JoinRoom">({ kind: "JoinRoom", code, name, color });
       if (response.participantToken === undefined)
-        throw new Error("The room service did not issue a rejoin token.");
+        throw new Error("The game server did not issue a seat.");
       rememberRoom(response.room.code, response.participantToken);
       router.push(`/room/${response.room.code}`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not open that room.");
+      setError(requestReason(caught));
       setBusy(false);
     }
   };
@@ -143,24 +136,24 @@ export function HomeSetup() {
             Program privately.<span>Watch together.</span>
           </h1>
           <p className="site-home-lede">
-            Each player secretly programs a robot team. Then everyone watches the same turn play out
-            at once.
+            Every player gives their robots orders in secret. Then all the orders play out at the
+            same time, as a movie you can watch whenever it suits you.
           </p>
           <ol className="site-steps" aria-label="How a turn works">
             <li>
               <em>1</em>
               <strong>Plan</strong>
-              <span>Order each robot’s next 15 seconds</span>
+              <span>Give each robot orders for 15 seconds</span>
             </li>
             <li>
               <em>2</em>
               <strong>Lock</strong>
-              <span>Submit whenever you are ready</span>
+              <span>Send them in when you are ready</span>
             </li>
             <li>
               <em>3</em>
               <strong>Watch</strong>
-              <span>Every move plays out together</span>
+              <span>See every team move at once</span>
             </li>
           </ol>
 
@@ -183,11 +176,12 @@ export function HomeSetup() {
                         <span>{room.detail}</span>
                       </span>
                       {room.cta === undefined ? (
-                        <span className="site-pill" data-tone="muted">
-                          Open
-                        </span>
+                        <span className="site-button">Open</span>
                       ) : (
-                        <span className="site-match-cta" data-tone={room.tone}>
+                        <span
+                          className="site-button"
+                          {...(room.tone === "action" ? { "data-variant": "go" } : {})}
+                        >
                           {room.cta}
                           <ArrowRight size={14} aria-hidden="true" />
                         </span>
@@ -268,8 +262,8 @@ export function HomeSetup() {
             </button>
             <p className="site-fine">
               {mode === "create"
-                ? "You get a six-letter code to share. Your seat is saved in this browser, so you can close the tab and come back."
-                : "Players can join any time before the host starts. Your seat is saved in this browser."}
+                ? "You get a link and a six-character code to share. Your seat is saved in this browser, so you can close the tab and come back."
+                : "You can join any time before the host starts the match. Your seat is saved in this browser."}
             </p>
           </form>
         </section>

@@ -1,0 +1,760 @@
+/*
+ * Tactical views (v1 `tactics` stream): the danger, coverage and sight
+ * switches, their key, the tile details, shot values, blast warnings, robot
+ * notes and enemy cards. Loaded after the planner's own styles. Everything is
+ * sized to sit in the planner's right-hand column or inside its cards.
+ */
+
+/*
+ * The space left in the right-hand column once the guide and the order card
+ * have taken theirs. It never pushes on them; what does not fit is left out.
+ */
+.tactical-side > .intel-column {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.5rem;
+  container: intel-column / size;
+  pointer-events: none;
+}
+
+.intel-column > * {
+  pointer-events: auto;
+}
+
+/*
+ * On a short touch screen the first-turn guide needs the switches' row to show
+ * whole. They return once it is closed or an order card is open.
+ */
+.tactical-side {
+  container: tactical-side / size;
+}
+
+@container tactical-side (max-height: 22.5rem) {
+  .planner-camera-controls:has(~ .first-turn-coach:not([data-compact="true"])) .intel-toggles {
+    display: none;
+  }
+}
+
+.intel-card,
+.intel-legend {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 0.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 0.9rem;
+  padding: 0.6rem 0.75rem;
+  color: rgb(255 255 255 / 78%);
+  background: rgb(11 17 28 / 90%);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.intel-card > *,
+.intel-legend > * {
+  flex: none;
+  margin: 0;
+}
+
+/* Tile details show whole; only a long enemy list scrolls. */
+.intel-card.tile-inspector {
+  max-height: 100%;
+}
+
+/*
+ * A short column shows one card at a time: the tile's while a tile is pointed
+ * at, with who could fire on it first, and otherwise the enemy list.
+ */
+@container intel-column (max-height: 17.5rem) {
+  .enemy-cards:has(+ .tile-inspector) {
+    display: none;
+  }
+
+  .intel-card.tile-inspector {
+    gap: 0.2rem;
+    padding-block: 0.4rem;
+  }
+
+  .tile-inspector :is(.tile-travel, .tile-sides) {
+    order: 1;
+  }
+}
+
+@container intel-column (max-height: 12rem) {
+  .intel-card.tile-inspector {
+    gap: 0.1rem;
+    padding-block: 0.3rem;
+    line-height: 1.25;
+  }
+}
+
+/* Too short for a tile's cover, as beside the first-turn guide. */
+@container intel-column (max-height: 5.5rem) {
+  .intel-card.tile-inspector {
+    display: none;
+  }
+
+  .enemy-cards:has(+ .tile-inspector) {
+    display: flex;
+  }
+}
+
+/* Too short for even the list's own button. */
+@container intel-column (max-height: 2.7rem) {
+  .intel-card.enemy-cards {
+    display: none;
+  }
+}
+
+.intel-card strong {
+  color: white;
+}
+
+.intel-lamp {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 50%;
+  background: var(--site-team);
+}
+
+.intel-assumes {
+  color: rgb(255 255 255 / 62%);
+}
+
+/* ── Switches ───────────────────────────────────────────────────────────── */
+
+.intel-toggles {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+  pointer-events: auto;
+}
+
+.intel-toggle-row {
+  display: flex;
+  gap: 2px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 0.7rem;
+  padding: 3px;
+  background: rgb(11 17 28 / 88%);
+}
+
+.intel-toggle-row button {
+  display: inline-flex;
+  min-height: 2rem;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border-radius: 0.5rem;
+  padding: 0 0.3rem;
+  color: rgb(255 255 255 / 72%);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.intel-toggle-row button:hover {
+  color: white;
+  background: rgb(255 255 255 / 7%);
+}
+
+.intel-toggle-row button[aria-pressed="true"] {
+  color: #12180c;
+  background: var(--site-flood);
+}
+
+.intel-toggle-row .intel-toggle-more {
+  flex: 0 0 2rem;
+  padding: 0;
+}
+
+.intel-toggle-row .intel-toggle-more[aria-expanded="true"] {
+  color: white;
+  background: rgb(255 255 255 / 14%);
+}
+
+.intel-toggle-menu {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 0.7rem;
+  padding: 0.25rem 0.6rem;
+  color: rgb(255 255 255 / 82%);
+  background: rgb(11 17 28 / 92%);
+  font-size: 0.78rem;
+}
+
+.intel-toggle-menu label {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.intel-toggle-menu input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--site-flood);
+}
+
+/* ── Key to the shading: a strip above the timeline ─────────────────────── */
+
+/* The planner's own aiming key uses the same row and wraps underneath. */
+.tactical-planner .planner-board-footer:has(> .intel-legend) {
+  flex-wrap: wrap;
+}
+
+.intel-legend {
+  flex: 1 1 100%;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+  padding: 0.45rem 0.7rem;
+  pointer-events: auto;
+}
+
+.intel-legend p {
+  flex: 1 1 15rem;
+}
+
+.intel-legend ul {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.8rem;
+}
+
+.intel-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: rgb(255 255 255 / 86%);
+  white-space: nowrap;
+}
+
+.intel-swatch {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 3px;
+}
+
+.intel-swatch[data-outline] {
+  border: 2px dashed #dfe4f2;
+}
+
+.intel-postures {
+  display: flex;
+  gap: 2px;
+}
+
+.intel-postures button {
+  display: grid;
+  width: 2.4rem;
+  min-height: 2rem;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 0.5rem;
+  color: rgb(255 255 255 / 60%);
+}
+
+.intel-postures button[aria-pressed="true"] {
+  border-color: rgb(238 242 248 / 60%);
+  color: white;
+  background: rgb(238 242 248 / 14%);
+}
+
+.intel-legend .posture-silhouette,
+.intel-card .posture-silhouette {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+}
+
+/* ── Tile details ───────────────────────────────────────────────────────── */
+
+.tile-inspector header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tile-inspector header strong {
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
+.tile-inspector header span {
+  color: rgb(255 255 255 / 62%);
+  font-family: var(--site-mono);
+  font-size: 0.75rem;
+}
+
+.tile-inspector header button {
+  display: grid;
+  width: 1.9rem;
+  height: 1.9rem;
+  margin: -0.25rem -0.35rem -0.25rem auto;
+  place-items: center;
+  border-radius: 0.5rem;
+}
+
+@media not all and (any-pointer: coarse) {
+  .tile-inspector header button {
+    display: none;
+  }
+}
+
+.tile-cover {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.tile-cover div {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.35rem;
+  color: rgb(255 255 255 / 60%);
+}
+
+.tile-cover div[data-current="true"] {
+  border-color: rgb(238 242 248 / 55%);
+}
+
+.tile-cover dd {
+  min-width: 0;
+  color: rgb(255 255 255 / 70%);
+  font-size: 0.75rem;
+  line-height: 1.15;
+}
+
+.tile-cover div:not([data-cover="4"]) dd {
+  color: white;
+  font-weight: 700;
+}
+
+.tile-travel {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.tile-travel svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.tile-fire li {
+  display: grid;
+  grid-template-columns: auto auto minmax(2.6rem, auto) 1fr;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.1rem 0;
+}
+
+.tile-fire strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-fire small {
+  color: rgb(255 255 255 / 62%);
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.tile-fire li[data-certainty="remembered"] strong,
+.tile-fire li[data-certainty="remembered"] > span {
+  color: rgb(255 255 255 / 68%);
+}
+
+/* ── Shot value, inside the aim card ────────────────────────────────────── */
+
+.shot-value {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  padding-top: 0.45rem;
+  color: rgb(255 255 255 / 78%);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.shot-value p {
+  margin: 0;
+}
+
+.shot-value-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.shot-value-head strong {
+  color: white;
+  font-size: 1.2rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.shot-value-bars {
+  display: flex;
+  height: 2.1rem;
+  align-items: stretch;
+  gap: 3px;
+}
+
+.shot-value-bars li {
+  position: relative;
+  display: flex;
+  max-width: 1.6rem;
+  flex: 1;
+  align-items: flex-end;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 8%);
+}
+
+.shot-value-bars i {
+  display: block;
+  width: 100%;
+  border-radius: 3px;
+  background: var(--site-flood);
+}
+
+/*
+ * Fingers need bigger buttons, which leaves the aim card's middle short: the
+ * chart goes beside the odds it explains, so both show without scrolling.
+ */
+@media (pointer: coarse), (max-height: 820px) {
+  .shot-value {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    padding-top: 0.35rem;
+    line-height: 1.3;
+  }
+
+  .shot-value-bars {
+    height: 2rem;
+    gap: 2px;
+  }
+
+  .shot-value-bars li {
+    width: 5px;
+    flex: none;
+    border-radius: 2px;
+  }
+
+  .shot-value-bars i {
+    border-radius: 2px;
+  }
+
+  .shot-value-expect,
+  .shot-value-head:only-of-type {
+    grid-column: 1 / -1;
+  }
+
+  /* The card gives the damage of a hit just above. */
+  .shot-value-per-hit {
+    display: none;
+  }
+
+  .order-card-body:has(> .shot-value) {
+    gap: 0.25rem;
+  }
+}
+
+/* The shortest screens: the same rows, set closer together. */
+@media (max-height: 780px) {
+  .tactical-planner .order-card-body:has(> .shot-value) {
+    gap: 0.1rem;
+    padding-block: 0 0.2rem;
+    line-height: 1.25;
+  }
+
+  .order-card-body:has(> .shot-value) :is(p, .shot-value, .shot-card-big span) {
+    line-height: 1.25;
+  }
+
+  .tactical-planner .order-card-body:has(> .shot-value) .shot-card-big strong {
+    font-size: 1.9rem;
+    line-height: 1;
+  }
+
+  .shot-value {
+    padding-top: 0.2rem;
+    gap: 0.1rem 0.5rem;
+  }
+}
+
+/* ── Own robots in own blasts ───────────────────────────────────────────── */
+
+.blast-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.blast-warnings li {
+  display: flex;
+  gap: 0.5rem;
+  border: 1px solid rgb(255 196 107 / 55%);
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.55rem;
+  color: rgb(255 240 214 / 92%);
+  background: #312413;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.blast-warnings svg {
+  flex: none;
+  margin-top: 0.1rem;
+  color: #ffc46b;
+}
+
+.blast-warnings strong,
+.blast-warnings span {
+  display: block;
+}
+
+.blast-warnings strong {
+  color: white;
+}
+
+/* On a short screen the card's middle scrolls; the warning stays in view. */
+.order-card-body > .blast-warnings {
+  position: sticky;
+  bottom: 0;
+}
+
+.blast-clear {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  color: rgb(255 255 255 / 66%);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.blast-clear svg {
+  flex: none;
+  margin-top: 0.1rem;
+}
+
+/* ── Notes beside a robot ───────────────────────────────────────────────── */
+
+.squad-card {
+  isolation: isolate;
+}
+
+.squad-card > .robot-notes {
+  /* Tucked under the card's round corners, so both read as one card. */
+  position: relative;
+  z-index: -1;
+  margin-top: -0.8rem;
+  border-radius: 0 0 0.8rem 0.8rem;
+  padding: 1.15rem 0.7rem 0.45rem;
+  background: rgb(11 17 28 / 88%);
+}
+
+/* Icons alone sit in the card's free corner, so the card keeps its height. */
+.squad-card > .robot-notes[data-compact="true"] {
+  position: absolute;
+  z-index: auto;
+  right: 0.65rem;
+  bottom: 0.45rem;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+
+.robot-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  color: rgb(255 255 255 / 70%);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.robot-notes li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.robot-notes svg {
+  flex: none;
+  margin-top: 0.12rem;
+}
+
+.robot-notes li[data-kind="own-blast"] {
+  color: #ffd9a1;
+}
+
+.robot-notes li[data-kind="exposed"] {
+  color: var(--site-danger-ink);
+}
+
+.robot-notes[data-compact="true"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* ── Known enemies ──────────────────────────────────────────────────────── */
+
+.enemy-cards {
+  padding: 0;
+}
+
+.enemy-cards-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+  background: rgb(11 17 28 / 96%);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.enemy-cards-head span {
+  overflow: hidden;
+  color: rgb(255 255 255 / 62%);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enemy-cards-head svg {
+  flex: none;
+  margin-left: auto;
+}
+
+.enemy-cards ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0 0.5rem 0.5rem;
+}
+
+.enemy-card {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 0.2rem;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.55rem;
+  color: rgb(255 255 255 / 72%);
+  background: rgb(255 255 255 / 3%);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.enemy-card[data-certainty="remembered"] {
+  border-style: dashed;
+}
+
+.enemy-card:hover,
+.enemy-card[aria-pressed="true"] {
+  border-color: rgb(238 242 248 / 60%);
+}
+
+.enemy-card[aria-pressed="true"] {
+  background: rgb(238 242 248 / 10%);
+}
+
+.enemy-card-name,
+.enemy-card-stance,
+.enemy-card-health {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.4rem;
+}
+
+.enemy-card-name strong {
+  font-size: 0.82rem;
+}
+
+.enemy-card-health {
+  flex-wrap: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.enemy-card-health i {
+  height: 6px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.enemy-card-health b {
+  display: block;
+  height: 100%;
+  background: #e8edf6;
+}
+
+.intel-toggles :focus-visible,
+.intel-legend :focus-visible,
+.intel-card :focus-visible {
+  outline: 2px solid var(--site-go);
+  outline-offset: 1px;
+}
+
+/* The side column narrows here; the words say more than the pictures. */
+@media (max-width: 1180px) {
+  .intel-toggle-row button:not(.intel-toggle-more) svg {
+    display: none;
+  }
+}
+
+/* Fingers need 44px; a mouse does not. */
+@media (pointer: coarse) {
+  .intel-toggle-row button,
+  .intel-toggle-menu label,
+  .intel-postures button,
+  .enemy-cards-head,
+  .enemy-card {
+    min-height: 44px;
+  }
+
+  .intel-toggle-row .intel-toggle-more {
+    flex-basis: 44px;
+  }
+
+  .intel-postures button {
+    width: 44px;
+  }
+
+  .tile-inspector header button {
+    width: 44px;
+    height: 44px;
+    margin: -0.6rem -0.7rem -0.6rem auto;
+  }
+}

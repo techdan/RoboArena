@@ -9,7 +9,8 @@
 
 import { resolveCover } from "../../engine/cover";
 import { floorEuclideanDistance } from "../../engine/geometry";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
+import { rulesFor } from "../../engine/tunedRules";
 import { resolveSurvivalOutcome } from "../../engine/survival";
 import { computeVisibility } from "../../engine/visibility";
 import type {
@@ -151,7 +152,7 @@ export class Recorder {
 
   constructor(
     initial: MatchState,
-    private readonly rules: Ruleset = ORIGINAL_RULES,
+    private readonly rules: Ruleset = rulesFor(initial.config),
   ) {
     this.state = initial;
     this.teams = initial.teams.map((team, index) => {

@@ -1,6 +1,6 @@
 /** Authoritative Phase 8 room lifecycle and participant ownership. */
 
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { MatchState, TurnOrders } from "../src/engine/types.js";
 import type {
   MatchSnapshotMessage,
@@ -8,37 +8,50 @@ import type {
   PublicPlayer,
   PublicRoom,
   ProtocolErrorCode,
+  TurnMovieMessage,
 } from "../src/lib/net/protocol.js";
 import {
   DEFAULT_ROOM_CONFIG,
   HOME_SLOTS,
+  PLAYER_COLORS,
   type HomeSlot,
   type PlayerColor,
   type RoomConfig,
 } from "../src/lib/setup/validate.js";
 import { loadArena } from "../src/lib/arenas/index.js";
 import { createSurvivalMatchState, formationRoster } from "../src/lib/setup/matchState.js";
+import { roomRulesChoice, rulesRevisionFor } from "../src/lib/setup/rulesChoice.js";
 import type { RoomStore } from "./store.js";
+import { CODE_ALPHABET, hashSeatCode, randomSeatCode, rematchRoomCode } from "./roomCodes.js";
 import {
   acknowledgeTurn,
   activePlayerIds,
+  agreeToPlayOn,
+  closePlayOnVote,
   createAuthoritativeMatch,
+  isSpectating,
   lockParticipantOrders,
   participantStatus,
+  proposePlayOn,
   resignParticipant,
   resolvePendingTurn,
   setPlaybackPosition,
   submitParticipantOrders,
   type AuthoritativeMatchRecord,
 } from "./matches.js";
-import { participantMatchSnapshot } from "./view.js";
+import { participantMatchSnapshot, participantTurn } from "./view.js";
 
-export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export { CODE_ALPHABET } from "./roomCodes.js";
 const ID_ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export interface PlayerRecord {
   readonly id: string;
-  readonly tokenHash: string;
+  /** The device that took the seat, or the one that signed the others out. */
+  tokenHash: string;
+  /** Further devices opened with a seat code. */
+  deviceTokenHashes?: string[];
+  /** The one unused seat code, as a hash. */
+  seatCode?: { readonly hash: string; readonly expiresAt: number };
   name: string;
   color: PlayerColor;
   ready: boolean;
@@ -48,14 +61,25 @@ export interface PlayerRecord {
 
 export interface RoomRecord {
   readonly code: string;
-  readonly hostPlayerId: string;
+  hostPlayerId: string;
   phase: "setup" | "active";
   config: RoomConfig;
   readonly players: PlayerRecord[];
   matchId?: string;
   matchState?: MatchState;
   match?: AuthoritativeMatchRecord;
+  /** On a finished match: the one rematch its players are invited to. */
+  rematch?: { readonly id: string; readonly code: string; readonly openedBy: string };
+  /** On the rematch itself: the id its code was derived from. */
+  readonly rematchId?: string;
+  /** Times of recent wrong seat codes, to stop guessing. */
+  seatCodeFailures?: number[];
 }
+
+export const SEAT_CODE_SECONDS = 10 * 60;
+export const MAX_SEAT_DEVICES = 5;
+export const MAX_SEAT_CODE_FAILURES = 10;
+export const SEAT_CODE_FAILURE_WINDOW_MS = 10 * 60 * 1000;
 
 export class RoomError extends Error {
   constructor(
@@ -72,6 +96,17 @@ export interface RoomAccess {
   readonly participantToken?: string;
 }
 
+export interface IssuedSeatCode {
+  readonly seatCode: string;
+  readonly validForSeconds: number;
+  readonly devices: number;
+}
+
+export interface RoomServiceOptions {
+  /** Wall clock for seat codes; tests move it. */
+  readonly now?: () => number;
+}
+
 const randomId = (length: number, alphabet: string): string => {
   const bytes = randomBytes(length);
   return [...bytes].map((byte) => alphabet[byte % alphabet.length]).join("");
@@ -86,13 +121,25 @@ const hashesMatch = (left: string, right: string): boolean => {
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
 };
 
+/** Every device that holds this seat. */
+const seatTokenHashes = (player: PlayerRecord): readonly string[] => [
+  player.tokenHash,
+  ...(player.deviceTokenHashes ?? []),
+];
+
+/** A turn's private seed and nonce. */
+const freshResolutionSecrets = (): [seed: string, nonce: string] => [
+  randomBytes(32).toString("hex"),
+  randomBytes(16).toString("hex"),
+];
+
 /** The lowest-numbered corner no seated player occupies. Never full with ≤4 seats. */
 const lowestFreeHomeSlot = (players: readonly PlayerRecord[], exceptId?: string): HomeSlot => {
   const taken = new Set(
     players.filter((player) => player.id !== exceptId).map((player) => player.homeSlot),
   );
   const free = HOME_SLOTS.find((slot) => !taken.has(slot));
-  if (free === undefined) throw new RoomError("ROOM_FULL", "Every Home corner is occupied.");
+  if (free === undefined) throw new RoomError("ROOM_FULL", "Every home corner is taken.");
   return free;
 };
 
@@ -115,8 +162,14 @@ export const assertUniqueV1Seating = (players: readonly PlayerRecord[]): void =>
 export class RoomService {
   readonly #connected = new Map<string, number>();
   readonly #locks = new Map<string, Promise<void>>();
+  readonly #now: () => number;
 
-  constructor(readonly storage: RoomStore) {}
+  constructor(
+    readonly storage: RoomStore,
+    options: RoomServiceOptions = {},
+  ) {
+    this.#now = options.now ?? Date.now;
+  }
 
   /**
    * `fixedCode` is set when the room's code was chosen before the request
@@ -133,24 +186,7 @@ export class RoomService {
       throw new RoomError("INTERNAL_ERROR", "That room code is already in use. Try again.");
     }
     while (this.storage.loadRoom(code) !== undefined) code = randomId(6, CODE_ALPHABET);
-    const token = participantToken ?? randomBytes(32).toString("base64url");
-    const player: PlayerRecord = {
-      id: randomId(10, ID_ALPHABET),
-      tokenHash: hashParticipantToken(token),
-      name,
-      color,
-      ready: false,
-      homeSlot: 0,
-    };
-    const room: RoomRecord = {
-      code,
-      hostPlayerId: player.id,
-      phase: "setup",
-      config: DEFAULT_ROOM_CONFIG,
-      players: [player],
-    };
-    this.storage.saveRoom(room);
-    return { room: this.publicRoom(room), selfPlayerId: player.id, participantToken: token };
+    return this.#openRoom(code, name, color, DEFAULT_ROOM_CONFIG, participantToken);
   }
 
   async joinRoom(
@@ -159,25 +195,170 @@ export class RoomService {
     color: PlayerColor,
     participantToken?: string,
   ): Promise<RoomAccess> {
+    return this.#withLock(code, () =>
+      this.#addPlayer(this.#requireRoom(code), name, color, participantToken),
+    );
+  }
+
+  /**
+   * Take a seat in a rematch, creating its room if this is the first player
+   * there. Every invited player sends the same id and code, so however many
+   * press the button at once, one room results and its first player hosts it.
+   */
+  async joinRematch(
+    input: {
+      readonly code: string;
+      readonly rematchId: string;
+      readonly config: RoomConfig;
+      readonly name: string;
+      readonly color: PlayerColor;
+    },
+    participantToken?: string,
+  ): Promise<RoomAccess> {
+    const { code, rematchId, name, color } = input;
+    return this.#withLock(code, () => {
+      const room = this.storage.loadRoom(code);
+      if (
+        rematchRoomCode(rematchId) !== code ||
+        (room !== undefined && room.rematchId !== rematchId)
+      )
+        throw new RoomError("ROOM_NOT_FOUND", "That rematch invitation does not match this room.");
+      return room === undefined
+        ? this.#openRoom(code, name, color, input.config, participantToken, rematchId)
+        : this.#addPlayer(room, name, color, participantToken);
+    });
+  }
+
+  /** Invite the players of a finished match to one new room with the same settings. */
+  async openRematch(
+    code: string,
+    token: string,
+    matchId: string,
+    requestId: string,
+  ): Promise<MatchSnapshotMessage> {
+    return this.#withLock(code, () => {
+      const { room, player, match } = this.#requireSeatInMatch(code, token, matchId);
+      if (participantStatus(match, player.id) !== "finished")
+        throw new RoomError("WRONG_PHASE", "A rematch can be opened once the match is over.");
+      if (room.rematch === undefined) {
+        const id = randomUUID();
+        room.rematch = { id, code: rematchRoomCode(id), openedBy: player.id };
+        this.storage.saveRoom(room);
+      }
+      return this.#matchSnapshot(room, match, player.id, requestId);
+    });
+  }
+
+  /** The host frees a seat before the start. The code still works if they come back. */
+  async removePlayer(code: string, token: string, playerId: string): Promise<RoomAccess> {
+    return this.#withLock(code, () => {
+      const room = this.#requireSetupRoom(code);
+      const player = this.#authenticate(room, token);
+      this.#assertHost(room, player);
+      if (playerId === player.id)
+        throw new RoomError("INVALID_CONFIG", "Leave the room to give up your own seat.");
+      this.#vacateSeat(room, playerId);
+      this.storage.saveRoom(room);
+      return { room: this.publicRoom(room), selfPlayerId: player.id };
+    });
+  }
+
+  /** Give up a lobby seat. The next player hosts; the last one out closes the room. */
+  async leaveRoom(code: string, token: string): Promise<{ readonly playerId: string }> {
+    return this.#withLock(code, () => {
+      const room = this.#requireSetupRoom(code);
+      const player = this.#authenticate(room, token);
+      this.#vacateSeat(room, player.id);
+      const [next] = room.players;
+      if (next === undefined) {
+        this.storage.deleteRoom(code);
+      } else {
+        if (room.hostPlayerId === player.id) room.hostPlayerId = next.id;
+        this.storage.saveRoom(room);
+      }
+      return { playerId: player.id };
+    });
+  }
+
+  /** Replaces any earlier unused code for this seat. Only its hash is stored. */
+  async createSeatCode(code: string, token: string): Promise<IssuedSeatCode> {
     return this.#withLock(code, () => {
       const room = this.#requireRoom(code);
-      if (room.phase !== "setup")
-        throw new RoomError("ROOM_STARTED", "This match has already started.");
-      if (room.players.length >= 4)
-        throw new RoomError("ROOM_FULL", "This room already has four players.");
-      this.#assertUniqueIdentity(room, name, color);
-      const token = participantToken ?? randomBytes(32).toString("base64url");
-      const player: PlayerRecord = {
-        id: randomId(10, ID_ALPHABET),
-        tokenHash: hashParticipantToken(token),
-        name,
-        color,
-        ready: false,
-        homeSlot: lowestFreeHomeSlot(room.players),
+      const player = this.#authenticate(room, token);
+      const devices = seatTokenHashes(player).length;
+      if (devices >= MAX_SEAT_DEVICES)
+        throw new RoomError(
+          "SEAT_LIMIT",
+          `This seat is already open on ${MAX_SEAT_DEVICES} devices. Sign out the others first.`,
+        );
+      const seatCode = randomSeatCode();
+      player.seatCode = {
+        hash: hashSeatCode(code, seatCode),
+        expiresAt: this.#now() + SEAT_CODE_SECONDS * 1000,
       };
-      room.players.push(player);
+      this.storage.saveRoom(room);
+      return { seatCode, validForSeconds: SEAT_CODE_SECONDS, devices };
+    });
+  }
+
+  /** Open a seat on another device. The device that made the code keeps the seat too. */
+  async redeemSeatCode(
+    code: string,
+    seatCode: string,
+    participantToken?: string,
+  ): Promise<RoomAccess> {
+    return this.#withLock(code, () => {
+      const room = this.#requireRoom(code);
+      const now = this.#now();
+      const failures = (room.seatCodeFailures ?? []).filter(
+        (failedAt) => now - failedAt < SEAT_CODE_FAILURE_WINDOW_MS,
+      );
+      if (failures.length >= MAX_SEAT_CODE_FAILURES)
+        throw new RoomError(
+          "RATE_LIMITED",
+          "Too many wrong seat codes were tried in this room. Try again in ten minutes.",
+        );
+      const hash = hashSeatCode(code, seatCode);
+      const player = room.players.find(
+        (candidate) =>
+          candidate.seatCode !== undefined &&
+          candidate.seatCode.expiresAt > now &&
+          hashesMatch(candidate.seatCode.hash, hash),
+      );
+      if (player === undefined || seatTokenHashes(player).length >= MAX_SEAT_DEVICES) {
+        room.seatCodeFailures = [...failures, now];
+        this.storage.saveRoom(room);
+        // One answer for wrong, used and expired codes, so a guess learns nothing.
+        throw new RoomError(
+          "SEAT_CODE_INVALID",
+          "That seat code does not work. Codes last ten minutes and open one device. Make a new one on the device that has your seat.",
+        );
+      }
+      const token = participantToken ?? randomBytes(32).toString("base64url");
+      delete player.seatCode;
+      player.deviceTokenHashes = [...(player.deviceTokenHashes ?? []), hashParticipantToken(token)];
       this.storage.saveRoom(room);
       return { room: this.publicRoom(room), selfPlayerId: player.id, participantToken: token };
+    });
+  }
+
+  /** How many devices hold this seat. */
+  seatDevices(code: string, playerId: string): number {
+    const player = this.#requireRoom(code).players.find((candidate) => candidate.id === playerId);
+    if (player === undefined)
+      throw new RoomError("UNAUTHORIZED", "That participant does not own a seat.");
+    return seatTokenHashes(player).length;
+  }
+
+  async signOutOtherDevices(code: string, token: string): Promise<RoomAccess> {
+    return this.#withLock(code, () => {
+      const room = this.#requireRoom(code);
+      const player = this.#authenticate(room, token);
+      player.tokenHash = hashParticipantToken(token);
+      delete player.deviceTokenHashes;
+      delete player.seatCode;
+      this.storage.saveRoom(room);
+      return { room: this.publicRoom(room), selfPlayerId: player.id };
     });
   }
 
@@ -193,13 +374,21 @@ export class RoomService {
       throw new RoomError("UNAUTHORIZED", "That participant does not own a seat.");
     }
     if (room.match === undefined) return undefined;
+    const status = participantStatus(room.match, playerId);
     return {
-      status: participantStatus(room.match, playerId),
-      turnNumber: room.match.state.turnNumber,
+      status,
+      turnNumber:
+        status === "turn-ready"
+          ? (room.match.acknowledgedThrough[playerId] ?? 0) + 1
+          : room.match.state.turnNumber,
       waitingForPlayers: Math.max(
         0,
         activePlayerIds(room.match).length - room.match.lockedPlayerIds.length,
       ),
+      ...(isSpectating(room.match, playerId) ? { spectating: true as const } : {}),
+      ...(status === "finished" && room.rematch !== undefined
+        ? { rematchRoom: room.rematch.code }
+        : {}),
     };
   }
 
@@ -273,7 +462,10 @@ export class RoomService {
       const player = this.#authenticate(room, token);
       this.#assertHost(room, player);
       if (room.players.length < 2 || room.players.some((participant) => !participant.ready)) {
-        throw new RoomError("NOT_READY", "At least two players must all be ready.");
+        throw new RoomError(
+          "NOT_READY",
+          "A match needs at least two teams, and every seated team has to be ready.",
+        );
       }
       room.players.forEach((participant, index) => {
         participant.side = (index + 1) as 1 | 2 | 3 | 4;
@@ -306,20 +498,7 @@ export class RoomService {
 
   getMatchSnapshot(code: string, token: string, requestId: string): MatchSnapshotMessage {
     const room = this.#requireRoom(code);
-    const player = this.#authenticate(room, token);
-    const match = this.#requireMatch(room);
-    if (resolvePendingTurn(match)) {
-      room.matchState = match.state;
-      this.storage.saveRoom(room);
-    }
-    return participantMatchSnapshot({
-      requestId,
-      roomCode: code,
-      matchId: room.matchId!,
-      playerId: player.id,
-      match,
-      arenaTheme: room.config.arenaTheme,
-    });
+    return this.getMatchSnapshotForPlayer(code, this.#authenticate(room, token).id, requestId);
   }
 
   getMatchSnapshotForPlayer(
@@ -332,18 +511,28 @@ export class RoomService {
       throw new RoomError("UNAUTHORIZED", "That participant does not own a seat.");
     }
     const match = this.#requireMatch(room);
-    if (resolvePendingTurn(match)) {
-      room.matchState = match.state;
-      this.storage.saveRoom(room);
-    }
-    return participantMatchSnapshot({
+    this.#finishPendingTurn(room, match);
+    return this.#matchSnapshot(room, match, playerId, requestId);
+  }
+
+  /** Any resolved turn as this player may see it, for devices that never received it. */
+  getTurnMovie(
+    code: string,
+    token: string,
+    matchId: string,
+    turnNumber: number,
+    requestId: string,
+  ): TurnMovieMessage {
+    const { player, match } = this.#requireSeatInMatch(code, token, matchId);
+    const turn = match.turns.find((candidate) => candidate.turnNumber === turnNumber);
+    if (turn === undefined) throw new RoomError("STALE_TURN", "That turn has not been played.");
+    return {
+      version: 1,
       requestId,
-      roomCode: code,
-      matchId: room.matchId!,
-      playerId,
-      match,
-      arenaTheme: room.config.arenaTheme,
-    });
+      kind: "TurnMovie",
+      matchId,
+      turn: participantTurn(match, turn, player.id),
+    };
   }
 
   async submitOrders(
@@ -353,21 +542,9 @@ export class RoomService {
     orders: TurnOrders,
     requestId: string,
   ): Promise<MatchSnapshotMessage> {
-    return this.#withLock(code, () => {
-      const room = this.#requireRoom(code);
-      const player = this.#authenticate(room, token);
-      const match = this.#requireMatch(room, matchId);
-      submitParticipantOrders(match, player.id, orders);
-      this.storage.saveRoom(room);
-      return participantMatchSnapshot({
-        requestId,
-        roomCode: code,
-        matchId,
-        playerId: player.id,
-        match,
-        arenaTheme: room.config.arenaTheme,
-      });
-    });
+    return this.#changeMatch(code, token, matchId, requestId, (match, playerId) =>
+      submitParticipantOrders(match, playerId, orders),
+    );
   }
 
   async lockOrders(
@@ -377,33 +554,9 @@ export class RoomService {
     orders: TurnOrders,
     requestId: string,
   ): Promise<MatchSnapshotMessage> {
-    return this.#withLock(code, () => {
-      const room = this.#requireRoom(code);
-      const player = this.#authenticate(room, token);
-      const match = this.#requireMatch(room, matchId);
-      lockParticipantOrders(
-        match,
-        player.id,
-        orders,
-        randomBytes(32).toString("hex"),
-        randomBytes(16).toString("hex"),
-      );
-      // Persist the seed, nonce, and immutable combined orders before the pure
-      // resolver runs. A restart can deterministically finish this phase.
-      this.storage.saveRoom(room);
-      if (resolvePendingTurn(match)) {
-        room.matchState = match.state;
-        this.storage.saveRoom(room);
-      }
-      return participantMatchSnapshot({
-        requestId,
-        roomCode: code,
-        matchId,
-        playerId: player.id,
-        match,
-        arenaTheme: room.config.arenaTheme,
-      });
-    });
+    return this.#changeMatch(code, token, matchId, requestId, (match, playerId) =>
+      lockParticipantOrders(match, playerId, orders, ...freshResolutionSecrets()),
+    );
   }
 
   async acknowledgeTurnResult(
@@ -413,21 +566,9 @@ export class RoomService {
     turnNumber: number,
     requestId: string,
   ): Promise<MatchSnapshotMessage> {
-    return this.#withLock(code, () => {
-      const room = this.#requireRoom(code);
-      const player = this.#authenticate(room, token);
-      const match = this.#requireMatch(room, matchId);
-      acknowledgeTurn(match, player.id, turnNumber);
-      this.storage.saveRoom(room);
-      return participantMatchSnapshot({
-        requestId,
-        roomCode: code,
-        matchId,
-        playerId: player.id,
-        match,
-        arenaTheme: room.config.arenaTheme,
-      });
-    });
+    return this.#changeMatch(code, token, matchId, requestId, (match, playerId) =>
+      acknowledgeTurn(match, playerId, turnNumber),
+    );
   }
 
   async resignMatch(
@@ -436,31 +577,51 @@ export class RoomService {
     matchId: string,
     requestId: string,
   ): Promise<MatchSnapshotMessage> {
-    return this.#withLock(code, () => {
-      const room = this.#requireRoom(code);
-      const player = this.#authenticate(room, token);
-      const match = this.#requireMatch(room, matchId);
-      resignParticipant(
+    // Resigning may have been the last thing a turn awaited.
+    return this.#changeMatch(code, token, matchId, requestId, (match, playerId) =>
+      resignParticipant(match, playerId, ...freshResolutionSecrets()),
+    );
+  }
+
+  async proposePlayOn(
+    code: string,
+    token: string,
+    matchId: string,
+    proposal: { readonly turnNumber: number; readonly absentPlayerIds: readonly string[] },
+    requestId: string,
+  ): Promise<MatchSnapshotMessage> {
+    return this.#changeMatch(code, token, matchId, requestId, (match, playerId) =>
+      proposePlayOn(
         match,
-        player.id,
-        randomBytes(32).toString("hex"),
-        randomBytes(16).toString("hex"),
-      );
-      this.storage.saveRoom(room);
-      // Resigning may have been the last thing a turn awaited.
-      if (resolvePendingTurn(match)) {
-        room.matchState = match.state;
-        this.storage.saveRoom(room);
-      }
-      return participantMatchSnapshot({
-        requestId,
-        roomCode: code,
-        matchId,
-        playerId: player.id,
-        match,
-        arenaTheme: room.config.arenaTheme,
-      });
-    });
+        playerId,
+        { ...proposal, voteId: randomId(10, ID_ALPHABET) },
+        ...freshResolutionSecrets(),
+      ),
+    );
+  }
+
+  async agreePlayOn(
+    code: string,
+    token: string,
+    matchId: string,
+    voteId: string,
+    requestId: string,
+  ): Promise<MatchSnapshotMessage> {
+    return this.#changeMatch(code, token, matchId, requestId, (match, playerId) =>
+      agreeToPlayOn(match, playerId, voteId, ...freshResolutionSecrets()),
+    );
+  }
+
+  async closePlayOn(
+    code: string,
+    token: string,
+    matchId: string,
+    voteId: string,
+    requestId: string,
+  ): Promise<MatchSnapshotMessage> {
+    return this.#changeMatch(code, token, matchId, requestId, (match, playerId) =>
+      closePlayOnVote(match, playerId, voteId),
+    );
   }
 
   async updatePlaybackPosition(
@@ -471,21 +632,9 @@ export class RoomService {
     tick: number,
     requestId: string,
   ): Promise<MatchSnapshotMessage> {
-    return this.#withLock(code, () => {
-      const room = this.#requireRoom(code);
-      const player = this.#authenticate(room, token);
-      const match = this.#requireMatch(room, matchId);
-      setPlaybackPosition(match, player.id, turnNumber, tick);
-      this.storage.saveRoom(room);
-      return participantMatchSnapshot({
-        requestId,
-        roomCode: code,
-        matchId,
-        playerId: player.id,
-        match,
-        arenaTheme: room.config.arenaTheme,
-      });
-    });
+    return this.#changeMatch(code, token, matchId, requestId, (match, playerId) =>
+      setPlaybackPosition(match, playerId, turnNumber, tick),
+    );
   }
 
   markConnected(playerId: string): void {
@@ -519,7 +668,108 @@ export class RoomService {
         ...(player.homeSlot === undefined ? {} : { homeSlot: player.homeSlot }),
       })),
       ...(room.matchId === undefined ? {} : { matchId: room.matchId }),
+      ...(room.rematchId === undefined ? {} : { rematch: true as const }),
     };
+  }
+
+  #openRoom(
+    code: string,
+    name: string,
+    color: PlayerColor,
+    config: RoomConfig,
+    participantToken?: string,
+    rematchId?: string,
+  ): RoomAccess {
+    const room: RoomRecord = {
+      code,
+      hostPlayerId: "",
+      phase: "setup",
+      config,
+      players: [],
+      ...(rematchId === undefined ? {} : { rematchId }),
+    };
+    return this.#addPlayer(room, name, color, participantToken);
+  }
+
+  /** Seat a new player and save. The first player of a room hosts it. */
+  #addPlayer(
+    room: RoomRecord,
+    name: string,
+    color: PlayerColor,
+    participantToken?: string,
+  ): RoomAccess {
+    if (room.phase !== "setup")
+      throw new RoomError("ROOM_STARTED", "New teams can join only before the start.");
+    if (room.players.length >= 4)
+      throw new RoomError("ROOM_FULL", "All four seats in this room are taken.");
+    this.#assertUniqueIdentity(room, name, color);
+    const token = participantToken ?? randomBytes(32).toString("base64url");
+    const player: PlayerRecord = {
+      id: randomId(10, ID_ALPHABET),
+      tokenHash: hashParticipantToken(token),
+      name,
+      color,
+      ready: false,
+      homeSlot: lowestFreeHomeSlot(room.players),
+    };
+    if (room.players.length === 0) room.hostPlayerId = player.id;
+    room.players.push(player);
+    this.storage.saveRoom(room);
+    return { room: this.publicRoom(room), selfPlayerId: player.id, participantToken: token };
+  }
+
+  #vacateSeat(room: RoomRecord, playerId: string): void {
+    const index = room.players.findIndex((candidate) => candidate.id === playerId);
+    if (index < 0) throw new RoomError("UNAUTHORIZED", "That seat is already free.");
+    room.players.splice(index, 1);
+  }
+
+  #requireSeatInMatch(code: string, token: string, matchId: string) {
+    const room = this.#requireRoom(code);
+    const player = this.#authenticate(room, token);
+    return { room, player, match: this.#requireMatch(room, matchId) };
+  }
+
+  /** Apply one player's change, save it, finish the turn if that completed it, and answer. */
+  async #changeMatch(
+    code: string,
+    token: string,
+    matchId: string,
+    requestId: string,
+    change: (match: AuthoritativeMatchRecord, playerId: string) => void,
+  ): Promise<MatchSnapshotMessage> {
+    return this.#withLock(code, () => {
+      const { room, player, match } = this.#requireSeatInMatch(code, token, matchId);
+      change(match, player.id);
+      // Persist the seed, nonce, and immutable combined orders before the pure
+      // resolver runs. A restart can deterministically finish this phase.
+      this.storage.saveRoom(room);
+      this.#finishPendingTurn(room, match);
+      return this.#matchSnapshot(room, match, player.id, requestId);
+    });
+  }
+
+  #finishPendingTurn(room: RoomRecord, match: AuthoritativeMatchRecord): void {
+    if (!resolvePendingTurn(match)) return;
+    room.matchState = match.state;
+    this.storage.saveRoom(room);
+  }
+
+  #matchSnapshot(
+    room: RoomRecord,
+    match: AuthoritativeMatchRecord,
+    playerId: string,
+    requestId: string,
+  ): MatchSnapshotMessage {
+    return participantMatchSnapshot({
+      requestId,
+      roomCode: room.code,
+      matchId: room.matchId!,
+      playerId,
+      match,
+      arenaTheme: room.config.arenaTheme,
+      rematch: room.rematch === undefined ? undefined : { ...room.rematch, config: room.config },
+    });
   }
 
   #requireRoom(code: string): RoomRecord {
@@ -530,7 +780,8 @@ export class RoomService {
 
   #requireSetupRoom(code: string): RoomRecord {
     const room = this.#requireRoom(code);
-    if (room.phase !== "setup") throw new RoomError("ROOM_STARTED", "Room setup is frozen.");
+    if (room.phase !== "setup")
+      throw new RoomError("ROOM_STARTED", "The room can no longer be changed.");
     return room;
   }
 
@@ -554,7 +805,9 @@ export class RoomService {
 
   #authenticate(room: RoomRecord, token: string): PlayerRecord {
     const hash = hashParticipantToken(token);
-    const player = room.players.find((candidate) => hashesMatch(candidate.tokenHash, hash));
+    const player = room.players.find((candidate) =>
+      seatTokenHashes(candidate).some((held) => hashesMatch(held, hash)),
+    );
     if (player === undefined)
       throw new RoomError("UNAUTHORIZED", "That rejoin token does not own a seat.");
     return player;
@@ -571,14 +824,25 @@ export class RoomService {
     color: PlayerColor,
     exceptId?: string,
   ): void {
-    const otherPlayers = room.players.filter((player) => player.id !== exceptId);
-    if (
-      otherPlayers.some((player) => player.name.toLocaleLowerCase() === name.toLocaleLowerCase())
-    ) {
-      throw new RoomError("DUPLICATE_NAME", "Team names must be unique.");
+    const others = room.players.filter((player) => player.id !== exceptId);
+    const namesake = others.find(
+      (player) => player.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+    );
+    const colorTaken = others.some((player) => player.color === color);
+    const free = PLAYER_COLORS.filter((choice) => others.every((player) => player.color !== choice))
+      .join(", ")
+      .replace(/, (?=\w+$)/, " or ");
+    if (namesake !== undefined) {
+      const called = `Another team is already called ${namesake.name}`;
+      throw new RoomError(
+        "DUPLICATE_NAME",
+        colorTaken && namesake.color === color
+          ? `${called} and plays in ${color}. Pick another name, and ${free}.`
+          : `${called}. Pick another name.`,
+      );
     }
-    if (otherPlayers.some((player) => player.color === color)) {
-      throw new RoomError("DUPLICATE_COLOR", "Team colors must be unique.");
+    if (colorTaken) {
+      throw new RoomError("DUPLICATE_COLOR", `Another team plays in ${color}. Pick ${free}.`);
     }
   }
 
@@ -590,6 +854,7 @@ export class RoomService {
       formation: room.config.formation,
       length: room.config.gameLength,
       turnLengthSeconds: room.config.turnLengthSeconds,
+      rulesRevision: rulesRevisionFor(roomRulesChoice(room.config)),
       teams: room.players.map((player) => ({
         id: player.id,
         name: player.name,

@@ -87,6 +87,8 @@ interface RangeRobot {
   readonly heading?: Heading;
   readonly orders?: readonly RobotCommandSegment[];
   readonly timeBombs?: number;
+  /** Armor left, for a robot that has to die. */
+  readonly hp?: number;
 }
 
 const SIZE = 20;
@@ -132,7 +134,7 @@ const range = async (input: {
           ...robot,
           // Enough armor that nobody dies early and hides later differences.
           definition: { ...robot.definition, armor: 4000 },
-          hp: 4000,
+          hp: setup.hp ?? 4000,
           position: setup.at,
           posture: setup.posture ?? "upright",
           scanHeading: setup.heading ?? (side === 0 ? "E" : "W"),
@@ -348,37 +350,71 @@ const firingRange = async (): Promise<ReplayLog[]> => {
       targets: [{ robotClass: "rifle", at: { x: 8, y: 10 } }],
     }),
   );
+  // A robot that is seen, runs behind a wall and blows itself up there.
+  logs.push(
+    await range({
+      shooters: [{ robotClass: "rifle", at: shooter }],
+      targets: [
+        {
+          robotClass: "rifle",
+          at: target,
+          hp: 1,
+          orders: [
+            {
+              kind: "move",
+              posture: "upright",
+              path: [9, 8, 7, 6].map((y) => ({ to: { x: target.x, y } })),
+            },
+            { kind: "self-destruct" },
+          ],
+        },
+      ],
+      terrain: Object.fromEntries([5, 6, 7, 8, 9].map((y) => [`${target.x - 1},${y}`, "wall"])),
+    }),
+  );
   return logs.flat();
 };
 
+/** What each turn of a log did, one at a time so that a comparison can stop at the first change. */
+function* turnOutcomes(log: ReplayLog, rules?: Ruleset): Generator<string> {
+  let state = log.initialState;
+  for (const turn of log.turns) {
+    const result = resolveTurn({
+      state,
+      orders: turn.orders,
+      seed: turn.seed,
+      ...(rules === undefined ? {} : { rules }),
+    });
+    if (result.outcome === "resolved") state = result.nextState;
+    yield result.outcome === "resolved"
+      ? JSON.stringify([result.events, state.teams])
+      : result.message;
+  }
+}
+
 describe("every ruleset field reaches the game", () => {
   it("changes how some recorded turn resolves", { timeout: 60_000 }, async () => {
-    const situations = await firingRange();
     const { replay } = await playCorpusCase(
       CORPUS_CASES.find((corpusCase) => corpusCase.name === "rev-5-small-map")!,
     );
-    situations.push(replay);
-    const outcome = (log: ReplayLog, rules?: Ruleset): string => {
-      let state = log.initialState;
-      return log.turns
-        .map((turn) => {
-          const result = resolveTurn({
-            state,
-            orders: turn.orders,
-            seed: turn.seed,
-            ...(rules === undefined ? {} : { rules }),
-          });
-          if (result.outcome !== "resolved") return result.message;
-          state = result.nextState;
-          return JSON.stringify([result.events, state.teams]);
-        })
-        .join();
-    };
-    const originals = situations.map((log) => outcome(log));
-    const inert = PATHS.filter((path) => !AT_SETUP.test(path)).filter((path) => {
+    const situations = [...(await firingRange()), replay].map((log) => ({
+      log,
+      original: [...turnOutcomes(log)],
+    }));
+    const inert: string[] = [];
+    for (const path of PATHS.filter((candidate) => !AT_SETUP.test(candidate))) {
       const rules = withChange(path);
-      return situations.every((log, index) => outcome(log, rules) === originals[index]);
-    });
+      const revealing = situations.findIndex(({ log, original }) => {
+        let turn = 0;
+        for (const outcome of turnOutcomes(log, rules)) {
+          if (outcome !== original[turn++]) return true;
+        }
+        return false;
+      });
+      if (revealing === -1) inert.push(path);
+      // Neighbouring fields mostly show up in the same situation: try it first next time.
+      else situations.unshift(...situations.splice(revealing, 1));
+    }
     expect(inert).toEqual([]);
   });
 

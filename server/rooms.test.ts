@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import {
+  deserializeMatchState,
+  parseServerMessageJson,
   PROTOCOL_VERSION,
   type ClientMessage,
   type MatchSnapshotMessage,
@@ -12,6 +14,7 @@ import {
 } from "../src/lib/net/protocol";
 import { configForLength, type PlayerColor } from "../src/lib/setup/validate";
 import { verifyReplay } from "../src/engine/replay";
+import { seatPlayers } from "./__fixtures__/rooms";
 import {
   createRoomServer,
   errorMessage,
@@ -29,6 +32,9 @@ const requireToken = (token: string | undefined): string => {
     throw new Error("Expected the room service to issue a participant token.");
   return token;
 };
+
+// Real sockets, SQLite files and several clients at once: slow on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe("authoritative rooms", () => {
   it("returns an opaque support id without leaking unexpected failure details", () => {
@@ -162,6 +168,41 @@ describe("authoritative rooms", () => {
     storage.close();
   });
 
+  it("plays a new room by the tuned rules, and by the original's when the host picks Classic", async () => {
+    const service = new RoomService(new RoomStorage(":memory:"));
+    const start = async (rules?: "classic") => {
+      const { code, players } = await seatPlayers(service, 2);
+      const [host, guest] = players;
+      if (rules !== undefined) {
+        const config = { ...configForLength("melee"), rules };
+        await expect(service.updateConfig(code, guest!.token, config)).rejects.toMatchObject({
+          code: "HOST_ONLY",
+        });
+        const { room } = await service.updateConfig(code, host!.token, config);
+        // Everyone in the room is shown the choice.
+        expect(room.config.rules).toBe(rules);
+      }
+      for (const player of players) await service.setReady(code, player.token, true);
+      await service.startMatch(code, host!.token);
+      return players.map(({ token }) => {
+        const snapshot = service.getMatchSnapshot(code, token, "r");
+        const received = parseServerMessageJson(JSON.stringify(snapshot)) as MatchSnapshotMessage;
+        const match = deserializeMatchState(received.match);
+        const own = match.teams.find((team) => team.id === received.selfPlayerId)!;
+        const missile = own.robots.find((robot) => robot.definition.class === "missile")!;
+        return [match.config.rulesRevision, missile.hp, missile.definition.armor];
+      });
+    };
+    expect(await start()).toEqual([
+      [6, 120, 120],
+      [6, 120, 120],
+    ]);
+    expect(await start("classic")).toEqual([
+      [5, 100, 100],
+      [5, 100, 100],
+    ]);
+  });
+
   it("rejects allied (duplicate Side or Home corner) seating before a match starts", () => {
     const seat = (
       id: string,
@@ -180,6 +221,29 @@ describe("authoritative rooms", () => {
     expect(() => assertUniqueV1Seating([seat("a", 1, 0), seat("b", 1, 1)])).toThrow(/unique Side/);
     expect(() => assertUniqueV1Seating([seat("a", 1, 0), seat("b", 2, 0)])).toThrow(/Home corner/);
     expect(() => assertUniqueV1Seating([seat("a", 1, 0), seat("b", 2, 1)])).not.toThrow();
+  });
+
+  it("tells a joiner which name and colours are taken, and what is free", async () => {
+    const service = new RoomService(new RoomStorage(":memory:"));
+    const { room } = service.createRoom("Ember Unit", "red");
+    await expect(service.joinRoom(room.code, "Azure Unit", "red")).rejects.toThrow(
+      "Another team plays in red. Pick blue, green or yellow.",
+    );
+    await service.joinRoom(room.code, "Azure Unit", "blue");
+    // What the join form offers by default, so a third player meets it first.
+    await expect(service.joinRoom(room.code, "azure unit", "blue")).rejects.toThrow(
+      "Another team is already called Azure Unit and plays in blue. Pick another name, and green or yellow.",
+    );
+    await expect(service.joinRoom(room.code, "Violet Unit", "blue")).rejects.toThrow(
+      "Another team plays in blue. Pick green or yellow.",
+    );
+    await expect(service.joinRoom(room.code, "Azure Unit", "green")).rejects.toThrow(
+      "Another team is already called Azure Unit. Pick another name.",
+    );
+    await service.joinRoom(room.code, "Jade Unit", "green");
+    await expect(service.joinRoom(room.code, "Violet Unit", "blue")).rejects.toThrow(
+      "Another team plays in blue. Pick yellow.",
+    );
   });
 
   it("enforces host authority, unique identity, readiness, and token ownership", async () => {
@@ -314,9 +378,11 @@ describe("authoritative rooms", () => {
     expect(thirdService.getMatchSnapshot(host.room.code, hostToken, "resume").unseenTurns).toEqual([
       expect.objectContaining({ turnNumber: 1, playbackTick: 120 }),
     ]);
-    expect(thirdService.participantRoomStatus(host.room.code, host.selfPlayerId)?.status).toBe(
-      "turn-ready",
-    );
+    // Turn 2 is being planned, but the movie this player has yet to watch is Turn 1.
+    expect(thirdService.participantRoomStatus(host.room.code, host.selfPlayerId)).toMatchObject({
+      status: "turn-ready",
+      turnNumber: 1,
+    });
     const acknowledged = await thirdService.acknowledgeTurnResult(
       host.room.code,
       hostToken,

@@ -8,14 +8,11 @@
  * trigger") to the data it summarizes.
  */
 
-import { ROBOT_CATALOG_DATA, WEAPON_CATALOG_DATA } from "../../engine/catalogData";
 import {
   ARENA_DIMENSIONS,
   COVER_CLASS_BULLET_DAMAGE_ADJUST,
   COVER_CLASS_HIT_SCORE,
   DEPLOY_COST_TICKS,
-  fireControlAccuracyAdjustment,
-  LIVE_FIRE_HIT_THRESHOLDS,
   MOVE_DOUBLE_COST_TICKS,
   POSTURE_CHANGE_COST_TICKS,
   ROBOTS_PER_TEAM_BY_LENGTH,
@@ -23,12 +20,9 @@ import {
   TICKS_PER_SECOND,
   TURN_DURATION_TICKS_DEFAULT,
   WEAPON_MAX_RANGE,
-  WEAPON_TIMING,
 } from "../../engine/constants";
-import {
-  calculateLiveFireBreakdownFromFactors,
-  distanceScoreAdjustment,
-} from "../../engine/liveFireMath";
+import { calculateLiveFireBreakdownFromFactors } from "../../engine/liveFireMath";
+import { RULES_TABLE_MAX_DISTANCE, tableAt, type Ruleset } from "../../engine/ruleset";
 import type {
   CoverClass,
   Posture,
@@ -48,14 +42,6 @@ import type { V1RobotClass } from "./content";
 // this module composes the dependency-free engine pieces and mirrors the few
 // tiny resolver formulas it needs. `bootCamp.test.ts` asserts every mirror is
 // identical to the real engine function over its whole input domain.
-
-/** Same composition as `engine/catalog.ts` WEAPONS. */
-export const WEAPONS: Readonly<Record<WeaponId, WeaponDefinition>> = Object.fromEntries(
-  (Object.keys(WEAPON_CATALOG_DATA) as WeaponId[]).map((id) => [
-    id,
-    { id, ...WEAPON_CATALOG_DATA[id], ...WEAPON_TIMING[id], maxRange: WEAPON_MAX_RANGE },
-  ]),
-) as Record<WeaponId, WeaponDefinition>;
 
 /** Mirror of `engine/catalog.ts` DEFAULT_ROSTER_BY_LENGTH (parity-tested). */
 export const ROSTER_BY_LENGTH: Readonly<Record<SelectableLength, readonly RobotClass[]>> = {
@@ -183,9 +169,9 @@ const hitRoll = (weapon: WeaponDefinition): RandomMaskRoll => {
   return roll;
 };
 
-export const classStats = (robotClass: V1RobotClass): ClassStats => {
-  const robot = ROBOT_CATALOG_DATA[robotClass];
-  const weapon = WEAPONS[robot.primaryWeapon];
+export const classStats = (robotClass: V1RobotClass, rules: Ruleset): ClassStats => {
+  const robot = rules.robots[robotClass];
+  const weapon = rules.weapons[robot.primaryWeapon];
   const roll = hitRoll(weapon);
   const perHit = damageRollRange(roll);
   const shots = weapon.bulletsPerClick;
@@ -209,11 +195,12 @@ export const classStats = (robotClass: V1RobotClass): ClassStats => {
     peakDamagePerSecond: averagePerTrigger * triggersPerSecond,
     range: weapon.maxRange,
     ammo: weapon.startingAmmo,
-    secondaryWeaponNames: (robot.secondaryWeapons ?? []).map((id) => WEAPONS[id].displayName),
+    secondaryWeaponNames: (robot.secondaryWeapons ?? []).map((id) => rules.weapons[id].displayName),
   };
 };
 
-export const SQUAD_STATS: readonly ClassStats[] = V1_CLASSES.map(classStats);
+export const squadStats = (rules: Ruleset): readonly ClassStats[] =>
+  V1_CLASSES.map((robotClass) => classStats(robotClass, rules));
 
 export type StatBarId = "armor" | "accuracy" | "trigger" | "rate" | "output";
 
@@ -229,7 +216,7 @@ const MAX_ACCURACY_TIER = 2;
 
 /** Stat bars for every v1 class, each normalized against the best class. */
 export const squadStatBars = (
-  stats: readonly ClassStats[] = SQUAD_STATS,
+  stats: readonly ClassStats[],
 ): ReadonlyMap<V1RobotClass, readonly StatBar[]> => {
   const armor = normalizeBars(stats.map((entry) => entry.armor));
   // Tier 0 is still a working gun, so accuracy bars count tiers from one.
@@ -275,12 +262,6 @@ export interface ClassBriefing {
   readonly role: string;
 }
 
-const stat = (robotClass: V1RobotClass): ClassStats => {
-  const found = SQUAD_STATS.find((entry) => entry.robotClass === robotClass);
-  if (found === undefined) throw new Error(`Missing stats for ${robotClass}`);
-  return found;
-};
-
 /** Hand-written one-line role for each class. */
 export const CLASS_BRIEFING: Readonly<Record<V1RobotClass, ClassBriefing>> = {
   rifle: { role: "Tough sharpshooter" },
@@ -310,25 +291,26 @@ export interface SquadPrimerCard {
 /** A 0..1 bar as one to five dots; every class shows at least one. */
 export const ratingDots = (fill: number): number => Math.max(1, Math.min(5, Math.round(fill * 5)));
 
-const PRIMER_JOB: Readonly<Record<V1RobotClass, () => string>> = {
+const PRIMER_JOB: Readonly<Record<V1RobotClass, (stats: ClassStats) => string>> = {
   rifle: () => "Toughest and most accurate. Picks robots off from cover.",
   burst: () => "Hard-hitting bursts at medium range. Leads the push.",
   auto: () => "A spinning machine gun. Shreds robots caught in the open.",
-  missile: () =>
-    `${String(stat("missile").ammo)} missiles a match that never roll to hit. Blasts hurt your own robots too.`,
+  missile: (stats) =>
+    `${String(stats.ammo)} missiles a match that never roll to hit. Blasts hurt your own robots too.`,
 };
 
-/** The four robot cards for Boot Camp, with ratings derived from the catalog. */
-export const squadPrimer = (): readonly SquadPrimerCard[] => {
-  const bars = squadStatBars();
-  return SQUAD_STATS.map((entry) => {
+/** The four robot cards for Boot Camp, with ratings derived from the rules. */
+export const squadPrimer = (rules: Ruleset): readonly SquadPrimerCard[] => {
+  const squad = squadStats(rules);
+  const bars = squadStatBars(squad);
+  return squad.map((entry) => {
     const fill = (id: StatBarId) =>
       bars.get(entry.robotClass)?.find((bar) => bar.id === id)?.fill ?? 0;
     return {
       robotClass: entry.robotClass,
       name: entry.label,
       role: CLASS_BRIEFING[entry.robotClass].role,
-      job: PRIMER_JOB[entry.robotClass](),
+      job: PRIMER_JOB[entry.robotClass](entry),
       weapon: [entry.weaponName, ...entry.secondaryWeaponNames].join(" + "),
       ratings: [
         { label: "Armour", dots: ratingDots(fill("armor")) },
@@ -395,9 +377,7 @@ export interface DistanceDamageBand {
   readonly adjustment: number;
 }
 
-export const bulletDistanceBands = (
-  weapon: WeaponDefinition = WEAPONS.rifle,
-): DistanceDamageBand[] => {
+export const bulletDistanceBands = (weapon: WeaponDefinition): DistanceDamageBand[] => {
   const bands: DistanceDamageBand[] = [];
   for (let distance = 1; distance <= weapon.maxRange; distance += 1) {
     const adjustment = bulletDistanceDamageAdjust(distance);
@@ -416,9 +396,7 @@ export interface BlastRing {
   readonly damage: NumericRange;
 }
 
-export const missileBlastRings = (
-  weapon: WeaponDefinition = WEAPONS["missile-launcher"],
-): BlastRing[] =>
+export const missileBlastRings = (weapon: WeaponDefinition): BlastRing[] =>
   (weapon.blast?.damageAtRadius ?? []).map((roll, radius) => ({
     radius,
     damage: damageRollRange(roll),
@@ -456,25 +434,36 @@ export const coverClassFor = (posture: Posture, spot: CoverSpot): CoverClass =>
  * arc). Scan & Fire uses the full 18-tile Maximum Distance unless given one;
  * a tighter Maximum Distance aims better.
  */
-export const hitChancePercent = (input: {
-  readonly robotClass: V1RobotClass;
-  readonly distance: number;
-  readonly coverClass: CoverClass;
-  readonly fireMode?: "aim" | "scan";
-  readonly scanMaxDistance?: number;
-}): number => {
-  const robot = ROBOT_CATALOG_DATA[input.robotClass];
+export const hitChancePercent = (
+  input: {
+    readonly robotClass: V1RobotClass;
+    readonly distance: number;
+    readonly coverClass: CoverClass;
+    readonly fireMode?: "aim" | "scan";
+    readonly scanMaxDistance?: number;
+  },
+  rules: Ruleset,
+): number => {
+  const { directFire } = rules;
+  const { accuracy } = rules.robots[input.robotClass];
   const fireMode = input.fireMode ?? "aim";
+  const scanMaxDistance = input.scanMaxDistance ?? RULES_TABLE_MAX_DISTANCE;
+  // Full scan sight (clear line): Scan & Fire takes no sight-strength penalty.
+  const scanStrength = 16;
   return calculateLiveFireBreakdownFromFactors({
     fireMode,
-    coverAdjustment: COVER_CLASS_HIT_SCORE[input.coverClass],
-    distanceAccuracyAdjustment: distanceScoreAdjustment(input.distance, robot.accuracy + 4),
-    fireControlAdjustment: fireControlAccuracyAdjustment(fireMode, input.scanMaxDistance),
-    // Full scan sight (clear line): Scan & Fire takes no sight-strength penalty.
-    scanStrength: 16,
+    coverAdjustment: directFire.coverScore[input.coverClass],
+    distanceAccuracyAdjustment: tableAt(directFire.distanceScore[accuracy], input.distance),
+    fireControlAdjustment: tableAt(
+      directFire.fireControlAdd,
+      fireMode === "aim" ? 0 : scanMaxDistance,
+    ),
+    scanStrength,
+    scanPenalty: tableAt(directFire.scanPenaltyBySight, scanStrength),
     damageStaggered: false,
     targetInFrontArc: true,
-    hitThresholds: LIVE_FIRE_HIT_THRESHOLDS,
+    hitThresholds: directFire.hitThresholds,
+    offArcScoreDivisor: directFire.offArcScoreDivisor,
   }).chancePercent;
 };
 
@@ -491,17 +480,13 @@ export interface CoverMatrixRow {
   }[];
 }
 
-export const coverMatrix = (): CoverMatrixRow[] =>
+export const coverMatrix = (rules: Ruleset): CoverMatrixRow[] =>
   POSTURES.map((posture) => ({
     posture,
     cells: COVER_SPOTS.map(({ id: spot }) => {
       const coverClass = coverClassFor(posture, spot);
       const chance = (distance: number) =>
-        hitChancePercent({
-          robotClass: COVER_EXAMPLE.shooter,
-          distance,
-          coverClass,
-        });
+        hitChancePercent({ robotClass: COVER_EXAMPLE.shooter, distance, coverClass }, rules);
       return {
         spot,
         coverClass,
@@ -512,17 +497,14 @@ export const coverMatrix = (): CoverMatrixRow[] =>
   }));
 
 /** Aim vs Scan hit chance per class at one distance; Scan's Maximum Distance is set to that distance. */
-export const fireModeComparison = (distance: number, coverClass: CoverClass) =>
+export const fireModeComparison = (distance: number, coverClass: CoverClass, rules: Ruleset) =>
   V1_CLASSES.map((robotClass) => ({
     robotClass,
-    aim: hitChancePercent({ robotClass, distance, coverClass, fireMode: "aim" }),
-    scan: hitChancePercent({
-      robotClass,
-      distance,
-      coverClass,
-      fireMode: "scan",
-      scanMaxDistance: distance,
-    }),
+    aim: hitChancePercent({ robotClass, distance, coverClass, fireMode: "aim" }, rules),
+    scan: hitChancePercent(
+      { robotClass, distance, coverClass, fireMode: "scan", scanMaxDistance: distance },
+      rules,
+    ),
   }));
 
 // ──────────────────────────────────────────────────────────────────────────

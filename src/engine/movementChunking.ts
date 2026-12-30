@@ -1,7 +1,7 @@
 /** Browser-safe unit-route compression shared by the engine and Phase 9 planner.
  * Sourced from `docs/spec.md` §5 Movement. */
 
-import type { ArenaTile, MovementStep, TileCoord } from "./types.js";
+import type { ArenaTile, MovementStep, TileCoord } from "./types";
 
 const chebyshev = (left: TileCoord, right: TileCoord): number =>
   Math.max(Math.abs(left.x - right.x), Math.abs(left.y - right.y));

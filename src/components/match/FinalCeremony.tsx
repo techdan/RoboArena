@@ -1,6 +1,7 @@
 import { Home } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SURVIVAL_ROBOT_BONUS, SURVIVAL_TEAM_BONUS } from "../../engine/constants";
 import { ceremonyPresentation, type AuthorizedTeamSummary } from "../../lib/presentation/matchFlow";
 
 /**
@@ -13,6 +14,8 @@ export function FinalCeremony({
   outcome,
   winningSide,
   selfTeamId,
+  resignedTeamIds = [],
+  rematch,
   children,
 }: {
   readonly teams: readonly AuthorizedTeamSummary[];
@@ -20,6 +23,9 @@ export function FinalCeremony({
   readonly outcome?: "won" | "draw";
   readonly winningSide?: 1 | 2 | 3 | 4;
   readonly selfTeamId?: string;
+  readonly resignedTeamIds?: readonly string[];
+  /** The way into another match, shown first. */
+  readonly rematch?: ReactNode;
   /** Extra actions beside Return home, such as the rewatch reel. */
   readonly children?: ReactNode;
 }) {
@@ -70,10 +76,8 @@ export function FinalCeremony({
                 <span className="site-scoreboard-team">
                   <span className="site-lamp" aria-hidden="true" />
                   <strong>{team.name}</strong>
-                  <small>
-                    Team · Side {team.side}
-                    {team.id === selfTeamId ? " · you" : ""}
-                  </small>
+                  {team.id === selfTeamId ? <small>you</small> : null}
+                  {resignedTeamIds.includes(team.id) ? <small>resigned</small> : null}
                 </span>
                 <span className="site-scoreboard-bar" aria-hidden="true">
                   <span
@@ -90,15 +94,21 @@ export function FinalCeremony({
             ))}
           </ol>
         )}
+        {rematch}
         <div className="site-ceremony-actions">
           {children}
-          <Link href="/" className="site-button" data-variant="go" data-size="lg">
+          <Link
+            href="/"
+            className="site-button"
+            data-size="lg"
+            {...(rematch === undefined ? { "data-variant": "go" } : {})}
+          >
             <Home size={16} aria-hidden="true" /> Return home
           </Link>
         </div>
         <p className="site-fine">
-          The server kept and verified the full replay. Downloads never include other players’
-          private orders.
+          A team left standing earns {SURVIVAL_TEAM_BONUS} points, and {SURVIVAL_ROBOT_BONUS} more
+          for each robot it has left.
         </p>
       </div>
     </section>
