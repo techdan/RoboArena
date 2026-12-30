@@ -221,7 +221,7 @@ Four combat classes participate in the main-game Survival roster. Point-buy by
 | Missile | Missile Launcher (+ Rifle secondary³) | Medium         |        100 |     80 | 3 missiles starting ammo |
 
 All ✅ from B&W Mac team-builder dialog. Rules revision 6 gives the Missile robot
-130 armor (§6, "Rules revision 6").
+120 armor (§6, "Rules revision 6").
 
 ¹ Accuracy is the exact binary tier `Rifle=2`, `Burst/Missile=1`,
 `Auto=0`; it feeds the live-fire score (§6).
@@ -925,7 +925,7 @@ rules as the default, with the original's numbers (revision 5) kept as
 | Number             | Classic (revisions 2-5) | Revision 6 |
 | ------------------ | ----------------------- | ---------- |
 | Rifle damage roll  | 10–17                   | 22–29      |
-| Missile robot armor | 100                    | 130        |
+| Missile robot armor | 100                    | 120        |
 
 The Rifle is also the Missile robot's second gun, so it gains there too. The
 evidence is in `docs/balance/tuned-rules.md`. A test compares the two rulesets

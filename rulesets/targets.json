@@ -1,11 +1,18 @@
 {
   "targets": [
     {
-      "cells": "rosters/*-vs-standard/*",
+      "cells": "all-maps/*",
       "metric": "win",
       "min": 0.4,
       "max": 0.6,
-      "why": "Four of one class should neither beat nor lose badly to the mixed roster."
+      "why": "On all 24 maps together, no class should beat or lose badly to the mixed roster."
+    },
+    {
+      "cells": "rosters/*-vs-standard/*",
+      "metric": "win",
+      "min": 0.35,
+      "max": 0.65,
+      "why": "On one map a class may be stronger or weaker, but it should stay playable."
     },
     {
       "cells": "mirror/*",
