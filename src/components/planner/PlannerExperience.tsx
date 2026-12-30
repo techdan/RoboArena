@@ -1518,9 +1518,9 @@ export function PlannerExperience({
     const hint =
       projected.position === "dock" ? (
         coachStep !== null ? null : (
-          <>
+          <span>
             Tap a tile in your home corner to deploy <strong>{selectedName}</strong>.
-          </>
+          </span>
         )
       ) : moveTool ? (
         <>
@@ -1533,9 +1533,9 @@ export function PlannerExperience({
           </button>
         </>
       ) : coachStep !== null || fireActive || rehearsing ? null : (
-        <>
+        <span>
           Tap the floor to move <strong>{selectedName}</strong>, or pick an order below.
-        </>
+        </span>
       );
     // Tactics: buttons that switch what the board shows go here, and come out
     // under the camera buttons.
@@ -1583,7 +1583,7 @@ export function PlannerExperience({
                 <FirstTurnCoach
                   step={coachStep}
                   turnSeconds={match.config.turnLengthSeconds}
-                  compact={orderCard !== null}
+                  compact={orderCard !== null || faceOpen}
                   onSkipStep={() =>
                     setCoachSkipped((skipped) => new Set([...skipped, coachStep.id]))
                   }

@@ -470,6 +470,15 @@
 
 /* ── Timeline lanes and squad cards ─────────────────────────────────────── */
 
+/* The marker's time covers the axis label it stands on, instead of mixing with it. */
+.turn-track .all-programs-marker output {
+  z-index: 1;
+  padding: 0 0.25rem 0 0.15rem;
+  left: 0;
+  border-radius: 0 0.25rem 0.25rem 0;
+  background: #0d1420;
+}
+
 /* The time slider gets its own strip under the lanes. It used to lie across
    the last lane, so that robot's orders could not be clicked. */
 .turn-track .all-programs-body {
