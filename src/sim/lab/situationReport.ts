@@ -115,6 +115,7 @@ export interface DuelOptions {
   /** Extra tiles on Scan & Fire's Maximum Distance beyond the real distance. */
   readonly scanMargin: number;
   readonly trials: number;
+  /** Changes to the original rules. */
   readonly rules?: Readonly<Record<string, unknown>>;
 }
 
@@ -161,6 +162,7 @@ export const planDuels = (options: DuelOptions): readonly Duel[] =>
               const [situation] = situationCases(
                 {
                   name: "duel",
+                  base: "original",
                   map: {
                     size: [Math.max(16, distance + 9), 16],
                     // Cover stands on the tile in front of each robot.

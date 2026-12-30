@@ -12,7 +12,8 @@ import { z } from "zod";
 import { createHomeAreas } from "../../engine/arena";
 import { deserializeReplay } from "../../engine/replay";
 import { resolveTurn } from "../../engine/resolver";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
+import { rulesFor } from "../../engine/tunedRules";
 import type {
   Arena,
   CommandTimeline,
@@ -27,7 +28,7 @@ import { createSurvivalMatchState } from "../../lib/setup/matchState";
 import { createBot } from "./bot";
 import { playTurns, type PlayedTurn, type Planner } from "./match";
 import type { Recorder } from "./record";
-import { changeRules, readJson } from "./rulesFile";
+import { SHIPPED_RULES, baseSchema, changeRules, readJson } from "./rulesFile";
 import type { Interval } from "./stats";
 import { wilson } from "./stats";
 import { parseStyle } from "./styles";
@@ -80,6 +81,8 @@ export const situationSchema = z.strictObject({
   turnLengthSeconds: whole.min(1).max(40).default(15),
   turns: whole.min(1).max(60).default(1),
   trials: whole.min(1).max(100_000).default(1000),
+  /** The shipped rules to play by; a recorded match keeps its own. */
+  base: baseSchema,
   /** Rule changes by path, as in a ruleset file. */
   rules: z.record(z.string(), z.unknown()).optional(),
   teams: z.array(teamSchema).min(1).max(4),
@@ -114,6 +117,9 @@ export interface SituationCase {
 
 type Tree = Record<string, unknown>;
 
+const changedRules = (base: Ruleset, { name, rules }: Situation): Ruleset =>
+  rules === undefined ? base : changeRules(base, name, rules);
+
 const parse = (raw: unknown, source: string): Situation => {
   const parsed = situationSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`${source}: ${z.prettifyError(parsed.error)}`);
@@ -131,7 +137,7 @@ const parse = (raw: unknown, source: string): Situation => {
       }
     }
   }
-  if (situation.rules !== undefined) changeRules(ORIGINAL_RULES, situation.name, situation.rules);
+  changedRules(SHIPPED_RULES[situation.base], situation);
   return situation;
 };
 
@@ -245,7 +251,7 @@ const override = (
   ammo: { ...robot.ammo, ...setup.ammo } as RobotState["ammo"],
 });
 
-const replayPosition = (from: NonNullable<Situation["from"]>, rules: Ruleset): MatchState => {
+const replayPosition = (from: NonNullable<Situation["from"]>): MatchState => {
   const log = deserializeReplay(readFileSync(from.replay, "utf8"));
   if (from.turn > log.turns.length + 1) {
     throw new Error(
@@ -254,7 +260,7 @@ const replayPosition = (from: NonNullable<Situation["from"]>, rules: Ruleset): M
   }
   let state = log.initialState;
   for (const turn of log.turns.slice(0, from.turn - 1)) {
-    const result = resolveTurn({ state, orders: turn.orders, seed: turn.seed, rules });
+    const result = resolveTurn({ state, orders: turn.orders, seed: turn.seed });
     if (result.outcome !== "resolved") throw new Error(`${from.replay}: ${result.message}`);
     state = result.nextState;
   }
@@ -262,13 +268,8 @@ const replayPosition = (from: NonNullable<Situation["from"]>, rules: Ruleset): M
 };
 
 export const prepareCase = async (situation: Situation): Promise<PreparedCase> => {
-  const rules =
-    situation.rules === undefined
-      ? ORIGINAL_RULES
-      : changeRules(ORIGINAL_RULES, situation.name, situation.rules);
   if (situation.from !== undefined) {
-    // The recorded turns are replayed under the rules they were played with.
-    const state = replayPosition(situation.from, ORIGINAL_RULES);
+    const state = replayPosition(situation.from);
     const setups = new Map(situation.teams.flatMap((team) => team.robots).map((r) => [r.id, r]));
     const known = new Set(state.teams.flatMap((team) => team.robots.map((robot) => robot.id)));
     for (const id of setups.keys()) {
@@ -277,7 +278,7 @@ export const prepareCase = async (situation: Situation): Promise<PreparedCase> =
     }
     return {
       situation,
-      rules,
+      rules: changedRules(rulesFor(state.config), situation),
       robotIds: new Map([...known].map((id) => [id, id])),
       state: {
         ...state,
@@ -292,6 +293,7 @@ export const prepareCase = async (situation: Situation): Promise<PreparedCase> =
     };
   }
   const { map } = situation;
+  const rules = changedRules(SHIPPED_RULES[situation.base], situation);
   const arena = typeof map === "string" ? await loadArena(map as ArenaName) : createField(map!);
   const created = createSurvivalMatchState({
     arena,

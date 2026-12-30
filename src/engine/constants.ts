@@ -110,6 +110,12 @@ export const ORIGINAL_TIMING_RULES_REVISION = 4;
 export const ORIGINAL_DEPLOY_RULES_REVISION = 5;
 
 /**
+ * Rules revision 6 plays by the same rules as revision 5 with RoboArena's own
+ * balance (`tunedRules.ts`). Revision 5 stays available as "Classic".
+ */
+export const TUNED_RULES_REVISION = 6;
+
+/**
  * A 1-tile move occupies its destination 15 ticks in; a 2-tile move occupies
  * the floored midpoint at 15 and the destination at 25 (seg6:0x2D8E,
  * seg6:0x2E41..0x2EA9).

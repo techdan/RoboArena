@@ -220,7 +220,8 @@ Four combat classes participate in the main-game Survival roster. Point-buy by
 | Auto    | Auto Rifle²                           | Low            |        100 |     60 | —                        |
 | Missile | Missile Launcher (+ Rifle secondary³) | Medium         |        100 |     80 | 3 missiles starting ammo |
 
-All ✅ from B&W Mac team-builder dialog.
+All ✅ from B&W Mac team-builder dialog. Rules revision 6 gives the Missile robot
+130 armor (§6, "Rules revision 6").
 
 ¹ Accuracy is the exact binary tier `Rifle=2`, `Burst/Missile=1`,
 `Auto=0`; it feeds the live-fire score (§6).
@@ -284,6 +285,9 @@ distance adjustments. The roll families and labels are exact.
 | Rifle      | `10 + (random & 7)` → 10–17 ✅                    |
 | Burst Gun  | `8 + (random & 15)` → 8–23, one roll per burst ✅ |
 | Auto Rifle | `6 + (random & 15)` → 6–21 ✅                     |
+
+Rules revision 6 rolls `22 + (random & 7)` → 22–29 for the Rifle (§6, "Rules
+revision 6").
 
 Damage adjustment: cover class 1/2/3/4 adds `-4/0/0/+4`; distance `<5` adds
 4 and distance `>12` subtracts 4. Clamp final damage to at least 0. ✅
@@ -401,7 +405,8 @@ rest of the 120 ticks. Deploy does not set the re-dispatch bit, so its handler
 `seg6:0x2ECF` runs once at the record's start and places the robot through
 `seg6:0x11B3(x,y)` with FX 8 (`docs/re-map/timing.md` §0). Rules revision 5
 (`ORIGINAL_DEPLOY_RULES_REVISION`) adopts this; revisions 4 and earlier keep
-the robot in the Dock until tick 120. New matches start on revision 5.
+the robot in the Dock until tick 120. New matches start on revision 5 until the
+room setup offers the choice between revisions 5 and 6.
 
 ---
 
@@ -910,6 +915,26 @@ Events keep their split: `fired` and `projectile-launched` on the fire tick,
 `damaged` event carries the damage actually taken. The movie flies each
 projectile until its impact tick.
 
+### Rules revision 6: RoboArena's own balance
+
+Rules revision 6 (`TUNED_RULES_REVISION`) plays exactly like revision 5 except
+for two numbers. They are **not** the original's. The project owner chose tuned
+rules as the default, with the original's numbers (revision 5) kept as
+"Classic".
+
+| Number             | Classic (revisions 2-5) | Revision 6 |
+| ------------------ | ----------------------- | ---------- |
+| Rifle damage roll  | 10–17                   | 22–29      |
+| Missile robot armor | 100                    | 130        |
+
+The Rifle is also the Missile robot's second gun, so it gains there too. The
+evidence is in `docs/balance/tuned-rules.md`. A test compares the two rulesets
+and fails if anything else differs.
+
+A match keeps the revision it was created with, and `rulesFor(config)` looks up
+its rules (`src/engine/tunedRules.ts`). After release these numbers never change
+in place: a new balance is a new revision, or stored replays stop verifying.
+
 ---
 
 ## 9. Arena structure
@@ -1039,6 +1064,7 @@ rather than being treated as balance redesigns.
 | Locked numerical constants       | `src/engine/constants.ts`                                    |
 | Weapon damage tables             | `src/engine/catalog.ts` (`WEAPONS`)                          |
 | Robot class stats                | `src/engine/catalog.ts` (`ROBOT_DEFINITIONS`)                |
+| Tuned numbers (rules revision 6) | `src/engine/tunedRules.ts`                                   |
 | Combat resolution implementation | `src/engine/firing.ts`, `src/engine/blast.ts`                |
 | Movement implementation          | `src/engine/movement.ts`                                     |
 | Turn scheduling and resolution   | `src/engine/commandInterpreter.ts`, `src/engine/resolver.ts` |

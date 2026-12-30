@@ -16,7 +16,8 @@ import { floorEuclideanDistance, isWithinFrontArc, scanSightStrength } from "../
 import { chunkMovementPath } from "../../engine/movementChunking";
 import { explosiveFlightTicks, explosivePathTiles } from "../../engine/originalTiming";
 import { createRng, type Rng } from "../../engine/rng";
-import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import type { Ruleset } from "../../engine/ruleset";
+import { TUNED_RULES } from "../../engine/tunedRules";
 import { canTraverse } from "../../engine/traversal";
 import type {
   Arena,
@@ -188,7 +189,7 @@ class LabBot implements Bot {
   private dropped = 0;
 
   constructor(private readonly options: BotOptions) {
-    this.rules = options.rules ?? ORIGINAL_RULES;
+    this.rules = options.rules ?? TUNED_RULES;
     this.traits = parseStyle(options.style);
   }
 
