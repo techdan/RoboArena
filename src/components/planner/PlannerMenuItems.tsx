@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { type ReactNode } from "react";
 import { CloudOff, GraduationCap, Save, Scale, ShieldCheck } from "lucide-react";
 import { RULES_DETAILS } from "../../lib/setup/rulesChoice";
@@ -33,9 +32,9 @@ export function PlannerMenuItems({
 }: PlannerMenuItemsProps) {
   return (
     <>
-      {/* What this match is, as plain text; only the room code leads somewhere. */}
+      {/* What this match is. Plain text: during a match the room page leads straight back here. */}
       <div className="planner-menu-status" role="group" aria-label="This match">
-        <Link href={`/room/${roomCode}`}>Room {roomCode}</Link>
+        <span>Room {roomCode}</span>
         <span>
           <Scale size={14} aria-hidden="true" /> {RULES_DETAILS[rules].name} rules
         </span>

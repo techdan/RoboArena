@@ -53,10 +53,8 @@ describe("the planner menu", () => {
     const status = /<div class="planner-menu-status".*?<\/div>/s.exec(html)?.[0] ?? "";
     for (const line of ["Room ABC123", "RoboArena rules", "Seat verified", "Saved locally"])
       expect(status).toContain(line);
-    expect(status).not.toMatch(/<button\b/);
-    // The room code is the one thing to press here: the way back to the room.
-    expect(status.match(/<a\b[^>]*>[^<]*<\/a>/g)).toHaveLength(1);
-    expect(status).toMatch(/<a\b[^>]*href="\/room\/ABC123"[^>]*>Room ABC123<\/a>/);
+    // Not even the room code: during a match its page leads straight back here.
+    expect(status).not.toMatch(/<(button|a)\b/);
   });
 
   it("announces how the plan is saved, also when it cannot be", () => {
