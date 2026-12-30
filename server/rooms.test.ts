@@ -182,6 +182,29 @@ describe("authoritative rooms", () => {
     expect(() => assertUniqueV1Seating([seat("a", 1, 0), seat("b", 2, 1)])).not.toThrow();
   });
 
+  it("tells a joiner which name and colours are taken, and what is free", async () => {
+    const service = new RoomService(new RoomStorage(":memory:"));
+    const { room } = service.createRoom("Ember Unit", "red");
+    await expect(service.joinRoom(room.code, "Azure Unit", "red")).rejects.toThrow(
+      "Another team plays in red. Pick blue, green or yellow.",
+    );
+    await service.joinRoom(room.code, "Azure Unit", "blue");
+    // What the join form offers by default, so a third player meets it first.
+    await expect(service.joinRoom(room.code, "azure unit", "blue")).rejects.toThrow(
+      "Another team is already called Azure Unit and plays in blue. Pick another name, and green or yellow.",
+    );
+    await expect(service.joinRoom(room.code, "Violet Unit", "blue")).rejects.toThrow(
+      "Another team plays in blue. Pick green or yellow.",
+    );
+    await expect(service.joinRoom(room.code, "Azure Unit", "green")).rejects.toThrow(
+      "Another team is already called Azure Unit. Pick another name.",
+    );
+    await service.joinRoom(room.code, "Jade Unit", "green");
+    await expect(service.joinRoom(room.code, "Violet Unit", "blue")).rejects.toThrow(
+      "Another team plays in blue. Pick yellow.",
+    );
+  });
+
   it("enforces host authority, unique identity, readiness, and token ownership", async () => {
     const storage = new RoomStorage(":memory:");
     const service = new RoomService(storage);

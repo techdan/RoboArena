@@ -13,6 +13,7 @@ import type {
 import {
   DEFAULT_ROOM_CONFIG,
   HOME_SLOTS,
+  PLAYER_COLORS,
   type HomeSlot,
   type PlayerColor,
   type RoomConfig,
@@ -807,14 +808,25 @@ export class RoomService {
     color: PlayerColor,
     exceptId?: string,
   ): void {
-    const otherPlayers = room.players.filter((player) => player.id !== exceptId);
-    if (
-      otherPlayers.some((player) => player.name.toLocaleLowerCase() === name.toLocaleLowerCase())
-    ) {
-      throw new RoomError("DUPLICATE_NAME", "Team names must be unique.");
+    const others = room.players.filter((player) => player.id !== exceptId);
+    const namesake = others.find(
+      (player) => player.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+    );
+    const colorTaken = others.some((player) => player.color === color);
+    const free = PLAYER_COLORS.filter((choice) => others.every((player) => player.color !== choice))
+      .join(", ")
+      .replace(/, (?=\w+$)/, " or ");
+    if (namesake !== undefined) {
+      const called = `Another team is already called ${namesake.name}`;
+      throw new RoomError(
+        "DUPLICATE_NAME",
+        colorTaken && namesake.color === color
+          ? `${called} and plays in ${color}. Pick another name, and ${free}.`
+          : `${called}. Pick another name.`,
+      );
     }
-    if (otherPlayers.some((player) => player.color === color)) {
-      throw new RoomError("DUPLICATE_COLOR", "Team colors must be unique.");
+    if (colorTaken) {
+      throw new RoomError("DUPLICATE_COLOR", `Another team plays in ${color}. Pick ${free}.`);
     }
   }
 
