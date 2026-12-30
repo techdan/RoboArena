@@ -187,6 +187,65 @@
   gap: 10px;
 }
 
+/* ── The public replay page ─────────────────────────────────────────────── */
+
+.movie-demo-head {
+  display: grid;
+  align-items: end;
+  gap: 8px 32px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding: 20px var(--site-gutter) 14px;
+}
+
+.movie-demo-head p {
+  max-width: 74ch;
+  margin: 0 0 4px;
+  color: var(--site-ink-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.movie-demo-grid {
+  --movie-log-line: 24px;
+
+  display: grid;
+  align-items: start;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  padding: 0 var(--site-gutter) 40px;
+}
+
+.movie-demo-brief {
+  display: grid;
+  gap: 18px;
+  padding: 18px;
+}
+
+.movie-demo-brief h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.movie-demo-brief ol,
+.movie-demo-brief ul {
+  display: grid;
+  margin: 0;
+  padding-left: 20px;
+  gap: 7px;
+  color: var(--site-ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.movie-demo-brief ol {
+  list-style: decimal;
+}
+
+.movie-demo-brief ul {
+  list-style: disc;
+}
+
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
 .movie-card {
@@ -766,6 +825,18 @@
 
   .site-movie-page .site-handoff p {
     line-height: 1.35;
+  }
+}
+
+@media (max-width: 1240px) {
+  .movie-demo-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .movie-demo-brief {
+    align-items: start;
+    gap: 24px 36px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   }
 }
 

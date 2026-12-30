@@ -13,7 +13,7 @@ test("Field Guide exposes Robots, Terrain, and Actions on an iPad touch viewport
   });
   const page = await context.newPage();
   await page.goto("/movie/demo");
-  await expect(page.getByRole("heading", { name: "After-action playback" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Watch a turn" })).toBeVisible();
   await expect(page.locator("[data-movie-ready='true']")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Field Guide" }).tap();
   const guide = page.getByRole("dialog", { name: "Field Guide" });
