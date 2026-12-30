@@ -6,7 +6,7 @@
  * marked PROVISIONAL with their RE §20 item.
  */
 
-import type { WeaponId } from "./types.js";
+import type { WeaponId } from "./types";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Time

@@ -5,7 +5,7 @@
  * they are not stored in the `.TWN` MAP or INF chunks.
  */
 
-import type { HomeArea, TileCoord } from "./types.js";
+import type { HomeArea, TileCoord } from "./types";
 
 /** Exact `seg87:0x1F32` home span for one arena axis. */
 export const homeAreaSpan = (axisSize: number): number => {
