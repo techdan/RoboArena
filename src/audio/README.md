@@ -23,7 +23,8 @@ This writes `out/sound-review/` (ignored by git):
 | `catalog.ts`           | Every effect: loudness, takes, priority. **The mix is set here.** |
 | `synth/`               | Recipes that turn an effect's name into samples. Pure functions.  |
 | `cues.ts`              | Pure function: movie timeline in, timed sounds out.               |
-| `soundtrack.ts`        | Keeps those sounds in step with play, pause, seek and speed.      |
+| `soundtrack.ts`        | Holds each sound until the picture's own clock has reached it.    |
+| `followMovie.ts`       | Joins the movie's feed to a soundtrack.                           |
 | `engine.ts`            | Talks to the browser: starting, resting, voices, freeing nodes.   |
 | `mixer.ts`             | Echo, limiter and the ceiling that makes clipping impossible.     |
 | `settings.ts`          | Mute and the two levels, remembered on the device.                |
@@ -33,17 +34,15 @@ This writes `out/sound-review/` (ignored by git):
 
 ```tsx
 <SoundControl />; // mute button and volume panel
+<SoundControl compact />; // one button, with mute inside the panel
 playInterfaceSound("order-added"); // any button; safe when sound is off
-
-// Movie player. The object never changes, so timers can hold on to it.
-const sound = useMovieSound(timeline, arena, screenOf);
-sound.beat(tick, "play", speed); // or "step" for one step on, "seek" for any jump
-sound.pause();
-sound.resume();
-sound.setSpeed(speed);
+useMovieSound(feed, story.timeline, arena); // the whole turn movie
 ```
 
-`screenOf(tile)` returns where a tile is on screen, x and y from -1 to 1.
+The movie needs nothing more: `feed` tells the soundtrack about beats, jumps,
+speed and slow motion, where a tile is on screen, and what time it is for the
+scene. Pass the timeline from `buildTurnStory`, which leaves out what the viewer
+could not see.
 
 ## Rules worth keeping
 
@@ -52,6 +51,9 @@ sound.setSpeed(speed);
   sounds like a miss, because the picture shows no hit either.
 - **Never use the engine's random source.** It decides who gets hit.
 - **A seek is silent.** Old sounds are never replayed after a jump.
+- **Go by the scene's clock, never the time of day.** A busy graphics chip makes
+  the scene skip frames, mostly during explosions. Sounds queued ahead were heard
+  up to half a second before their blast.
 - **The echo must be made at the device's sample rate.** Browsers refuse any
   other, and the whole game goes silent.
 - Loudness targets are LUFS over the loudest 400 ms. Tests hold every take within
