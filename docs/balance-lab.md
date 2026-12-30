@@ -9,6 +9,9 @@ and reports what the numbers in the rules do to the game. Use it to:
 - look at a single match, simulated or recorded (`match`, `analyze`);
 - check that a change stays inside agreed limits (`check`).
 
+Results so far are in `docs/balance/`: the baseline of the original's rules, and
+the evidence for the tuned ones.
+
 It is a developer tool in `src/sim/lab/`. The app and the room service never
 load it. It uses the same engine as the game, so what it measures is what
 players get.
@@ -46,6 +49,8 @@ server would send to that player, so it cannot know where hidden robots are.
 
 `cover-no-posture` is the `cover` style with one habit removed (`cover`,
 `posture`, `scan`, `aim` or `explosives`). `cover@8` always scans to 8 tiles.
+Robots with a missile launcher plan first, so that teammates keep out of their
+line of fire.
 
 Trust a finding when `rush`, `cover` and `hold` agree on it. A finding that shows
 up in one style only may say more about that bot than about the rules.
@@ -82,29 +87,48 @@ matches a side, 5 points about 1,600, 3 points about 4,400.
 
 ## Changing the rules
 
-A ruleset file lists only what differs from the original:
+The game ships two rulesets, and every command accepts them by name: `tuned`
+(rules revision 6, the default everywhere in the lab) and `original` (Classic,
+revision 5).
+
+A ruleset file lists only what differs from one of them:
 
 ```json
 {
-  "name": "Stronger Rifle",
-  "why": "Four Rifles lose to every other roster.",
-  "changes": { "weapons.rifle.damageRoll.base": 14 }
+  "name": "Stronger Burst Gun",
+  "base": "tuned",
+  "why": "What the change is meant to achieve; copied into the reports.",
+  "changes": { "weapons.burst-gun.damageRoll.base": 10 }
 }
 ```
+
+`base` is `tuned` when left out.
 
 `npm run sim -- rules` lists every number that can be changed, `rules rifle`
 filters the list, and `rules <file>` checks a file and shows its changes. A file
 with a number the engine would misread is refused, with the reason.
 
-- `compare a.json` plays a ruleset against the original; `compare a.json b.json`
-  plays two rulesets against each other.
+- `compare a.json` plays a ruleset against the tuned rules; `compare a.json b.json`
+  plays two rulesets against each other, such as `compare original tuned`.
 - `sweep` tries several values of one number:
-  `sweep --path weapons.rifle.damageRoll.base --values 10,12,14,16 --cell "rosters/rifle-vs-standard/*" --target 0.5`
+  `sweep --path weapons.rifle.damageRoll.base --values 18,20,22,24 --cell "rosters/rifle-vs-standard/*" --target 0.5`
+  With files in place of `--path`, it puts whole rulesets side by side:
+  `sweep original tuned a.json b.json --suite rosters --metric win,turns`.
+  `--target` names the ruleset that comes closest. Confirm a winner with another
+  `--seed`: the best of several tries is partly luck.
 - `check` measures the limits in `rulesets/targets.json` and exits with code 1
   when one fails. A limit inside the interval counts as unclear, not as failed.
 
-The lab only reports. A number that the original game shows changes only with the
-owner's agreement.
+The lab only reports. To ship a change:
+
+1. Write up the evidence in `docs/balance/`.
+2. Until revision 6 is released, edit `src/engine/tunedRules.ts` and its test.
+   After release, add a new revision instead: matches under way and stored
+   replays keep the numbers they were created with.
+3. Record digests for the new rules (`src/sim/rulesCorpus.test.ts` says how). The
+   digests of older revisions must not change.
+
+"Classic" keeps the original's numbers and is not tuned.
 
 ## One-off tests
 
@@ -114,7 +138,8 @@ owner's agreement.
 - place any robots, with chosen class, health, posture, heading and ammo;
 - give them fixed orders, or let a style play them;
 - start from any turn of a saved replay (`"from": { "replay": "...", "turn": 3 }`);
-- change rules for this test only (`"rules": { ... }`);
+- play by the original rules (`"base": "original"`) or change rules for this test
+  only (`"rules": { ... }`); a saved replay keeps the rules it was played with;
 - try several values of anything (`"vary"`), one result per combination;
 - state what should happen (`"expect"`), which makes it a pass/fail check.
 
@@ -137,5 +162,6 @@ Examples: `situations/rifle-against-cover.json` and `situations/ambush.json`.
   nothing about those.
 - It measures fairness, length and how much choices matter. It does not measure
   fun.
-- A replay does not record which rules it was played with. `analyze` assumes the
-  current ones.
+- A replay names its rules revision, so `analyze` measures it under the right
+  shipped rules. It cannot hold rules from a ruleset file; `match --replay`
+  refuses to save such a match.

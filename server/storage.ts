@@ -1,117 +1,64 @@
-/** SQLite WAL persistence for v1 rooms, idempotency, and locked orders. */
+/**
+ * Local room storage: the Durable Object adapter running on a `node:sqlite`
+ * file, so both servers share one set of statements and one upgrade path.
+ */
 
-import { createHmac, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { ServerMessage } from "../src/lib/net/protocol.js";
 import type { RoomRecord } from "./rooms.js";
-import {
-  ROOM_SCHEMA_SQL,
-  decodeStored as decode,
-  encodeStored as encode,
-  withoutIssuedToken,
-  type LockOrdersInput,
-  type RoomStore,
-} from "./store.js";
+import { SqlRoomStorage, type SqlExecutor } from "./sqlStorage.js";
 
-export class RoomStorage implements RoomStore {
+/** The `ctx.storage.sql.exec` shape: multi-statement scripts, bindings, `rowsWritten`. */
+export const nodeSqlExecutor = (database: DatabaseSync): SqlExecutor => ({
+  exec(query, ...bindings) {
+    if (bindings.length === 0 && query.trim().replace(/;\s*$/, "").includes(";")) {
+      database.exec(query);
+      return { toArray: () => [], rowsWritten: 0 };
+    }
+    const statement = database.prepare(query);
+    if (/^\s*SELECT/i.test(query)) {
+      const rows = statement.all(...bindings) as Record<string, string | number | null>[];
+      return { toArray: () => rows, rowsWritten: 0 };
+    }
+    const result = statement.run(...bindings);
+    return { toArray: () => [], rowsWritten: Number(result.changes) };
+  },
+});
+
+export class RoomStorage extends SqlRoomStorage {
   readonly #database: DatabaseSync;
-  readonly #idempotencySecret: string;
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.#database = new DatabaseSync(path);
-    this.#database.exec(
+    const database = new DatabaseSync(path);
+    database.exec(
       "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;",
     );
-    this.#database.exec(`${ROOM_SCHEMA_SQL} PRAGMA user_version = 1;`);
-    const secretRow = this.#database
-      .prepare("SELECT value FROM service_metadata WHERE key = 'idempotency_secret'")
-      .get() as { readonly value: string } | undefined;
-    this.#idempotencySecret = secretRow?.value ?? randomBytes(32).toString("hex");
-    if (secretRow === undefined) {
-      this.#database
-        .prepare("INSERT INTO service_metadata (key, value) VALUES ('idempotency_secret', ?)")
-        .run(this.#idempotencySecret);
-    }
+    super(nodeSqlExecutor(database));
+    this.#database = database;
   }
 
-  loadRoom(code: string): RoomRecord | undefined {
-    const row = this.#database.prepare("SELECT data_json FROM rooms WHERE code = ?").get(code) as
-      { readonly data_json: string } | undefined;
-    return row === undefined ? undefined : decode<RoomRecord>(row.data_json);
+  override saveRoom(room: RoomRecord): void {
+    this.#transaction(room.code, () => super.saveRoom(room));
   }
 
-  saveRoom(room: RoomRecord): void {
-    this.#transaction(() => {
-      this.#database
-        .prepare(
-          `INSERT INTO rooms (code, data_json, updated_at) VALUES (?, ?, ?)
-           ON CONFLICT(code) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`,
-        )
-        .run(room.code, encode(room), new Date().toISOString());
-    });
-  }
-
-  getRequestResult(principal: string, requestId: string): ServerMessage | undefined {
-    const row = this.#database
-      .prepare("SELECT response_json FROM request_results WHERE principal = ? AND request_id = ?")
-      .get(principal, requestId) as { readonly response_json: string } | undefined;
-    return row === undefined ? undefined : decode<ServerMessage>(row.response_json);
-  }
-
-  saveRequestResult(principal: string, requestId: string, response: ServerMessage): void {
-    const storedResponse = withoutIssuedToken(response);
-    this.#database
-      .prepare(
-        "INSERT OR IGNORE INTO request_results (principal, request_id, response_json) VALUES (?, ?, ?)",
-      )
-      .run(principal, requestId, encode(storedResponse));
-  }
-
-  participantTokenForRequest(fingerprint: string): string {
-    return createHmac("sha256", Buffer.from(this.#idempotencySecret, "hex"))
-      .update(fingerprint)
-      .digest("base64url");
-  }
-
-  lockOrders(input: LockOrdersInput): boolean {
-    const result = this.#database
-      .prepare(
-        `INSERT OR IGNORE INTO locked_orders
-         (room_code, turn_number, player_id, orders_json, resolution_nonce) VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(
-        input.roomCode,
-        input.turnNumber,
-        input.playerId,
-        encode(input.orders),
-        input.resolutionNonce,
-      );
-    return result.changes === 1;
-  }
-
-  loadLockedOrders(roomCode: string, turnNumber: number): readonly unknown[] {
-    const rows = this.#database
-      .prepare(
-        "SELECT orders_json FROM locked_orders WHERE room_code = ? AND turn_number = ? ORDER BY player_id",
-      )
-      .all(roomCode, turnNumber) as unknown as readonly { readonly orders_json: string }[];
-    return rows.map((row) => decode<unknown>(row.orders_json));
+  override deleteRoom(code: string): void {
+    this.#transaction(code, () => super.deleteRoom(code));
   }
 
   close(): void {
     this.#database.close();
   }
 
-  #transaction(action: () => void): void {
+  #transaction(code: string, action: () => void): void {
     this.#database.exec("BEGIN IMMEDIATE");
     try {
       action();
       this.#database.exec("COMMIT");
     } catch (error) {
       this.#database.exec("ROLLBACK");
+      this.forgetTurns(code);
       throw error;
     }
   }

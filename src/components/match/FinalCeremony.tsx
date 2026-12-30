@@ -13,6 +13,8 @@ export function FinalCeremony({
   outcome,
   winningSide,
   selfTeamId,
+  resignedTeamIds = [],
+  rematch,
   children,
 }: {
   readonly teams: readonly AuthorizedTeamSummary[];
@@ -20,6 +22,9 @@ export function FinalCeremony({
   readonly outcome?: "won" | "draw";
   readonly winningSide?: 1 | 2 | 3 | 4;
   readonly selfTeamId?: string;
+  readonly resignedTeamIds?: readonly string[];
+  /** The way into another match, shown first. */
+  readonly rematch?: ReactNode;
   /** Extra actions beside Return home, such as the rewatch reel. */
   readonly children?: ReactNode;
 }) {
@@ -72,6 +77,7 @@ export function FinalCeremony({
                   <strong>{team.name}</strong>
                   <small>
                     Team · Side {team.side}
+                    {resignedTeamIds.includes(team.id) ? " · resigned" : ""}
                     {team.id === selfTeamId ? " · you" : ""}
                   </small>
                 </span>
@@ -90,9 +96,15 @@ export function FinalCeremony({
             ))}
           </ol>
         )}
+        {rematch}
         <div className="site-ceremony-actions">
           {children}
-          <Link href="/" className="site-button" data-variant="go" data-size="lg">
+          <Link
+            href="/"
+            className="site-button"
+            data-size="lg"
+            {...(rematch === undefined ? { "data-variant": "go" } : {})}
+          >
             <Home size={16} aria-hidden="true" /> Return home
           </Link>
         </div>

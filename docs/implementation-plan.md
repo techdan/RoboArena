@@ -1958,6 +1958,11 @@ coverage, not manual browser/device sign-off.
 - request-id caching, locked-order uniqueness, restart recovery, and focused
   idempotency coverage for start, lock, resolve, acknowledge, and resume.
 
+**2026-12-30 (v1 release push, `rooms` stream)**: added the play-on vote, seat
+moves between devices, rematches, following a match after elimination, lobby
+leave/remove, one live connection per page, and one stored row per turn. See
+`docs/spec.md` and `tasks/ship-rooms-design.md`.
+
 **Acceptance**: the resilience/trust-boundary implementation and focused tests
 are complete. Manual presentation, multiplayer, restart, desktop, and physical
 device evidence belongs to Phases 12.1–12.2.
@@ -2202,6 +2207,26 @@ non-planner surfaces (movie, lobby, results) rather than the planning board.
 **Pulled forward (2026-12-29)**: the movie impact pass, so hits, wrecks and thrown
 turrets follow the force that caused them, and visible kills get a short slow
 motion. Built; a full-speed owner watch is still open. See `tasks/todo.md`.
+
+**Pulled forward (2026-12-30, v1 release, `movie` stream)** [✅ DRAFT COMPLETE]:
+the turn movie as the place where a player learns the game.
+
+- It opens with the turn number, plays by itself and ends on a recap. A pause is
+  remembered; reduced motion waits for the player.
+- `src/renderer3d/movieDirector.ts` plans the camera for the whole turn before it
+  plays: who is about to do something, held framings, two fights in one picture
+  when they fit, a closer view of part of a fight when they do not. Its tests
+  prove that moving a hidden enemy changes nothing.
+- `src/lib/explain/turnStory.ts` is the one account of a turn that the picture,
+  names, recap and log share. It starts from `viewerEvents.ts`, which drops what
+  a shot's result would give away about a robot the player cannot see, so
+  `MovieExperience` must be told whose screen it is (`viewerTeamId`).
+- `src/lib/explain/recap.ts` and `missReasons.ts` say what decided the turn and
+  why the player's own shots missed, in terms of the rules.
+- `src/renderer/movieFeed.ts` announces what is on screen and when. Names, hit
+  words and sound subscribe to it.
+
+Still open: a check on a physical iPad, and an owner watch.
 
 **Note**: audio explicitly deferred per user direction. Existing intentional
 SVG/vector art is sufficient for the v1 gate.

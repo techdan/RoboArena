@@ -81,7 +81,8 @@ export const rememberTurn = (
     if (team.id === playerId) continue;
     for (const robot of team.robots)
       inSight.set(robot.id, {
-        robotClass: robot.definition.class,
+        // Other teams' robots come without the details only their owner may know.
+        robotClass: "definition" in robot ? robot.definition.class : robot.robotClass,
         hp: robot.hp,
         posture: robot.posture,
       });

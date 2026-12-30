@@ -33,8 +33,11 @@ const roster = (snapshot: RoomSnapshotMessage): string => {
   return `${teams} · ${map}`;
 };
 
-/** Summarize an authorized room snapshot for this participant. */
-export const summarizeRoom = (snapshot: RoomSnapshotMessage): RecentRoomSummary => {
+/** Summarize an authorized room snapshot for this participant, given every room they hold. */
+export const summarizeRoom = (
+  snapshot: RoomSnapshotMessage,
+  joinedCodes: readonly string[] = [],
+): RecentRoomSummary => {
   const { room, matchStatus } = snapshot;
   const code = room.code;
   const detail = roster(snapshot);
@@ -56,6 +59,14 @@ export const summarizeRoom = (snapshot: RoomSnapshotMessage): RecentRoomSummary 
         cta: "Watch",
       };
     case "waiting":
+      if (matchStatus.spectating === true) {
+        return {
+          code,
+          tone: "waiting",
+          headline: `Following · Turn ${matchStatus.turnNumber}`,
+          detail,
+        };
+      }
       return {
         code,
         tone: "waiting",
@@ -66,6 +77,15 @@ export const summarizeRoom = (snapshot: RoomSnapshotMessage): RecentRoomSummary 
         detail,
       };
     case "finished":
+      if (matchStatus.rematchRoom !== undefined && !joinedCodes.includes(matchStatus.rematchRoom)) {
+        return {
+          code,
+          tone: "attention",
+          headline: "Match finished · rematch open",
+          detail,
+          cta: "See rematch",
+        };
+      }
       return { code, tone: "finished", headline: "Match finished", detail, cta: "Results" };
     case undefined:
       break;
@@ -103,6 +123,13 @@ export const rejoinRoom = (code: string): RecentRoomSummary => ({
   headline: "Seat not saved on this device",
   detail: "Open the room to claim a seat again",
   cta: "Rejoin",
+});
+
+export const closedRoom = (code: string): RecentRoomSummary => ({
+  code,
+  tone: "muted",
+  headline: "Room closed",
+  detail: "This room no longer exists",
 });
 
 export const unavailableRoom = (code: string): RecentRoomSummary => ({

@@ -40,6 +40,20 @@ async event handlers can interleave at awaits. Turn resolution
 runs inside the object (30 s CPU budget per message), never in the front-door
 Worker (10 ms CPU per request on the Free plan).
 
+Between messages the object may hibernate with its WebSockets open. Pages send
+the text `ping` about every 45 seconds; answering it with
+`setWebSocketAutoResponse` keeps the object asleep. Without that call the room
+service answers it itself, which works but wakes the object.
+
+## Storage format
+
+Resolved turns are rows of `match_turns`; `rooms.data_json` holds the rest and
+says `storageFormat: 2`. A room written by the older service loads unchanged and
+converts the next time it is saved, turn rows first, so an interrupted save
+leaves the old room intact. The older service cannot read a converted room:
+**do not roll the room Worker back** once it has served players. One SQLite row
+holds at most 8 MB. The largest turn measured is about 1 MB.
+
 ## Releasing
 
 The order is **rooms, then site**, so that a new client never meets an older
@@ -53,6 +67,10 @@ npm test && npm run test:worker
 npm run release -- --dry-run       # checks and the plan; builds and uploads nothing
 npm run release                    # asks you to type "deploy"
 ```
+
+`npm run test:worker` uses packages under `@cloudflare/vitest-plugin` that ask
+for Node 22.19 or later. It also passes on 22.15, so the project does not
+require the newer version.
 
 `scripts/release.mjs` first prints the commit, both Worker names, what is in
 `public/` and the room address. It builds the site and bundles the room Worker
@@ -80,8 +98,9 @@ The guard is in the npm scripts only: a hand-typed `wrangler deploy` skips it.
 
 If the site upload fails after the rooms went out, fix the cause and run
 `npm run deploy`. A room release disconnects open sockets; clients reconnect and
-the room's state is kept. Roll back either Worker with
-`npx wrangler rollback --name <worker>`.
+the room's state is kept. Roll back the site with
+`npx wrangler rollback --name <worker>`. Do not roll back the room Worker past a
+change of storage format (see above): fix it and release again.
 
 `NEXT_PUBLIC_ROOM_WS_URL` is baked into the client at build time. The release
 script defaults it to `wss://roboarena-rooms.manheim.workers.dev`; export it to

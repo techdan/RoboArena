@@ -8,6 +8,13 @@
  *
  * Writes public/assets/site/robots/<class>.jpg. The free camera is dollied in
  * over the lineup; each portrait is clipped around its robot's screen position.
+ *
+ * OUT OF DATE, do not run it over the committed photos: the fixed positions
+ * below no longer match the arena camera, and the free camera's zoom stops in a
+ * slightly different place each run, so the robots come out small and
+ * off-centre. A capture that works takes one screenshot after 17 zoom steps at
+ * deviceScaleFactor 3, finds the four red robot bodies in it, crops each to one
+ * shared square (the Auto robot's width / 0.62) and saves it at 300x300.
  */
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";

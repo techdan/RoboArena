@@ -8,7 +8,7 @@
 
 import { TICKS_PER_SECOND } from "./constants";
 import { resolveTurn } from "./resolver";
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+import type { Ruleset } from "./ruleset";
 import type {
   LastKnownMarker,
   MatchState,
@@ -179,9 +179,10 @@ const assertConfig = (value: unknown, path: string): void => {
     value.rulesRevision !== 2 &&
     value.rulesRevision !== 3 &&
     value.rulesRevision !== 4 &&
-    value.rulesRevision !== 5
+    value.rulesRevision !== 5 &&
+    value.rulesRevision !== 6
   ) {
-    throw new Error(`${path}.rulesRevision must be 2, 3, 4 or 5 when present.`);
+    throw new Error(`${path}.rulesRevision must be 2, 3, 4, 5 or 6 when present.`);
   }
   for (const flag of ["showEnemyPositions", "zapArmed"] as const) {
     if (value[flag] !== undefined && value[flag] !== true) {
@@ -536,18 +537,20 @@ const firstEventDivergenceTick = (
 };
 
 /**
- * A log does not record which rules produced it: under any ruleset but the
- * default, the caller must pass the same `rules` again to verify it.
+ * The match state names its own rules. A log made under an override (`rules`)
+ * does not record it, so the caller must pass the same one again to verify it.
  */
-export const createReplayLog = (
-  input: CreateReplayInput,
-  rules: Ruleset = ORIGINAL_RULES,
-): ReplayLog => {
+export const createReplayLog = (input: CreateReplayInput, rules?: Ruleset): ReplayLog => {
   let state = input.initialState;
   const turns: ReplayTurn[] = [];
 
   for (const turn of input.turns) {
-    const result = resolveTurn({ state, orders: turn.orders, seed: turn.seed, rules });
+    const result = resolveTurn({
+      state,
+      orders: turn.orders,
+      seed: turn.seed,
+      ...(rules && { rules }),
+    });
     if (result.outcome !== "resolved") {
       throw new Error(
         `Cannot record replay turn ${turn.orders.turnNumber}: ${result.code}: ${result.message}`,
@@ -604,10 +607,7 @@ export const deserializeReplay = (json: string): ReplayLog => {
   };
 };
 
-export const verifyReplay = (
-  log: ReplayLog,
-  rules: Ruleset = ORIGINAL_RULES,
-): ReplayVerification => {
+export const verifyReplay = (log: ReplayLog, rules?: Ruleset): ReplayVerification => {
   try {
     let state = log.initialState;
     let replayTickOffset = 0;
@@ -615,7 +615,12 @@ export const verifyReplay = (
     for (const turn of log.turns) {
       try {
         const turnEndTick = state.config.turnLengthSeconds * TICKS_PER_SECOND;
-        const result = resolveTurn({ state, orders: turn.orders, seed: turn.seed, rules });
+        const result = resolveTurn({
+          state,
+          orders: turn.orders,
+          seed: turn.seed,
+          ...(rules && { rules }),
+        });
         if (result.outcome !== "resolved") {
           return { ok: false, firstDivergenceTick: replayTickOffset };
         }
