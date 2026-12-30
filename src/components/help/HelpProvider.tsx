@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import type { HelpTab, HelpTopicId } from "../../lib/help/content";
+import type { RulesChoice } from "../../lib/setup/validate";
 import type { PopoverAnchor } from "./InfoPopover";
 import { Tooltip } from "./Tooltip";
 
@@ -26,6 +27,7 @@ const InfoPopover = lazy(() =>
 interface HelpContextValue {
   readonly openGuide: (tab?: HelpTab) => void;
   readonly openTopic: (id: HelpTopicId, anchor: HTMLElement | PopoverAnchor) => void;
+  readonly setRules: (rules: RulesChoice | null) => void;
 }
 
 const HelpContext = createContext<HelpContextValue | null>(null);
@@ -38,6 +40,7 @@ const pointFor = (anchor: HTMLElement | PopoverAnchor): PopoverAnchor => {
 
 export function HelpProvider({ children }: { readonly children: ReactNode }) {
   const [guideTab, setGuideTab] = useState<HelpTab | null>(null);
+  const [rules, setRules] = useState<RulesChoice | null>(null);
   const [popover, setPopover] = useState<{
     readonly id: HelpTopicId;
     readonly anchor: PopoverAnchor;
@@ -85,7 +88,7 @@ export function HelpProvider({ children }: { readonly children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [openGuide]);
   return (
-    <HelpContext.Provider value={{ openGuide, openTopic }}>
+    <HelpContext.Provider value={{ openGuide, openTopic, setRules }}>
       {children}
       {guideTab === null ? null : (
         <Suspense
@@ -95,12 +98,22 @@ export function HelpProvider({ children }: { readonly children: ReactNode }) {
             </div>
           }
         >
-          <FieldGuideDialog initialTab={guideTab} onClose={closeGuide} onTopic={openTopic} />
+          <FieldGuideDialog
+            initialTab={guideTab}
+            rules={rules}
+            onClose={closeGuide}
+            onTopic={openTopic}
+          />
         </Suspense>
       )}
       {popover === null ? null : (
         <Suspense fallback={null}>
-          <InfoPopover topicId={popover.id} anchor={popover.anchor} onClose={closePopover} />
+          <InfoPopover
+            topicId={popover.id}
+            rules={rules}
+            anchor={popover.anchor}
+            onClose={closePopover}
+          />
         </Suspense>
       )}
     </HelpContext.Provider>
@@ -111,6 +124,15 @@ export function useHelp(): HelpContextValue {
   const value = useContext(HelpContext);
   if (value === null) throw new Error("useHelp must be used inside HelpProvider.");
   return value;
+}
+
+/** While this screen is open, help shows the numbers of its room or match. */
+export function useHelpRules(rules: RulesChoice): void {
+  const { setRules } = useHelp();
+  useEffect(() => {
+    setRules(rules);
+    return () => setRules(null);
+  }, [rules, setRules]);
 }
 
 export function HelpButton({

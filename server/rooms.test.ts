@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import {
+  deserializeMatchState,
+  parseServerMessageJson,
   PROTOCOL_VERSION,
   type ClientMessage,
   type MatchSnapshotMessage,
@@ -12,6 +14,7 @@ import {
 } from "../src/lib/net/protocol";
 import { configForLength, type PlayerColor } from "../src/lib/setup/validate";
 import { verifyReplay } from "../src/engine/replay";
+import { seatPlayers } from "./__fixtures__/rooms";
 import {
   createRoomServer,
   errorMessage,
@@ -163,6 +166,41 @@ describe("authoritative rooms", () => {
     expect(service.getMatchSnapshot(host.room.code, hostToken, "s-1").arenaTheme).toBe("factory");
     expect(service.getMatchSnapshot(host.room.code, guestToken, "s-2").arenaTheme).toBe("factory");
     storage.close();
+  });
+
+  it("plays a new room by the tuned rules, and by the original's when the host picks Classic", async () => {
+    const service = new RoomService(new RoomStorage(":memory:"));
+    const start = async (rules?: "classic") => {
+      const { code, players } = await seatPlayers(service, 2);
+      const [host, guest] = players;
+      if (rules !== undefined) {
+        const config = { ...configForLength("melee"), rules };
+        await expect(service.updateConfig(code, guest!.token, config)).rejects.toMatchObject({
+          code: "HOST_ONLY",
+        });
+        const { room } = await service.updateConfig(code, host!.token, config);
+        // Everyone in the room is shown the choice.
+        expect(room.config.rules).toBe(rules);
+      }
+      for (const player of players) await service.setReady(code, player.token, true);
+      await service.startMatch(code, host!.token);
+      return players.map(({ token }) => {
+        const snapshot = service.getMatchSnapshot(code, token, "r");
+        const received = parseServerMessageJson(JSON.stringify(snapshot)) as MatchSnapshotMessage;
+        const match = deserializeMatchState(received.match);
+        const own = match.teams.find((team) => team.id === received.selfPlayerId)!;
+        const missile = own.robots.find((robot) => robot.definition.class === "missile")!;
+        return [match.config.rulesRevision, missile.hp, missile.definition.armor];
+      });
+    };
+    expect(await start()).toEqual([
+      [6, 120, 120],
+      [6, 120, 120],
+    ]);
+    expect(await start("classic")).toEqual([
+      [5, 100, 100],
+      [5, 100, 100],
+    ]);
   });
 
   it("rejects allied (duplicate Side or Home corner) seating before a match starts", () => {

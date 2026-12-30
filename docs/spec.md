@@ -109,7 +109,12 @@ boundaries are explicit product/data choices:
 
 - A host creates a room and receives a short join code/deep link. The room
   starts with 2-4 connected, ready players.
-- The host chooses the supported Survival preset; each player chooses only
+- The host chooses the supported Survival preset and the rules: RoboArena's own
+  balance (rules revision 6, the default for a new room) or "Classic", the
+  original's numbers (revision 5). `RoomConfig.rules` holds the choice. A room
+  saved without it is Classic, and a rematch copies it. The match stores the
+  revision when it starts and keeps it, whatever happens to the room. Every
+  player sees the choice in the room and in the Field Guide. Each player chooses only
   their own name/color. Server assignment supplies a unique Home slot and Side.
 - Each client edits only its own Team and submits one immutable `TurnOrders`
   payload. Other players see ready/not-ready status, never draft or locked
@@ -252,7 +257,7 @@ Four combat classes participate in the main-game Survival roster. Point-buy by
 | Missile | Missile Launcher (+ Rifle secondary³) | Medium         |        100 |     80 | 3 missiles starting ammo |
 
 All ✅ from B&W Mac team-builder dialog. Rules revision 6 gives the Missile robot
-130 armor (§6, "Rules revision 6").
+120 armor (§6, "Rules revision 6").
 
 ¹ Accuracy is the exact binary tier `Rifle=2`, `Burst/Missile=1`,
 `Auto=0`; it feeds the live-fire score (§6).
@@ -953,10 +958,10 @@ for two numbers. They are **not** the original's. The project owner chose tuned
 rules as the default, with the original's numbers (revision 5) kept as
 "Classic".
 
-| Number             | Classic (revisions 2-5) | Revision 6 |
-| ------------------ | ----------------------- | ---------- |
-| Rifle damage roll  | 10–17                   | 22–29      |
-| Missile robot armor | 100                    | 130        |
+| Number              | Classic (revisions 2-5) | Revision 6 |
+| ------------------- | ----------------------- | ---------- |
+| Rifle damage roll   | 10–17                   | 22–29      |
+| Missile robot armor | 100                     | 120        |
 
 The Rifle is also the Missile robot's second gun, so it gains there too. The
 evidence is in `docs/balance/tuned-rules.md`. A test compares the two rulesets

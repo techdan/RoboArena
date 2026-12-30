@@ -1,6 +1,13 @@
 {
   "targets": [
     {
+      "cells": "all-maps/*",
+      "metric": "win",
+      "min": 0.45,
+      "max": 0.55,
+      "why": "On all 24 maps together, four of any class should be close to even with the mixed roster."
+    },
+    {
       "cells": "rosters/*-vs-standard/*",
       "metric": "win",
       "min": 0.4,

@@ -6,13 +6,14 @@
  * (`docs/spec.md` §§2-6, §9).
  */
 
-import { ORIGINAL_DEPLOY_RULES_REVISION } from "../../engine/constants";
+import { ORIGINAL_DEPLOY_RULES_REVISION, type TUNED_RULES_REVISION } from "../../engine/constants";
 import {
   FORMATION_SETUPS,
   isSupportedFormation,
   type FormationSetup,
 } from "../../engine/formations";
 import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import { rulesFor } from "../../engine/tunedRules";
 import type {
   Arena,
   Formation,
@@ -111,10 +112,13 @@ export const createSurvivalMatchState = (input: {
   readonly length: GameLength;
   readonly turnLengthSeconds: number;
   readonly teams: readonly SurvivalTeamSetup[];
-  /** Balance-lab override; omitted, the shipped rules apply. */
+  /** The rules the match keeps for life; omitted, the original's. */
+  readonly rulesRevision?: typeof ORIGINAL_DEPLOY_RULES_REVISION | typeof TUNED_RULES_REVISION;
+  /** Balance-lab override; omitted, the revision decides. */
   readonly rules?: Ruleset;
 }): MatchState => {
-  const rules = input.rules ?? ORIGINAL_RULES;
+  const rulesRevision = input.rulesRevision ?? ORIGINAL_DEPLOY_RULES_REVISION;
+  const rules = input.rules ?? rulesFor({ rulesRevision });
   const formation = isSupportedFormation(input.formation)
     ? rules.formations[input.formation]
     : undefined;
@@ -126,7 +130,7 @@ export const createSurvivalMatchState = (input: {
       arenaType: input.arena.type,
       arenaSizeName: input.arena.sizeName,
       turnLengthSeconds: input.turnLengthSeconds,
-      rulesRevision: ORIGINAL_DEPLOY_RULES_REVISION,
+      rulesRevision,
       ...(formation?.showEnemyPositions === true ? { showEnemyPositions: true as const } : {}),
       ...(formation?.zapArmed === true ? { zapArmed: true as const } : {}),
     },

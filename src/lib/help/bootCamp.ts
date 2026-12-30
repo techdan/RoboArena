@@ -8,7 +8,7 @@
  * trigger") to the data it summarizes.
  */
 
-import { ROBOT_CATALOG_DATA, WEAPON_CATALOG_DATA } from "../../engine/catalogData";
+import { ROBOT_CATALOG_DATA } from "../../engine/catalogData";
 import {
   ARENA_DIMENSIONS,
   COVER_CLASS_BULLET_DAMAGE_ADJUST,
@@ -23,12 +23,12 @@ import {
   TICKS_PER_SECOND,
   TURN_DURATION_TICKS_DEFAULT,
   WEAPON_MAX_RANGE,
-  WEAPON_TIMING,
 } from "../../engine/constants";
 import {
   calculateLiveFireBreakdownFromFactors,
   distanceScoreAdjustment,
 } from "../../engine/liveFireMath";
+import type { Ruleset } from "../../engine/ruleset";
 import type {
   CoverClass,
   Posture,
@@ -48,14 +48,6 @@ import type { V1RobotClass } from "./content";
 // this module composes the dependency-free engine pieces and mirrors the few
 // tiny resolver formulas it needs. `bootCamp.test.ts` asserts every mirror is
 // identical to the real engine function over its whole input domain.
-
-/** Same composition as `engine/catalog.ts` WEAPONS. */
-export const WEAPONS: Readonly<Record<WeaponId, WeaponDefinition>> = Object.fromEntries(
-  (Object.keys(WEAPON_CATALOG_DATA) as WeaponId[]).map((id) => [
-    id,
-    { id, ...WEAPON_CATALOG_DATA[id], ...WEAPON_TIMING[id], maxRange: WEAPON_MAX_RANGE },
-  ]),
-) as Record<WeaponId, WeaponDefinition>;
 
 /** Mirror of `engine/catalog.ts` DEFAULT_ROSTER_BY_LENGTH (parity-tested). */
 export const ROSTER_BY_LENGTH: Readonly<Record<SelectableLength, readonly RobotClass[]>> = {
@@ -183,9 +175,9 @@ const hitRoll = (weapon: WeaponDefinition): RandomMaskRoll => {
   return roll;
 };
 
-export const classStats = (robotClass: V1RobotClass): ClassStats => {
-  const robot = ROBOT_CATALOG_DATA[robotClass];
-  const weapon = WEAPONS[robot.primaryWeapon];
+export const classStats = (robotClass: V1RobotClass, rules: Ruleset): ClassStats => {
+  const robot = rules.robots[robotClass];
+  const weapon = rules.weapons[robot.primaryWeapon];
   const roll = hitRoll(weapon);
   const perHit = damageRollRange(roll);
   const shots = weapon.bulletsPerClick;
@@ -209,11 +201,12 @@ export const classStats = (robotClass: V1RobotClass): ClassStats => {
     peakDamagePerSecond: averagePerTrigger * triggersPerSecond,
     range: weapon.maxRange,
     ammo: weapon.startingAmmo,
-    secondaryWeaponNames: (robot.secondaryWeapons ?? []).map((id) => WEAPONS[id].displayName),
+    secondaryWeaponNames: (robot.secondaryWeapons ?? []).map((id) => rules.weapons[id].displayName),
   };
 };
 
-export const SQUAD_STATS: readonly ClassStats[] = V1_CLASSES.map(classStats);
+export const squadStats = (rules: Ruleset): readonly ClassStats[] =>
+  V1_CLASSES.map((robotClass) => classStats(robotClass, rules));
 
 export type StatBarId = "armor" | "accuracy" | "trigger" | "rate" | "output";
 
@@ -229,7 +222,7 @@ const MAX_ACCURACY_TIER = 2;
 
 /** Stat bars for every v1 class, each normalized against the best class. */
 export const squadStatBars = (
-  stats: readonly ClassStats[] = SQUAD_STATS,
+  stats: readonly ClassStats[],
 ): ReadonlyMap<V1RobotClass, readonly StatBar[]> => {
   const armor = normalizeBars(stats.map((entry) => entry.armor));
   // Tier 0 is still a working gun, so accuracy bars count tiers from one.
@@ -275,12 +268,6 @@ export interface ClassBriefing {
   readonly role: string;
 }
 
-const stat = (robotClass: V1RobotClass): ClassStats => {
-  const found = SQUAD_STATS.find((entry) => entry.robotClass === robotClass);
-  if (found === undefined) throw new Error(`Missing stats for ${robotClass}`);
-  return found;
-};
-
 /** Hand-written one-line role for each class. */
 export const CLASS_BRIEFING: Readonly<Record<V1RobotClass, ClassBriefing>> = {
   rifle: { role: "Tough sharpshooter" },
@@ -310,25 +297,26 @@ export interface SquadPrimerCard {
 /** A 0..1 bar as one to five dots; every class shows at least one. */
 export const ratingDots = (fill: number): number => Math.max(1, Math.min(5, Math.round(fill * 5)));
 
-const PRIMER_JOB: Readonly<Record<V1RobotClass, () => string>> = {
+const PRIMER_JOB: Readonly<Record<V1RobotClass, (stats: ClassStats) => string>> = {
   rifle: () => "Toughest and most accurate. Picks robots off from cover.",
   burst: () => "Hard-hitting bursts at medium range. Leads the push.",
   auto: () => "A spinning machine gun. Shreds robots caught in the open.",
-  missile: () =>
-    `${String(stat("missile").ammo)} missiles a match that never roll to hit. Blasts hurt your own robots too.`,
+  missile: (stats) =>
+    `${String(stats.ammo)} missiles a match that never roll to hit. Blasts hurt your own robots too.`,
 };
 
-/** The four robot cards for Boot Camp, with ratings derived from the catalog. */
-export const squadPrimer = (): readonly SquadPrimerCard[] => {
-  const bars = squadStatBars();
-  return SQUAD_STATS.map((entry) => {
+/** The four robot cards for Boot Camp, with ratings derived from the rules. */
+export const squadPrimer = (rules: Ruleset): readonly SquadPrimerCard[] => {
+  const squad = squadStats(rules);
+  const bars = squadStatBars(squad);
+  return squad.map((entry) => {
     const fill = (id: StatBarId) =>
       bars.get(entry.robotClass)?.find((bar) => bar.id === id)?.fill ?? 0;
     return {
       robotClass: entry.robotClass,
       name: entry.label,
       role: CLASS_BRIEFING[entry.robotClass].role,
-      job: PRIMER_JOB[entry.robotClass](),
+      job: PRIMER_JOB[entry.robotClass](entry),
       weapon: [entry.weaponName, ...entry.secondaryWeaponNames].join(" + "),
       ratings: [
         { label: "Armour", dots: ratingDots(fill("armor")) },
@@ -395,9 +383,7 @@ export interface DistanceDamageBand {
   readonly adjustment: number;
 }
 
-export const bulletDistanceBands = (
-  weapon: WeaponDefinition = WEAPONS.rifle,
-): DistanceDamageBand[] => {
+export const bulletDistanceBands = (weapon: WeaponDefinition): DistanceDamageBand[] => {
   const bands: DistanceDamageBand[] = [];
   for (let distance = 1; distance <= weapon.maxRange; distance += 1) {
     const adjustment = bulletDistanceDamageAdjust(distance);
@@ -416,9 +402,7 @@ export interface BlastRing {
   readonly damage: NumericRange;
 }
 
-export const missileBlastRings = (
-  weapon: WeaponDefinition = WEAPONS["missile-launcher"],
-): BlastRing[] =>
+export const missileBlastRings = (weapon: WeaponDefinition): BlastRing[] =>
   (weapon.blast?.damageAtRadius ?? []).map((roll, radius) => ({
     radius,
     damage: damageRollRange(roll),

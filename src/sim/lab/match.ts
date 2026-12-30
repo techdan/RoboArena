@@ -55,9 +55,6 @@ export interface PlayedMatch {
   readonly droppedSegments: number;
 }
 
-/** How new matches start (`src/lib/setup/matchState.ts`), whatever this checkout does. */
-const FACING_THE_MIDDLE = { NW: "SE", NE: "SW", SE: "NW", SW: "NE" } as const;
-
 export const createMatch = (
   spec: MatchSpec,
   arena: Arena,
@@ -85,16 +82,17 @@ export const createMatch = (
       rulesRevision:
         rules === ORIGINAL_RULES ? ORIGINAL_DEPLOY_RULES_REVISION : TUNED_RULES_REVISION,
     },
-    teams: state.teams.map((team) => ({
-      ...team,
-      robots: team.robots.map((robot) => ({
-        ...robot,
-        scanHeading: FACING_THE_MIDDLE[arena.homeAreas[team.homeSlot]!.corner],
-        ...(spec.explosives
-          ? {}
-          : { ammo: { ...robot.ammo, "missile-launcher": 0, "grenade-launcher": 0 } }),
-      })),
-    })),
+    ...(spec.explosives
+      ? {}
+      : {
+          teams: state.teams.map((team) => ({
+            ...team,
+            robots: team.robots.map((robot) => ({
+              ...robot,
+              ammo: { ...robot.ammo, "missile-launcher": 0, "grenade-launcher": 0 },
+            })),
+          })),
+        }),
   };
 };
 

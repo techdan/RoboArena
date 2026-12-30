@@ -4,20 +4,17 @@
  *
  * The movie carries the score a shot was rolled at but not the scan distance
  * behind it, so that one term is worked back from the score. The odds come from
- * the planner's own `previewAim`, so the two screens can never disagree.
+ * the planner's own `previewAim` under the match's rules, so the two screens can
+ * never disagree.
  */
 
-import {
-  COVER_CLASS_HIT_SCORE,
-  LIVE_FIRE_HIT_THRESHOLDS,
-  WEAPON_MAX_RANGE,
-} from "../../engine/constants";
 import { floorEuclideanDistance, sightWalkTiles } from "../../engine/geometry";
 import {
   calculateLiveFireBreakdownFromFactors,
-  distanceScoreAdjustment,
   type LiveFireScoreBreakdown,
 } from "../../engine/liveFireMath";
+import { tableAt, type Ruleset } from "../../engine/ruleset";
+import { rulesFor } from "../../engine/tunedRules";
 import type { Posture, RobotState, TileCoord } from "../../engine/types";
 import { previewAim, type HitEstimate } from "../../planner/firingHelpers";
 import { indexAtTick, robotSeenAt, sameTile, type Shot, type TurnStory } from "./turnStory";
@@ -71,6 +68,7 @@ const coverWords = (estimate: HitEstimate): string => {
 };
 
 const chanceOf = (
+  { directFire }: Ruleset,
   score: LiveFireScoreBreakdown,
   change: Partial<{
     coverAdjustment: number;
@@ -88,7 +86,7 @@ const chanceOf = (
     scanStrength: score.scanStrength,
     damageStaggered: score.damageStaggered,
     targetInFrontArc: score.targetInFrontArc,
-    hitThresholds: LIVE_FIRE_HIT_THRESHOLDS,
+    hitThresholds: directFire.hitThresholds,
     ...change,
   }).chancePercent;
 
@@ -107,22 +105,27 @@ const shooterWhenFired = (story: TurnStory, shot: Shot): RobotState | null => {
 
 /** Every scan distance that gives exactly the score this shot was rolled at. */
 const matchingAims = (story: TurnStory, shot: Shot, shooter: RobotState, posture: Posture) => {
+  const rules = rulesFor(story.initialState.config);
+  const { maxRange } = rules.weapons[shot.weapon];
   const distance = floorEuclideanDistance(shot.from, shot.aimedAt);
   const at = (maxDistance: number) =>
-    previewAim({
-      arena: story.initialState.arena,
-      shooter,
-      target: shot.aimedAt,
-      weapon: shot.weapon,
-      authorizedContacts: [],
-      assumedPostures: [posture],
-      fireMode: shot.fireMode,
-      maxDistance,
-    }).estimates[0];
+    previewAim(
+      {
+        arena: story.initialState.arena,
+        shooter,
+        target: shot.aimedAt,
+        weapon: shot.weapon,
+        authorizedContacts: [],
+        assumedPostures: [posture],
+        fireMode: shot.fireMode,
+        maxDistance,
+      },
+      rules,
+    ).estimates[0];
   const settings =
     shot.fireMode === "aim"
-      ? [WEAPON_MAX_RANGE]
-      : Array.from({ length: WEAPON_MAX_RANGE }, (_, index) => index + 1).filter(
+      ? [maxRange]
+      : Array.from({ length: maxRange }, (_, index) => index + 1).filter(
           (setting) => setting >= distance,
         );
   const matches = settings.flatMap((setting) => {
@@ -135,11 +138,12 @@ const matchingAims = (story: TurnStory, shot: Shot, shooter: RobotState, posture
 };
 
 const oddsExplanation = (story: TurnStory, shot: Shot): MissExplanation => {
+  const rules = rulesFor(story.initialState.config);
   const score = shot.miss?.score;
   const chancePercent =
     score === undefined
       ? undefined
-      : Math.round(((LIVE_FIRE_HIT_THRESHOLDS[score] ?? 0) / 256) * 100);
+      : Math.round(((rules.directFire.hitThresholds[score] ?? 0) / 256) * 100);
   const plain: MissExplanation = {
     kind: "unlucky",
     ...(chancePercent === undefined ? {} : { chancePercent }),
@@ -166,25 +170,27 @@ const oddsExplanation = (story: TurnStory, shot: Shot): MissExplanation => {
 
   const factors: { readonly cost: number; readonly text: string }[] = [
     {
-      cost: chanceOf(breakdown, { coverAdjustment: COVER_CLASS_HIT_SCORE[4] }) - chancePercent,
+      cost:
+        chanceOf(rules, breakdown, { coverAdjustment: rules.directFire.coverScore[4] }) -
+        chancePercent,
       text: `it was ${coverWords(used.estimate)}`,
     },
     {
       cost:
-        chanceOf(breakdown, {
+        chanceOf(rules, breakdown, {
           distanceAccuracyAdjustment: Math.max(
             breakdown.distanceAccuracyAdjustment,
-            distanceScoreAdjustment(7, shooter.definition.accuracy + 4),
+            tableAt(rules.directFire.distanceScore[shooter.definition.accuracy], 7),
           ),
         }) - chancePercent,
       text: `it was ${distance} tiles away`,
     },
     {
-      cost: chanceOf(breakdown, { targetInFrontArc: true }) - chancePercent,
+      cost: chanceOf(rules, breakdown, { targetInFrontArc: true }) - chancePercent,
       text: "it stood off to the side of where the robot was facing",
     },
     {
-      cost: chanceOf(breakdown, { scanStrength: 16 }) - chancePercent,
+      cost: chanceOf(rules, breakdown, { scanStrength: 16 }) - chancePercent,
       text: "bushes or low walls on the way partly hid it",
     },
   ];
@@ -292,7 +298,7 @@ export const explainMiss = (story: TurnStory, shot: Shot): MissExplanation | nul
     case "out-of-range":
       return {
         kind: "range",
-        text: `It was ${floorEuclideanDistance(shot.from, shot.aimedAt)} tiles away; weapons reach ${WEAPON_MAX_RANGE}.`,
+        text: `It was ${floorEuclideanDistance(shot.from, shot.aimedAt)} tiles away; weapons reach ${rulesFor(story.initialState.config).weapons[shot.weapon].maxRange}.`,
       };
     case "hit-roll":
       return robotSeenAt(story.timeline, shot.firedAt, shot.aimedAt) === null

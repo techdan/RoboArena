@@ -113,10 +113,12 @@ export const SUITES = {
   "no-explosives": "The same without missiles and grenades",
   styles: "Every style against every other: does better play win?",
   rosters: "Four of one class against the standard roster and each other",
+  "roster-maps": "Four of one class against the standard roster on all 24 maps",
   traits: "A style against itself with one habit switched off",
   "scan-distance": "One fixed Scan & Fire distance against always using 18",
   maps: "Equal teams on all 24 maps: corners and match length",
   "four-player": "Four equal teams: corners and match length",
+  "team-maps": "Three and four equal teams on all 24 maps: match length",
 } as const;
 export type SuiteName = keyof typeof SUITES;
 export const SUITE_NAMES = Object.keys(SUITES) as SuiteName[];
@@ -182,6 +184,18 @@ export const suiteCells = (suite: SuiteName, options: SuiteOptions = {}): readon
           ),
       );
     }
+    case "roster-maps":
+      return ARENA_NAMES.flatMap((name) =>
+        MONO_CLASSES.flatMap((robotClass) =>
+          styles.map((style) =>
+            cell(
+              `${name}/${robotClass}/${style}`,
+              [side(style, Array<RobotClass>(4).fill(robotClass), robotClass), side(style)],
+              { arena: name },
+            ),
+          ),
+        ),
+      );
     case "traits":
       return styles.flatMap((style) => {
         const traits = parseStyle(style);
@@ -199,6 +213,18 @@ export const suiteCells = (suite: SuiteName, options: SuiteOptions = {}): readon
       return ARENA_NAMES.flatMap((name) =>
         styles.map((style) =>
           cell(`${name}/${style}`, [side(style), side(style)], { arena: name }),
+        ),
+      );
+    case "team-maps":
+      return ARENA_NAMES.flatMap((name) =>
+        [3, 4].flatMap((teams) =>
+          styles.map((style) =>
+            cell(
+              `${name}/${teams}-teams/${style}`,
+              Array.from({ length: teams }, () => side(style)),
+              { arena: name },
+            ),
+          ),
         ),
       );
     case "four-player":

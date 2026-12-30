@@ -22,6 +22,8 @@ describe("tuned rules", () => {
       "weapons.rifle.damageRoll.base",
       "robots.missile.armor",
     ]);
+    expect(TUNED_RULES.weapons.rifle.damageRoll).toEqual({ base: 22, mask: 7 });
+    expect(TUNED_RULES.robots.missile.armor).toBe(120);
   });
 
   it("apply to revision 6 only, so older matches and Classic keep the original's numbers", () => {

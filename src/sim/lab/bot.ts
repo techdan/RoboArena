@@ -568,7 +568,8 @@ class LabBot implements Bot {
     );
     if (weapon === undefined) return null;
     if (gun !== null && this.expectedDamage(gun) >= this.expectedDamage(weapon)) return null;
-    const { radius } = this.rules.weapons[weapon].blast!;
+    const { blast, maxRange } = this.rules.weapons[weapon];
+    const { radius } = blast!;
     const teammates = [
       ...own
         .filter((robot) => robot.id !== program.robot.id)
@@ -580,7 +581,7 @@ class LabBot implements Bot {
       .filter((tile) => isWithinFrontArc(from, program.heading, tile))
       .reduce(
         (limit, tile) => Math.min(limit, floorEuclideanDistance(from, tile) - radius - 1),
-        this.scanDistance(context, target),
+        Math.min(maxRange, this.scanDistance(context, target)),
       );
     return maxDistance < MIN_LAUNCHER_SCAN ? null : { weapon, maxDistance };
   }

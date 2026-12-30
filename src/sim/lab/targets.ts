@@ -4,6 +4,7 @@ import { z } from "zod";
 import { formatInterval, formatNumber, type Section } from "./document";
 import type { Cell } from "./experiments";
 import { measure, metricById, type Metric } from "./metrics";
+import { allMapsId, poolAllMaps } from "./pooling";
 import { readJson } from "./rulesFile";
 import type { Samples } from "./run";
 import type { Interval } from "./stats";
@@ -46,7 +47,7 @@ export interface Verdict {
 }
 
 /** `*` in a pattern stands for any text. */
-export const matchesCell = (pattern: string, cell: Cell): boolean =>
+export const matchesCell = (pattern: string, cell: Pick<Cell, "id">): boolean =>
   new RegExp(
     `^${pattern
       .split("*")
@@ -54,8 +55,13 @@ export const matchesCell = (pattern: string, cell: Cell): boolean =>
       .join(".*")}$`,
   ).test(cell.id);
 
+/** The cells to play. A target for a class on all maps needs that class on each of them. */
 export const cellsFor = (cells: readonly Cell[], targets: readonly Target[]): readonly Cell[] =>
-  cells.filter((cell) => targets.some((target) => matchesCell(target.cells, cell)));
+  cells.filter((cell) =>
+    [cell.id, allMapsId(cell)].some(
+      (id) => id !== null && targets.some((target) => matchesCell(target.cells, { id })),
+    ),
+  );
 
 export const loadTargets = (file: string): readonly Target[] => {
   const parsed = targetsFileSchema.safeParse(readJson(file));
@@ -68,16 +74,19 @@ export const judgeTargets = (
   targets: readonly Target[],
   cells: readonly Cell[],
   samples: Samples,
-): readonly Verdict[] =>
-  targets.flatMap((target) => {
-    const matching = cells.filter((cell) => matchesCell(target.cells, cell));
+): readonly Verdict[] => {
+  const pooled = poolAllMaps({ cells, samples });
+  const all = [...new Set([...cells, ...pooled.cells])];
+  return targets.flatMap((target) => {
+    const matching = all.filter((cell) => matchesCell(target.cells, cell));
     if (matching.length === 0) throw new Error(`No cell matches the target "${target.cells}".`);
     const metric = metricById(target.metric);
     return matching.map((cell) => {
-      const value = measure(metric, samples.get(cell.id) ?? []);
+      const value = measure(metric, pooled.samples.get(cell.id) ?? []);
       return { cell: cell.id, metric, value, target, status: judge(value, target) };
     });
   });
+};
 
 export const formatRange = (
   { min, max }: { min?: number | undefined; max?: number | undefined },
