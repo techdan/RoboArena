@@ -86,6 +86,8 @@ const sum = (values: readonly number[]): number =>
 interface Candidate extends Moment {
   readonly weight: number;
   readonly robotIds: readonly string[];
+  /** The robots that went down in this very moment, not later in the turn. */
+  readonly destroyedIds: readonly string[];
 }
 
 /** Everyone who hurt a robot during one beating, biggest share first. */
@@ -264,6 +266,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
           ),
         ),
       robotIds: parts.map((part) => part.robotId),
+      destroyedIds: killed.map((part) => part.robotId),
     });
   }
 
@@ -281,6 +284,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
       tone: own(kill.robotId) ? "bad" : "neutral",
       weight: 100 * mine(kill.robotId, kill.killerId),
       robotIds: [kill.robotId],
+      destroyedIds: [kill.robotId],
     });
   }
 
@@ -306,12 +310,12 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
       tone: "neutral",
       weight: MIN_WEIGHT + ids.length,
       robotIds: ids,
+      destroyedIds: [],
     });
 
   const chosen: Candidate[] = [];
   // Losing one of your own always makes the list, whatever others did meanwhile.
-  const ownLoss = (candidate: Candidate): number =>
-    Number(candidate.robotIds.some((id) => own(id) && kills.has(id) && candidate.tone === "bad"));
+  const ownLoss = (candidate: Candidate): number => Number(candidate.destroyedIds.some(own));
   for (const candidate of [...candidates].sort(
     (left, right) =>
       ownLoss(right) - ownLoss(left) || right.weight - left.weight || left.tick - right.tick,
@@ -409,7 +413,7 @@ const headlineFor = (input: {
   return "A quiet turn: no fighting that your robots could see.";
 };
 
-/** "Burst missed Moss Unit R3 4 of 5 times (44% chance)". */
+/** "Burst missed Moss Unit R3 with 4 of 5 shots (44% chance)". */
 export const missTitle = (group: MissGroup): string => {
   const chance =
     group.explanation.chancePercent === undefined
@@ -421,8 +425,8 @@ export const missTitle = (group: MissGroup): string => {
     group.fired === 1
       ? ""
       : group.missed === group.fired
-        ? ` ${group.fired} times out of ${group.fired}`
-        : ` ${group.missed} times out of ${group.fired}`;
+        ? ` with all ${group.fired} shots`
+        : ` with ${group.missed} of ${group.fired} shots`;
   return `${group.robotName} missed ${group.targetName}${times}${chance}`;
 };
 

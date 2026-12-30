@@ -343,28 +343,28 @@ describe("authoritative match lifecycle", () => {
     expect(project(5)).toEqual(projected);
   });
 
-  it("rejects a divergent stored replay before appending another turn", () => {
-    const state = makeMatch();
-    const match = createAuthoritativeMatch(state, ["team-1", "team-2"]);
-    lockParticipantOrders(match, "team-1", emptyOrders(1), "seed-1", "nonce-1");
-    lockParticipantOrders(match, "team-2", emptyOrders(1), "seed-1", "nonce-1");
-    resolvePendingTurn(match);
-    const first = match.turns[0]!;
-    match.turns[0] = { ...first, events: [] };
-    acknowledgeTurn(match, "team-1", 1);
-    acknowledgeTurn(match, "team-2", 1);
-    lockParticipantOrders(match, "team-1", emptyOrders(2), "seed-2", "nonce-2");
-    lockParticipantOrders(match, "team-2", emptyOrders(2), "seed-2", "nonce-2");
-    const canonicalState = structuredClone(match.state);
-    const resolvingRevision = match.revision;
-    const pendingResolution = structuredClone(match.pendingResolution);
-
-    expect(() => resolvePendingTurn(match)).toThrow(/Canonical replay verification failed/);
-    expect(match.turns).toHaveLength(1);
-    expect(match.phase).toBe("resolving");
-    expect(match.state).toEqual(canonicalState);
-    expect(match.revision).toBe(resolvingRevision);
-    expect(match.pendingResolution).toEqual(pendingResolution);
+  it("checks each turn once, so an engine update cannot strand a match in progress", () => {
+    const match = createAuthoritativeMatch(makeMatch(), ["team-1", "team-2"]);
+    const playTurn = (turnNumber: number) => {
+      for (const id of ["team-1", "team-2"]) {
+        lockParticipantOrders(match, id, emptyOrders(turnNumber), `seed-${turnNumber}`, "nonce");
+      }
+      resolvePendingTurn(match);
+      for (const id of ["team-1", "team-2"]) acknowledgeTurn(match, id, turnNumber);
+    };
+    playTurn(1);
+    // An earlier engine recorded this turn differently from what today's would.
+    match.turns[0] = { ...match.turns[0]!, events: [] };
+    playTurn(2);
+    expect(match.turns.map((turn) => turn.turnNumber)).toEqual([1, 2]);
+    const second = match.turns[1]!;
+    expect(
+      verifyReplay({
+        ...canonicalReplay(match),
+        initialState: second.initialState,
+        turns: canonicalReplay(match).turns.slice(1),
+      }),
+    ).toEqual({ ok: true });
   });
 
   it("removes unseen enemies and their unobservable event details", () => {

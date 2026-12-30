@@ -8,11 +8,13 @@ export function ReadyPanel({
   match,
   lockedPlayerIds,
   requiredPlayerIds,
+  resignedPlayerIds,
   selfPlayerId,
 }: {
   readonly match: MatchState;
   readonly lockedPlayerIds: readonly string[];
   readonly requiredPlayerIds: readonly string[];
+  readonly resignedPlayerIds: readonly string[];
   readonly selfPlayerId: string;
 }) {
   const locked = new Set(lockedPlayerIds);
@@ -29,7 +31,13 @@ export function ReadyPanel({
               {team.name}
             </strong>
             <span>
-              {state === "out" ? "Not required" : state === "locked" ? "Locked" : "Planning…"}
+              {state === "locked"
+                ? "Locked"
+                : state === "planning"
+                  ? "Planning…"
+                  : resignedPlayerIds.includes(team.id)
+                    ? "Resigned"
+                    : "No robots left"}
               {team.id === selfPlayerId ? " · you" : ""}
             </span>
           </li>

@@ -28,6 +28,9 @@ export class RoomObject extends DurableObject<Env> {
     super(ctx, env);
     this.#storage = new SqlRoomStorage(ctx.storage.sql);
     this.#service = new RoomService(this.#storage);
+    // Match pages ping to notice a dead connection. The runtime answers, so a
+    // ping never wakes a hibernating room.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   override async fetch(request: Request): Promise<Response> {

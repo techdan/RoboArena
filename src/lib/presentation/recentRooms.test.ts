@@ -72,6 +72,35 @@ describe("summarizeRoom", () => {
     expect(one.cta).toBeUndefined();
   });
 
+  it("never asks a team that is out for orders", () => {
+    const summary = summarizeRoom(
+      snapshot({
+        matchStatus: {
+          status: "waiting",
+          turnNumber: 5,
+          waitingForPlayers: 2,
+          spectating: true,
+        },
+      }),
+    );
+    expect(summary).toMatchObject({ tone: "waiting", headline: "Following · Turn 5" });
+    expect(summary.cta).toBeUndefined();
+  });
+
+  it("lifts a finished match with an open rematch above other finished ones", () => {
+    const status = { status: "finished", turnNumber: 9, waitingForPlayers: 0 } as const;
+    const invited = snapshot({ matchStatus: { ...status, rematchRoom: "NEWRM2" } });
+    const open = summarizeRoom(invited);
+    const plain = { ...summarizeRoom(snapshot({ matchStatus: status })), code: "PLAIN2" };
+    expect(open.cta).toBe("See rematch");
+    // Its room is listed by itself once this player has joined.
+    expect(summarizeRoom(invited, ["NEWRM2"])).toMatchObject({
+      headline: "Match finished",
+      cta: "Results",
+    });
+    expect(sortRecentRooms([plain, open]).map((room) => room.code)).toEqual(["ABC234", "PLAIN2"]);
+  });
+
   it("counts lobby readiness and seats", () => {
     const summary = summarizeRoom(
       snapshot({ phase: "setup", players: [player("a", "Ember", true), player("b", "Azure")] }),
