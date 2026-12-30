@@ -27,6 +27,8 @@ import {
   type Interval,
 } from "./stats";
 
+const cellId = (cell: Cell): string => cell.id;
+
 const samplesOf = (samples: Samples, cell: Cell): readonly Sample[] => samples.get(cell.id) ?? [];
 
 const table = (
@@ -329,42 +331,66 @@ const advantageSection = (
   };
 };
 
-const mapsSection = (cells: readonly Cell[], samples: Samples): Section => {
-  // One row per map: the styles are pooled, each block offset so that they stay separate.
-  const maps = [...new Set(cells.map((cell) => cell.arena))];
-  const pooled = new Map(
-    maps.map((map) => [
-      map as string,
-      cells
-        .filter((cell) => cell.arena === map)
-        .flatMap((cell, index) =>
+/** Joins the samples of cells that share a name, one table row per name. */
+const poolCells = (
+  cells: readonly Cell[],
+  samples: Samples,
+  nameOf: (cell: Cell) => string,
+  /** Keeps apart what should count as separate evidence. */
+  blockOf: (cellIndex: number, block: number) => number,
+): { readonly rows: readonly Cell[]; readonly samples: Samples } => {
+  const groups = new Map<string, Cell[]>();
+  for (const cell of cells) groups.set(nameOf(cell), [...(groups.get(nameOf(cell)) ?? []), cell]);
+  return {
+    rows: [...groups].map(([id, group]) => ({ ...group[0]!, id })),
+    samples: new Map(
+      [...groups].map(([id, group]) => [
+        id,
+        group.flatMap((cell, index) =>
           samplesOf(samples, cell).map((sample) => ({
             ...sample,
-            block: sample.block * 100 + index,
+            block: blockOf(index, sample.block),
           })),
         ),
-    ]),
+      ]),
+    ),
+  };
+};
+
+const mapsSection = (cells: readonly Cell[], samples: Samples): Section => {
+  const byMap = poolCells(
+    cells,
+    samples,
+    (cell) => cell.arena,
+    (style, block) => block * 100 + style,
   );
-  const rows: readonly Cell[] = maps.map((map) => ({
-    ...cells.find((cell) => cell.arena === map)!,
-    id: map,
-  }));
+  // Whole maps are the evidence here: does a corner win on maps in general?
+  const byStyle = poolCells(
+    cells,
+    samples,
+    (cell) => cell.contenders[0]!.style,
+    (map) => map,
+  );
   return {
     heading: SUITES.maps,
     blocks: [
       table(
         ["Map", "Turns to finish", "First contact", "Drawn or stopped"],
-        maps.map((map) => [
-          map,
+        byMap.rows.map((map) => [
+          map.id,
           ...["turns", "first-contact", "undecided"].map((id) => {
             const metric = metricById(id);
-            return formatInterval(measure(metric, pooled.get(map)!), metric.unit);
+            return formatInterval(measure(metric, samplesOf(byMap.samples, map)), metric.unit);
           }),
         ]),
       ),
       text("Win rate by home corner:"),
-      cornerTable(rows, pooled, 0.5, (cell) => cell.arena),
+      cornerTable(byMap.rows, byMap.samples, 0.5, cellId),
       text(DAGGER),
+      text(
+        "All maps together. A corner that wins here points at the rules rather than at one map:",
+      ),
+      cornerTable(byStyle.rows, byStyle.samples, 0.5, cellId),
     ],
   };
 };
