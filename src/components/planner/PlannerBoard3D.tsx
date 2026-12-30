@@ -204,6 +204,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
         }
         scene.setPlanningLook(true);
         scene.resize();
+        scene.onFailure = () => setStatus("error");
         sceneRef.current = scene;
         // Automated visual checks find tiles on screen through this handle.
         if (new URLSearchParams(window.location.search).has("capture"))
@@ -211,8 +212,10 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
         observer = new ResizeObserver(() => scene.resize());
         observer.observe(host);
         setStatus("ready");
-      } catch {
-        if (!disposed) setStatus("error");
+      } catch (error) {
+        if (disposed) return;
+        console.error("Could not start the 3D board.", error);
+        setStatus("error");
       }
     })();
     return () => {
@@ -585,14 +588,24 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
           )}
         </div>
         {status !== "ready" ? (
-          <div className="planner-canvas-loading" role="status">
+          <div
+            className="planner-canvas-loading"
+            role="status"
+            // Centred in the part of the board that no panel covers.
+            style={{
+              paddingTop: insets?.top,
+              paddingRight: insets?.right,
+              paddingBottom: insets?.bottom,
+              paddingLeft: insets?.left,
+            }}
+          >
             {status === "error" ? (
-              <>
-                3D board unavailable.{" "}
-                <button type="button" className="cursor-pointer underline" onClick={onUse2D}>
+              <div className="grid justify-items-center gap-3 text-sm tracking-normal text-white/80 normal-case">
+                The 3D board could not be drawn.
+                <button type="button" className="site-button" data-variant="go" onClick={onUse2D}>
                   Use the 2D board
                 </button>
-              </>
+              </div>
             ) : (
               "Loading arena…"
             )}

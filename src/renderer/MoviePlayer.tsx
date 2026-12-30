@@ -583,6 +583,7 @@ export function MoviePlayer({
       scene.onCue = (cue) => feed.cue(cue);
       scene.onPace = (pace) => feed.setPace(pace);
       scene.onCameraModeChange = setCameraMode;
+      scene.onFailure = () => setRendererKind("2d");
       setCameraMode(scene.mode);
       const observer = new ResizeObserver(() => scene?.resize());
       observer.observe(host);

@@ -1895,12 +1895,6 @@
   font-size: clamp(40px, 5vw, 54px);
 }
 
-.site-message-icon {
-  width: 28px;
-  height: 28px;
-  color: var(--site-rail);
-}
-
 @media (max-width: 900px) {
   .site-after-grid {
     grid-template-columns: minmax(0, 1fr);
