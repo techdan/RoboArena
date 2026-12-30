@@ -144,6 +144,17 @@ describe("where a shell lands", () => {
     });
   });
 
+  it.each([1, 2, 3])("follows the rules for a Low Wall %i tiles from the shooter", (away) => {
+    const near = withTerrain(open, "low-wall", [{ x: from.x + away, y: from.y }]);
+    for (const [, rules] of RULESETS)
+      for (const weapon of ["grenade-launcher", "missile-launcher"] as const)
+        expectSameOdds(
+          near,
+          { weapon, from, heading: "E", target: { x: from.x + 6, y: from.y } },
+          rules,
+        );
+  });
+
   it("shows a shell blocked right away coming down on the shooter's own tile", () => {
     const boxedIn = withTerrain(open, "wall", [{ x: 5, y: 14 }]);
     const shot: ExplosiveShot = {
