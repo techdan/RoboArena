@@ -1,7 +1,7 @@
 "use client";
 
 import { Crosshair, Minus, Plus } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { Arena, Posture, RobotState, TileCoord, WeaponId } from "../../engine/types";
 import { blastDamagePresentation, fireActionCount } from "../../planner/combatPresentation";
 import { previewAim, type AuthorizedContact, type HitEstimate } from "../../planner/firingHelpers";
@@ -23,6 +23,8 @@ export interface ShotCardProps {
   readonly firingIntervalTicks: number;
   readonly assumedPosture: Posture;
   readonly authorizedContacts: readonly AuthorizedContact[];
+  /** What the chosen shots are worth, and who a blast could catch. */
+  readonly facts?: ReactNode;
   readonly onWeapon: (weapon: WeaponId) => void;
   readonly onShots: (shots: number) => void;
   readonly onConfirm: () => void;
@@ -174,6 +176,7 @@ export function ShotCard(props: ShotCardProps) {
           )}
         </>
       )}
+      {props.facts}
       <p className="order-card-cost">
         {seconds.toFixed(1)}s ·{" "}
         {props.ammo === "unlimited" ? "unlimited ammo" : `${props.ammo} left`}
