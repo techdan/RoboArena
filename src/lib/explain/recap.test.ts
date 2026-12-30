@@ -2,7 +2,8 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { createCannedMovie } from "../replays/cannedMovie";
-import { shotStory } from "./__fixtures__/shots";
+import { makeMatch, makeRobot } from "../../engine/__fixtures__/match";
+import { arenaWith, shotStory } from "./__fixtures__/shots";
 import { watchedTurns, type WatchedTurn } from "./__fixtures__/turns";
 import { buildRecap, missTitle } from "./recap";
 import { buildTurnStory } from "./turnStory";
@@ -179,6 +180,70 @@ describe("turn recap", () => {
     expect(watchedByNobody.newContacts.count).toBe(0);
     for (const recap of [demo, buildRecap(between), watchedByNobody])
       expect(JSON.stringify([recap.headline, recap.moments])).not.toMatch(/\byour?s?\b/i);
+  });
+
+  it("speaks of what was in view to a player whose team was already out", () => {
+    let fights = 0;
+    for (const { label, story } of turns) {
+      const out = {
+        ...story.initialState,
+        teams: [
+          ...story.initialState.teams,
+          { ...story.initialState.teams[0], id: "Out", name: "Out", robots: [] },
+        ],
+      } as typeof story.initialState;
+      const sent = [...story.timeline.eventsByTick.values()].flat();
+      const recap = buildRecap(buildTurnStory(out, sent, "Out"));
+      expect(JSON.stringify(recap), label).not.toMatch(/\byour?\b/i);
+      expect(recap.newContacts.count, label).toBe(0);
+      fights += Number(recap.anyFighting);
+      expect(recap.headline, label).toMatch(
+        recap.anyFighting
+          ? /^(\d+ robots? (was|were) destroyed in view|There was fighting, but no robot was destroyed in view)\.$/
+          : /^No fighting in view this turn\.$/,
+      );
+    }
+    expect(fights).toBeGreaterThan(0);
+  });
+
+  it("lists an ordinary hit for a player whose team was already out, on nobody's side", () => {
+    const { initialState, timeline } = shotStory({ damage: 40 });
+    const [first] = initialState.teams;
+    if (first === undefined) throw new Error("no team");
+    const out = {
+      ...initialState,
+      teams: [...initialState.teams, { ...first, id: "Out", name: "Out", robots: [] }],
+    };
+    const sent = [...timeline.eventsByTick.values()].flat();
+    expect(buildRecap(buildTurnStory(out, sent, "Out")).moments).toMatchObject([
+      { title: "Team-1 R1 hit team-2 R2", tone: "neutral" },
+    ]);
+  });
+
+  it("still credits a time bomb that outlived the player's last robot", () => {
+    const foeAt = { x: 12, y: 5 };
+    const initialState = makeMatch({
+      arena: arenaWith(),
+      teamOneRobots: [makeRobot("me-r1", "team-1", "rifle", { x: 2, y: 5 }, { hp: 0 })],
+      teamTwoRobots: [makeRobot("foe-r2", "team-2", "auto", foeAt)],
+    });
+    const blast = [
+      { tick: 60, seq: 1, kind: "bomb-exploded", bombId: "b", ownerId: "me-r1", at: foeAt },
+      {
+        tick: 60,
+        seq: 2,
+        kind: "damaged",
+        damageKind: "blast",
+        sourceId: "me-r1",
+        shotIndex: 0,
+        targetId: "foe-r2",
+        damage: 500,
+      },
+      { tick: 61, seq: 3, kind: "destroyed", robotId: "foe-r2" },
+    ] as const;
+    const recap = buildRecap(buildTurnStory(initialState, blast, "team-1"));
+    expect(recap.headline).toBe("You destroyed 1 robot.");
+    expect(recap.moments[0]).toMatchObject({ tone: "good" });
   });
 
   it("does not call a wreck a contact that is still in sight", () => {

@@ -1,0 +1,157 @@
+/* The mute button, the volume button and its panel. */
+
+.sound-control {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.sound-button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  place-items: center;
+  border: 1px solid var(--site-line-2);
+  border-radius: 8px;
+  color: var(--site-ink-2);
+  background: var(--site-deck);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.sound-button:hover,
+.sound-button[aria-expanded="true"] {
+  color: var(--site-ink);
+  border-color: var(--site-ink-3);
+  background: var(--site-deck-2);
+}
+
+.sound-button[aria-pressed="true"],
+.sound-opener[data-silent="true"] {
+  color: var(--site-rail);
+}
+
+/* Sits in the movie's panel, where there is no mute button outside it. */
+.sound-mute {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  border: 1px solid var(--site-line-2);
+  border-radius: 8px;
+  background: var(--site-deck-2);
+  font-size: 14px;
+}
+
+.sound-mute:hover {
+  border-color: var(--site-ink-3);
+}
+
+.sound-mute[data-silent="true"] {
+  color: var(--site-rail);
+}
+
+.sound-mute:focus-visible,
+.sound-button:focus-visible,
+.sound-level input:focus-visible {
+  outline: 2px solid var(--site-go);
+  outline-offset: 2px;
+}
+
+.sound-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.sound-panel {
+  position: absolute;
+  z-index: 60;
+  display: grid;
+  gap: 14px;
+  width: 256px;
+  max-width: calc(100vw - 24px);
+  padding: 14px 16px 16px;
+  border: 1px solid var(--site-line-2);
+  border-radius: 10px;
+  color: var(--site-ink);
+  background: var(--site-deck);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 50%);
+  outline: none;
+}
+
+.sound-panel[data-opens="down"] {
+  top: calc(100% + 8px);
+}
+
+.sound-panel[data-opens="up"] {
+  bottom: calc(100% + 8px);
+}
+
+.sound-panel[data-align="start"] {
+  left: 0;
+}
+
+.sound-panel[data-align="end"] {
+  right: 0;
+}
+
+.sound-level {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  column-gap: 12px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.sound-level-value {
+  color: var(--site-ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-level input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--site-go);
+}
+
+/* Greyed with a filter: browsers turn the empty part of a slider white when its
+   accent colour is grey. */
+.sound-level[data-silent="true"] input {
+  filter: grayscale(1) opacity(0.65);
+}
+
+.sound-note {
+  margin: 0;
+  color: var(--site-ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (pointer: coarse) {
+  .sound-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .sound-level input {
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sound-button {
+    transition: none;
+  }
+}

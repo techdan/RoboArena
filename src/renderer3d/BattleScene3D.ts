@@ -872,7 +872,8 @@ export class BattleScene3D {
     return terrain === undefined || terrain === "wall" || terrain === "low-wall";
   }
 
-  private get now(): number {
+  /** Seconds the scene has played: slow in a kill hold, late when frames are skipped. */
+  get now(): number {
     return this.clock.now;
   }
 
