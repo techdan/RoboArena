@@ -216,8 +216,8 @@ values instead of two, and makes a missile weaker than a grenade (45-76 and 25-4
 
 ## The default scan distance: 12
 
-The planner now suggests 18, the least accurate setting there is. A style that
-always scans to a fixed distance does this well against the same style at 18, on all
+The planner used to suggest 18, the least accurate setting there is. It now suggests
+12 for the three guns, under both rulesets. A style that always scans to a fixed distance does this well against the same style at 18, on all
 24 maps under the tuned rules (seed `scan`, 8 blocks per match-up on every map):
 
 |        | 10         | 12             | 14         |
@@ -235,6 +235,19 @@ default:
 - 12 was picked out on eight maps. On the other 16, played afterwards, it was ahead
   again: 58.7% against 56.9% for 10 and 57.1% for 14.
 - The lead over 10 is small and not proven on average (+1.5 points ±2.0).
+
+**Classic agrees.** The same runs with the original's numbers (seed `scan`, 27,648
+matches, commit `99a77aa`) also put 12 ahead of 18 in every style:
+
+|        | 10         | 12             | 14         |
+| ------ | ---------- | -------------- | ---------- |
+| rush   | 53.9% ±2.9 | **57.5% ±2.4** | 56.2% ±1.9 |
+| hold   | 56.6% ±3.1 | 59.5% ±2.0     | 60.9% ±2.5 |
+| cover  | 59.4% ±2.9 | 58.1% ±2.3     | 55.6% ±2.4 |
+| novice | 61.3% ±2.8 | **64.4% ±2.9** | 62.6% ±2.6 |
+
+Averaged over the three real styles, 12 wins at least 52% on every map there too; 10
+falls to 45% on Suburb Four.
 
 Shorter distances are a real risk. On those first eight maps, 4 tiles won 33-38% in
 every style, because the robot ignores everything further away; on Suburb Four it won

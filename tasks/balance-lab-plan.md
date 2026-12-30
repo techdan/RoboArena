@@ -179,7 +179,7 @@ The owner chose tuned rules as the default, with the original's numbers as
         elsewhere.
   - [x] "Why your shots missed" in the movie (`src/lib/explain/missReasons.ts`)
         reads the rules of the match in its story.
-  - [ ] `defaultScanSettings`: 12 for the three guns, unchanged for explosives.
+  - [x] `defaultScanSettings`: 12 for the three guns, unchanged for explosives.
   - [x] Tests: a stored revision 5 match keeps its rules across a restart; both
         choices create a match; a rematch keeps the choice; the guide matches the
         rules.

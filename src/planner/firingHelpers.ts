@@ -422,11 +422,22 @@ export const previewTargetingTiles = (
   return tiles;
 };
 
+/** How far a gun scans unless the player says otherwise: docs/balance/tuned-rules.md. */
+const SUGGESTED_GUN_SCAN_DISTANCE = 12;
+
+/**
+ * What the Scan & Fire card opens with. A gun aims worse the farther it scans, so
+ * its full range is the least accurate choice. Launchers keep theirs: no other
+ * distance was measured for them.
+ */
 export const defaultScanSettings = (
   weapon: WeaponId,
   remainingTicks: number,
   rules: Ruleset = ORIGINAL_RULES,
-) => ({
-  maxDistance: rules.weapons[weapon].maxRange,
-  seconds: Math.max(1, Math.min(40, Math.floor(Math.max(0, remainingTicks) / 60))),
-});
+) => {
+  const { maxRange, blast } = rules.weapons[weapon];
+  return {
+    maxDistance: blast === undefined ? Math.min(SUGGESTED_GUN_SCAN_DISTANCE, maxRange) : maxRange,
+    seconds: Math.max(1, Math.min(40, Math.floor(Math.max(0, remainingTicks) / 60))),
+  };
+};

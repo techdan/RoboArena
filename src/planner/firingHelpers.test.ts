@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ORIGINAL_RULES } from "../engine/ruleset";
+import { ORIGINAL_RULES, type Ruleset } from "../engine/ruleset";
+import { TUNED_RULES } from "../engine/tunedRules";
 import { makeOpenArena, makeRobot } from "../engine/__fixtures__/match";
 import { WEAPONS } from "../engine/catalog";
 import { LIVE_FIRE_HIT_THRESHOLDS } from "../engine/constants";
 import { resolveCover } from "../engine/cover";
 import { calculateLiveFireScore } from "../engine/firing";
-import type { Arena } from "../engine/types";
+import type { Arena, WeaponId } from "../engine/types";
 import {
   availableWeapons,
   defaultScanSettings,
@@ -235,10 +236,29 @@ describe("authorized firing previews", () => {
     expect(availableWeapons(robot, [lob, lob, lob])).toEqual(["rifle"]);
   });
 
-  it("defaults Scan & Fire to the weapon range and remaining whole-second horizon", () => {
-    expect(defaultScanSettings("rifle", 685)).toEqual({ maxDistance: 18, seconds: 11 });
-    expect(defaultScanSettings("rifle", 870)).toEqual({ maxDistance: 18, seconds: 14 });
-    expect(defaultScanSettings("missile-launcher", 0)).toEqual({ maxDistance: 18, seconds: 1 });
+  it("suggests a 12-tile scan for guns and the whole seconds that are left", () => {
+    for (const rules of [ORIGINAL_RULES, TUNED_RULES]) {
+      const defaults = (weapon: WeaponId, ticks: number) =>
+        defaultScanSettings(weapon, ticks, rules);
+      expect(defaults("rifle", 685)).toEqual({ maxDistance: 12, seconds: 11 });
+      expect(defaults("burst-gun", 870)).toEqual({ maxDistance: 12, seconds: 14 });
+      expect(defaults("auto-rifle", 60)).toEqual({ maxDistance: 12, seconds: 1 });
+      // The lab never varied these two, so they keep their full range.
+      expect(defaults("grenade-launcher", 0)).toEqual({ maxDistance: 18, seconds: 1 });
+      expect(defaults("missile-launcher", 0)).toEqual({ maxDistance: 18, seconds: 1 });
+    }
+  });
+
+  it("never suggests scanning farther than the gun reaches", () => {
+    const { rifle } = ORIGINAL_RULES.weapons;
+    const short: Ruleset = {
+      ...ORIGINAL_RULES,
+      weapons: { ...ORIGINAL_RULES.weapons, rifle: { ...rifle, maxRange: 9 } },
+    };
+    expect(defaultScanSettings("rifle", 600, short).maxDistance).toBe(9);
+  });
+
+  it("lists each weapon's catalog range", () => {
     for (const [id, definition] of Object.entries(WEAPONS)) {
       expect(PLANNER_WEAPON_RANGE[id as keyof typeof PLANNER_WEAPON_RANGE]).toBe(
         definition.maxRange,
