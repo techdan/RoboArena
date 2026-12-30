@@ -33,8 +33,11 @@ const roster = (snapshot: RoomSnapshotMessage): string => {
   return `${teams} · ${map}`;
 };
 
-/** Summarize an authorized room snapshot for this participant. */
-export const summarizeRoom = (snapshot: RoomSnapshotMessage): RecentRoomSummary => {
+/** Summarize an authorized room snapshot for this participant, given every room they hold. */
+export const summarizeRoom = (
+  snapshot: RoomSnapshotMessage,
+  joinedCodes: readonly string[] = [],
+): RecentRoomSummary => {
   const { room, matchStatus } = snapshot;
   const code = room.code;
   const detail = roster(snapshot);
@@ -74,7 +77,7 @@ export const summarizeRoom = (snapshot: RoomSnapshotMessage): RecentRoomSummary 
         detail,
       };
     case "finished":
-      if (matchStatus.rematchOpen === true) {
+      if (matchStatus.rematchRoom !== undefined && !joinedCodes.includes(matchStatus.rematchRoom)) {
         return {
           code,
           tone: "attention",

@@ -342,12 +342,13 @@ export interface PublicRoom {
 
 export interface ParticipantRoomStatus {
   readonly status: "planning" | "waiting" | "turn-ready" | "finished";
+  /** The turn to plan or, when a movie is ready, the first one not yet watched. */
   readonly turnNumber: number;
   readonly waitingForPlayers: number;
   /** Knocked out or resigned while the match goes on. */
   readonly spectating?: true;
-  /** The finished match has an open invitation to a rematch. */
-  readonly rematchOpen?: true;
+  /** Room code of the finished match's rematch. */
+  readonly rematchRoom?: string;
 }
 
 export interface RoomSnapshotMessage {
@@ -611,7 +612,7 @@ const participantRoomStatusSchema = z
     turnNumber: z.number().int().min(1),
     waitingForPlayers: z.number().int().min(0).max(4),
     spectating: z.literal(true).optional(),
-    rematchOpen: z.literal(true).optional(),
+    rematchRoom: roomCodeSchema.optional(),
   })
   .strict();
 

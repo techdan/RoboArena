@@ -163,6 +163,7 @@ describe("rematch", () => {
     const [mine, theirs] = invitations.map((snapshot) => snapshot.rematch!);
     expect(mine).toEqual(theirs);
     expect(mine!.config).toEqual(storage.loadRoom(code)!.config);
+    expect(service.participantRoomStatus(code, players[0]!.id)?.rematchRoom).toBe(mine!.code);
 
     // In production the new room is another server. It has only these messages.
     const elsewhere = new RoomService(new RoomStorage(":memory:"));

@@ -337,9 +337,11 @@ describe("authoritative rooms", () => {
     expect(thirdService.getMatchSnapshot(host.room.code, hostToken, "resume").unseenTurns).toEqual([
       expect.objectContaining({ turnNumber: 1, playbackTick: 120 }),
     ]);
-    expect(thirdService.participantRoomStatus(host.room.code, host.selfPlayerId)?.status).toBe(
-      "turn-ready",
-    );
+    // Turn 2 is being planned, but the movie this player has yet to watch is Turn 1.
+    expect(thirdService.participantRoomStatus(host.room.code, host.selfPlayerId)).toMatchObject({
+      status: "turn-ready",
+      turnNumber: 1,
+    });
     const acknowledged = await thirdService.acknowledgeTurnResult(
       host.room.code,
       hostToken,

@@ -34,11 +34,17 @@ import { useGraphicsQuality } from "../site/useGraphicsQuality";
 
 type Mode = "create" | "join";
 
-const summarizeRemembered = async (code: string): Promise<RecentRoomSummary> => {
+const summarizeRemembered = async (
+  code: string,
+  joinedCodes: readonly string[],
+): Promise<RecentRoomSummary> => {
   const token = roomToken(code);
   if (token === null) return rejoinRoom(code);
   try {
-    return summarizeRoom(await requestOnce<"ResumeRoom">({ kind: "ResumeRoom", code, token }));
+    return summarizeRoom(
+      await requestOnce<"ResumeRoom">({ kind: "ResumeRoom", code, token }),
+      joinedCodes,
+    );
   } catch (caught) {
     if (caught instanceof RoomRequestError && caught.code === "UNAUTHORIZED") {
       forgetRoom(code);
@@ -65,7 +71,7 @@ export function HomeSetup() {
     let disposed = false;
     const rooms = recentRooms();
     setRemembered(rooms.map(checkingRoom));
-    void Promise.all(rooms.map(summarizeRemembered)).then((summaries) => {
+    void Promise.all(rooms.map((code) => summarizeRemembered(code, rooms))).then((summaries) => {
       if (!disposed) setRemembered(sortRecentRooms(summaries));
     });
     return () => {

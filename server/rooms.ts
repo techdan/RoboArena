@@ -368,14 +368,17 @@ export class RoomService {
     const status = participantStatus(room.match, playerId);
     return {
       status,
-      turnNumber: room.match.state.turnNumber,
+      turnNumber:
+        status === "turn-ready"
+          ? (room.match.acknowledgedThrough[playerId] ?? 0) + 1
+          : room.match.state.turnNumber,
       waitingForPlayers: Math.max(
         0,
         activePlayerIds(room.match).length - room.match.lockedPlayerIds.length,
       ),
       ...(isSpectating(room.match, playerId) ? { spectating: true as const } : {}),
       ...(status === "finished" && room.rematch !== undefined
-        ? { rematchOpen: true as const }
+        ? { rematchRoom: room.rematch.code }
         : {}),
     };
   }
