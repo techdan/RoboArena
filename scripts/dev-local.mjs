@@ -1,8 +1,8 @@
 /** Run both local services with one lifecycle; never take over occupied ports. */
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
 import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
+import { checkPort } from "./lib/ports.mjs";
 
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const uiPort = port("UI_PORT", 3000);
@@ -16,20 +16,6 @@ function port(name, fallback) {
     throw new Error(`${name} must be an integer between 1 and 65535.`);
   }
   return value;
-}
-
-function checkPort(value) {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", () =>
-      reject(
-        new Error(
-          `Port ${value} is unavailable. Stop the existing service or set UI_PORT and ROOM_PORT.`,
-        ),
-      ),
-    );
-    probe.listen(value, () => probe.close(resolve));
-  });
 }
 
 async function stop(code) {
