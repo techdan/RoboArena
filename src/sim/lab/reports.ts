@@ -400,6 +400,22 @@ const lopsidedBlocks = (
   ];
 };
 
+/** Empty unless the classes were played on all maps. */
+export const singleMapSections = (
+  cells: readonly Cell[],
+  points: readonly SweepPoint[],
+): readonly Section[] =>
+  cells.some((cell) => cell.suite === "roster-maps")
+    ? [
+        {
+          heading: "Single maps",
+          blocks: lopsidedBlocks(
+            points.map(({ value, samples }) => ({ value, results: { cells, samples } })),
+          ),
+        },
+      ]
+    : [];
+
 const rosterMapsSection = (cells: readonly Cell[], samples: Samples): Section => ({
   heading: SUITES["roster-maps"],
   blocks: [
@@ -651,9 +667,6 @@ export const sweepSections = (input: {
     value,
     samples: results[index]!.samples,
   }));
-  const maps = lopsidedBlocks(
-    input.points.map(({ value, samples }) => ({ value, results: { cells: input.cells, samples } })),
-  );
   const sections = input.metrics.map((metric): Section => {
     const values = cells.map((cell) =>
       points.map(({ samples }) => measure(metric, samplesOf(samples, cell))),
@@ -696,9 +709,7 @@ export const sweepSections = (input: {
       ],
     };
   });
-  return input.cells.some((cell) => cell.suite === "roster-maps")
-    ? [...sections, { heading: "Single maps", blocks: maps }]
-    : sections;
+  return [...sections, ...singleMapSections(input.cells, input.points)];
 };
 
 /** A sentence on what a run of this size can and cannot show. */

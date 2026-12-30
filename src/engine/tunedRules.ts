@@ -26,7 +26,7 @@ export const TUNED_RULES: Ruleset = {
   robots: {
     ...robots,
     // 100 in the original.
-    missile: { ...robots.missile, armor: 130 },
+    missile: { ...robots.missile, armor: 120 },
   },
 };
 

@@ -10,7 +10,13 @@ import { toHtml, toMarkdown, type ReportDocument } from "./document";
 import { SUITE_NAMES, planCell, suiteCells, type Cell, type Sample } from "./experiments";
 import { measure, measureChange, metricById } from "./metrics";
 import type { MatchRecord } from "./record";
-import { baselineSections, compareSamples, comparisonSections, sweepSections } from "./reports";
+import {
+  baselineSections,
+  compareSamples,
+  comparisonSections,
+  singleMapSections,
+  sweepSections,
+} from "./reports";
 import { changeRules, diffRules, hashRules, loadRules } from "./rulesFile";
 import { createManifest, runCells, type Samples } from "./run";
 import { cellsFor, judge, judgeTargets } from "./targets";
@@ -338,6 +344,9 @@ describe("reports and targets", () => {
     // Whole maps are the evidence: 23 even ones and one lost to a single class.
     expect(verdicts[0]!.value).toMatchObject({ mean: expect.closeTo(12.5 / 24), n: 24 * 24 });
     expect(verdicts[0]!.value.margin).toBeCloseTo((2.069 * 0.5) / 24, 3);
+    const single = report(singleMapSections(own, [{ value: "x", samples: won }]));
+    expect(toMarkdown(single)).toMatch(/\*\*x\*\*, class and map: suburb-four\/missile 100/);
+    expect(singleMapSections(suiteCells("rosters"), [])).toEqual([]);
     const changes = compareSamples(own, won, won, ["win"]);
     expect(changes.map(({ cell }) => cell.id)).toHaveLength(4 * 3);
   });

@@ -34,6 +34,7 @@ import {
   compareSamples,
   metricRows,
   precisionNote,
+  singleMapSections,
   sweepSections,
 } from "./reports";
 import { changeRules, diffRules, listRules, loadRules, readJson } from "./rulesFile";
@@ -293,11 +294,13 @@ const compare = async (): Promise<number> => {
       size: describeSize(cells, size, 2),
       rulesets: [before.rules, after.rules],
     }),
-    sections: comparisonSections(
-      [before.rules, after.rules],
-      after.why,
-      compareSamples(cells, a!, b!),
-    ),
+    sections: [
+      ...comparisonSections([before.rules, after.rules], after.why, compareSamples(cells, a!, b!)),
+      ...singleMapSections(cells, [
+        { value: before.rules.name, samples: a! },
+        { value: after.rules.name, samples: b! },
+      ]),
+    ],
   };
   say(toMarkdown(report));
   save("compare", report);
