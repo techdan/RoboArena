@@ -100,15 +100,17 @@ describe("the pages on the tactical views", () => {
   });
 
   it("quote for each cover the odds of a Rifle facing its target", () => {
-    const { value } = helpTopic("view:tile-details").facts[0]!;
-    const quoted = [...value.matchAll(/(None|Light|Good|Best) (\d+)%/g)].map((match) =>
-      Number(match[2]),
-    );
-    expect(quoted).toEqual(
-      ([4, 3, 2, 1] as const).map((coverClass) =>
-        hitChancePercent({ robotClass: "rifle", distance: 12, coverClass }),
-      ),
-    );
+    for (const rules of [ORIGINAL_RULES, TUNED_RULES]) {
+      const { value } = helpTopic("view:tile-details", rules).facts[0]!;
+      const quoted = [...value.matchAll(/(None|Light|Good|Best) (\d+)%/g)].map((match) =>
+        Number(match[2]),
+      );
+      expect(quoted).toEqual(
+        ([4, 3, 2, 1] as const).map((coverClass) =>
+          hitChancePercent({ robotClass: "rifle", distance: 12, coverClass }, rules),
+        ),
+      );
+    }
   });
 
   it("give the example the aim card would give", () => {
