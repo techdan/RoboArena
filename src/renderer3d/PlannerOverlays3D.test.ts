@@ -61,7 +61,7 @@ describe("PlannerOverlays3D", () => {
     const added = (overlays: PlannerOverlays3D) =>
       overlays.group.children.filter((child) => child !== overlays.cursorGroup);
 
-    it("covers the arena exactly and frees its texture when cleared", () => {
+    it("covers the arena exactly and frees its texture at the end", () => {
       const overlays = new PlannerOverlays3D();
       const before = overlays.version;
       overlays.floorPattern({
@@ -87,8 +87,41 @@ describe("PlannerOverlays3D", () => {
       let freed = false;
       texture.addEventListener("dispose", () => (freed = true));
       overlays.clear();
-      expect(freed).toBe(true);
       expect(added(overlays)).toEqual([]);
+      overlays.dispose();
+      expect(freed).toBe(true);
+    });
+
+    it("refills the same sheet on a redraw, so its shader is built once", () => {
+      const overlays = new PlannerOverlays3D();
+      const draw = (width: number, cell: number) => {
+        const cells = new Uint8Array(width * 2).fill(cell);
+        overlays.floorPattern({ width, height: 2, cells, styles, markSize });
+      };
+      draw(3, 1);
+      draw(3, 2);
+      const first = shaderMaterials(overlays.group);
+      const discarded: number[] = [];
+      first.forEach((material, index) =>
+        material.addEventListener("dispose", () => discarded.push(index)),
+      );
+      overlays.clear();
+      const cleared = overlays.version;
+      draw(3, 2);
+      expect(overlays.version).toBeGreaterThan(cleared);
+      const [redrawn, ...others] = shaderMaterials(overlays.group);
+      expect(redrawn).toBe(first[0]);
+      expect(others).toEqual([]);
+      expect(discarded).toEqual([]);
+      const texture = redrawn!.uniforms.uCells!.value as THREE.DataTexture;
+      expect([...texture.image.data!]).toEqual([2, 2, 2, 2, 2, 2]);
+      // Another arena size needs another sheet, and the old one is not leaked.
+      overlays.clear();
+      draw(4, 1);
+      expect(shaderMaterials(overlays.group)[0]).not.toBe(first[0]);
+      expect(discarded).toEqual([0]);
+      overlays.dispose();
+      expect(discarded).toEqual([0, 1]);
     });
 
     it("puts tile rows and columns the right way round", () => {

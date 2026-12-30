@@ -17,7 +17,7 @@ export function InspectedTileCard({
   readonly intel: PlanIntel;
   readonly selectedRobotId: string | null;
 }) {
-  const tile = useSyncExternalStore(inspected.subscribe, inspected.get, nothing);
+  const tile = useSyncExternalStore(inspected.subscribe, inspected.getOpen, nothing);
   const report = useMemo(
     () => (tile === null ? null : intel.inspect(tile, selectedRobotId)),
     [intel, selectedRobotId, tile],
@@ -27,7 +27,7 @@ export function InspectedTileCard({
     <TileInspector
       report={report}
       robotName={selectedRobotId === null ? null : (intel.names.get(selectedRobotId) ?? null)}
-      onClose={inspected.clear}
+      onClose={inspected.close}
     />
   );
 }

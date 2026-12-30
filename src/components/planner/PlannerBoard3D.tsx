@@ -109,6 +109,8 @@ export interface PlannerBoard3DProps extends ArenaCanvasProps {
   readonly legend?: ReactNode;
   /** Extra floor markings, drawn after the board's own. */
   readonly layers?: readonly PlannerBoardLayer[];
+  /** A live layer for the tile pointed at. Asked here, so hovering redraws only the board. */
+  readonly pointedLayer?: ((tile: TileCoord) => PlannerBoardLayer) | null;
   /** Told when the hovered or tapped tile changes. Keep the work behind it small. */
   readonly onHoverTile?: (tile: TileCoord | null) => void;
   /** What the opening view must show: the home corner, or the squad on the field. */
@@ -144,7 +146,8 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     side = null,
     sideRef,
     legend = null,
-    layers = NO_LAYERS,
+    layers: givenLayers = NO_LAYERS,
+    pointedLayer = null,
     onHoverTile,
   } = props;
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -257,6 +260,8 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     // just because React produced another array.
   }, [poseKey, status]);
 
+  const layers =
+    pointedLayer === null || cursor === null ? givenLayers : [...givenLayers, pointedLayer(cursor)];
   // Extra layers redraw by id and revision; the array itself may be new each render.
   const layersRef = useRef(layers);
   layersRef.current = layers;

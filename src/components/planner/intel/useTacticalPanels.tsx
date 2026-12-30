@@ -18,7 +18,7 @@ import type {
 import { isExplosiveWeapon } from "../../../planner/intel/landing";
 import { shotOdds } from "../../../planner/intel/odds";
 import { shotValueOnEnemies } from "../../../planner/intel/shotValue";
-import type { IntelBoardLayer } from "./boardLayers";
+import { sightLayer, type IntelBoardLayer } from "./boardLayers";
 import { BlastWarnings } from "./BlastWarnings";
 import { EnemyCards } from "./EnemyCards";
 import { InspectedTileCard } from "./InspectedTileCard";
@@ -69,6 +69,8 @@ export interface TacticalPanels {
   readonly orderFacts: ReactNode;
   readonly notesFor: (robotId: string) => ReactNode;
   readonly layers: readonly IntelBoardLayer[];
+  /** The sight view, while it is on. */
+  readonly pointedLayer: ((tile: TileCoord) => IntelBoardLayer) | null;
   readonly onHoverTile: (tile: TileCoord | null) => void;
 }
 
@@ -253,6 +255,7 @@ export const useTacticalPanels = (input: TacticalPanelsInput): TacticalPanels =>
         />
       ) : null,
     layers: views.layers,
+    pointedLayer: preferences.sight ? (tile) => sightLayer(board, tile) : null,
     onHoverTile,
   };
 };

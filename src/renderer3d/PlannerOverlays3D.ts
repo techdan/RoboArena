@@ -207,9 +207,35 @@ const floorPatternMaterial = (overlay: FloorPatternOverlay) => {
         gl_FragColor = vec4(uColor[id - 1], mix(style.x, max(style.x, style.z), marks));
       }`,
   });
-  // `clear()` frees materials; the texture belongs to this one alone.
+  // The texture belongs to this material alone.
   material.addEventListener("dispose", () => texture.dispose());
   return material;
+};
+
+/** One floor pattern: a sheet over the whole arena that can be filled again. */
+interface FloorSheet {
+  readonly mesh: THREE.Mesh;
+  readonly material: THREE.ShaderMaterial;
+  readonly shape: string;
+}
+
+const floorShape = ({ width, height, styles, markSize }: FloorPatternOverlay): string =>
+  JSON.stringify([width, height, styles, markSize]);
+
+const createFloorSheet = (overlay: FloorPatternOverlay): FloorSheet => {
+  const { width, height } = overlay;
+  const material = floorPatternMaterial(overlay);
+  const mesh = flat(new THREE.PlaneGeometry(width, height), material, FLOOR + 0.001);
+  mesh.position.x = width / 2;
+  mesh.position.z = height / 2;
+  // Under routes, rings and targeting, which carry the player's own orders.
+  mesh.renderOrder = 3;
+  return { mesh, material, shape: floorShape(overlay) };
+};
+
+const freeFloorSheet = ({ mesh, material }: FloorSheet): void => {
+  mesh.geometry.dispose();
+  material.dispose();
 };
 
 const solid = (color: THREE.ColorRepresentation, opacity: number) =>
@@ -262,6 +288,12 @@ export class PlannerOverlays3D {
   private cursorMesh: THREE.Mesh | null = null;
   private readonly animated: THREE.ShaderMaterial[] = [];
   private readonly pulses: { mesh: THREE.Object3D; phase: number }[] = [];
+  /**
+   * Kept through `clear()`. Freeing the last sheet frees its shader too, and
+   * building that again on every move of the pointer takes longer than a frame.
+   */
+  private readonly floorSheets: FloorSheet[] = [];
+  private sheetsInUse = 0;
   /** Bumped whenever what the overlays show changes, so the board knows to redraw. */
   version = 0;
 
@@ -329,6 +361,7 @@ export class PlannerOverlays3D {
     for (const child of [...this.group.children]) {
       if (child === this.cursorGroup) continue;
       this.group.remove(child);
+      if (this.floorSheets.some((sheet) => sheet.mesh === child)) continue;
       child.traverse((node) => {
         if (node instanceof THREE.Mesh || node instanceof THREE.Line) {
           if (node instanceof THREE.InstancedMesh) node.dispose();
@@ -338,6 +371,7 @@ export class PlannerOverlays3D {
         }
       });
     }
+    this.sheetsInUse = 0;
     this.animated.length = 0;
     this.pulses.length = 0;
   }
@@ -352,6 +386,7 @@ export class PlannerOverlays3D {
 
   dispose(): void {
     this.clear();
+    this.floorSheets.splice(0).forEach(freeFloorSheet);
     if (this.cursorMesh !== null) {
       this.cursorMesh.geometry.dispose();
       (this.cursorMesh.material as THREE.Material).dispose();
@@ -580,17 +615,19 @@ export class PlannerOverlays3D {
 
   /** Whole-map marks such as the danger view, drawn as one sheet over the floor. */
   floorPattern(overlay: FloorPatternOverlay): void {
-    const { width, height } = overlay;
-    const mesh = flat(
-      new THREE.PlaneGeometry(width, height),
-      floorPatternMaterial(overlay),
-      FLOOR + 0.001,
-    );
-    mesh.position.x = width / 2;
-    mesh.position.z = height / 2;
-    // Under routes, rings and targeting, which carry the player's own orders.
-    mesh.renderOrder = 3;
-    this.group.add(mesh);
+    const place = this.sheetsInUse;
+    this.sheetsInUse += 1;
+    let sheet = this.floorSheets[place];
+    if (sheet?.shape === floorShape(overlay)) {
+      const texture = sheet.material.uniforms.uCells!.value as THREE.DataTexture;
+      texture.image = { data: overlay.cells, width: overlay.width, height: overlay.height };
+      texture.needsUpdate = true;
+    } else {
+      if (sheet !== undefined) freeFloorSheet(sheet);
+      sheet = createFloorSheet(overlay);
+      this.floorSheets[place] = sheet;
+    }
+    this.group.add(sheet.mesh);
   }
 
   /** Border around a set of tiles; `mask` holds 1 for each tile in it, row by row. */

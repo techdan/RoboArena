@@ -1568,6 +1568,7 @@ export function PlannerExperience({
           viewToggles={tactics.viewToggles}
           legend={tactics.legend}
           layers={tactics.layers}
+          pointedLayer={tactics.pointedLayer}
           onHoverTile={tactics.onHoverTile}
           sideRef={sideRef}
           side={

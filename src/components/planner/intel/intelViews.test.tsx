@@ -9,7 +9,7 @@ import { DEFAULT_INTEL_PREFERENCES } from "../../../planner/intel/preferences";
 import { shotValueOnEnemies } from "../../../planner/intel/shotValue";
 import type { PlannerOverlays3D } from "../../../renderer3d/PlannerOverlays3D";
 import { BlastWarnings } from "./BlastWarnings";
-import { intelBoardLayers } from "./boardLayers";
+import { intelBoardLayers, sightLayer } from "./boardLayers";
 import { EnemyCards } from "./EnemyCards";
 import { createInspectedTile } from "./inspectedTile";
 import { IntelLegend } from "./IntelLegend";
@@ -207,12 +207,11 @@ describe("board layers", () => {
       preferences: DEFAULT_INTEL_PREFERENCES,
       dangerPosture: "upright",
       previewTick: 0,
-      sightTile: { x: 8, y: 7 },
       focusedEnemyId: null,
       hazards: [],
       ...changes,
     });
-  const only = (view: "danger" | "coverage" | "sight") => ({
+  const only = (view: "danger" | "coverage") => ({
     preferences: { ...DEFAULT_INTEL_PREFERENCES, [view]: true },
   });
 
@@ -224,7 +223,7 @@ describe("board layers", () => {
     for (const layers of [
       layersFor(only("danger")),
       layersFor(only("coverage")),
-      layersFor(only("sight")),
+      [sightLayer(board, { x: 8, y: 7 })],
       layersFor({ hazards: intel.hazards }),
       layersFor({ focusedEnemyId: seenEnemy!.id }),
     ]) {
@@ -240,13 +239,13 @@ describe("board layers", () => {
       layers.map(({ id, revision }) => `${id}@${revision}`);
     const danger = keys(layersFor(only("danger")));
     expect(keys(layersFor({ ...only("danger"), previewTick: 90 }))).toEqual(danger);
-    expect(keys(layersFor({ ...only("danger"), sightTile: { x: 1, y: 1 } }))).toEqual(danger);
     expect(keys(layersFor({ ...only("danger"), dangerPosture: "ducking" }))).not.toEqual(danger);
     // Nobody moves or turns while standing by, so scrubbing changes nothing.
     const coverage = keys(layersFor({ ...only("coverage"), previewTick: 600 }));
     expect(keys(layersFor({ ...only("coverage"), previewTick: 660 }))).toEqual(coverage);
-    const sight = keys(layersFor(only("sight")));
-    expect(keys(layersFor({ ...only("sight"), sightTile: { x: 1, y: 1 } }))).not.toEqual(sight);
+    const sight = keys([sightLayer(board, { x: 8, y: 7 })]);
+    expect(keys([sightLayer(board, { x: 8, y: 7 })])).toEqual(sight);
+    expect(keys([sightLayer(board, { x: 1, y: 1 })])).not.toEqual(sight);
   });
 
   it("hides blast marks when warnings are off", () => {
@@ -266,11 +265,20 @@ describe("inspected tile", () => {
     expect(listener).toHaveBeenCalledTimes(1);
     inspected.point(null);
     expect(inspected.get()).toBeNull();
-    inspected.clear();
-    expect(listener).toHaveBeenCalledTimes(2);
     stop();
     inspected.point({ x: 4, y: 4 });
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("puts a closed card away until a tile is pointed at again, the same one included", () => {
+    const inspected = createInspectedTile();
+    inspected.point({ x: 2, y: 3 });
+    inspected.close();
+    expect(inspected.getOpen()).toBeNull();
+    // The sight view still shows this tile, and its key still names it.
+    expect(inspected.get()).toEqual({ x: 2, y: 3 });
+    inspected.point({ x: 2, y: 3 });
+    expect(inspected.getOpen()).toEqual({ x: 2, y: 3 });
   });
 });
 

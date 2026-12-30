@@ -2,7 +2,7 @@
 
 import type { Posture, TileCoord } from "../../../engine/types";
 import type { BlastHazard } from "../../../planner/intel/blastSafety";
-import { tileIndex, type IntelBoard } from "../../../planner/intel/board";
+import type { IntelBoard } from "../../../planner/intel/board";
 import { coverageKey } from "../../../planner/intel/coverage";
 import {
   blastReach,
@@ -36,6 +36,15 @@ const STYLES = FLOOR_STYLE_IDS.map((id) => FLOOR_STYLES[id]);
 const drawFloor = (overlays: PlannerOverlays3D, floor: FloorPattern): void =>
   overlays.floorPattern({ ...floor, styles: STYLES, markSize: MARK_SIZE });
 
+/** The sight view from one tile. It follows the pointer, so the board asks for it itself. */
+export const sightLayer = (board: IntelBoard, tile: TileCoord): IntelBoardLayer => ({
+  id: "intel-sight",
+  revision: `${tile.x},${tile.y}`,
+  live: true,
+  // The board's own cursor marks the tile itself.
+  draw: (overlays) => drawFloor(overlays, sightFloor(board, tile)),
+});
+
 export const intelBoardLayers = (input: {
   readonly board: IntelBoard;
   readonly intel: PlanIntel;
@@ -44,13 +53,12 @@ export const intelBoardLayers = (input: {
   readonly preferences: IntelPreferences;
   readonly dangerPosture: Posture;
   readonly previewTick: number;
-  readonly sightTile: TileCoord | null;
   /** An enemy picked out in the list: only its reach is outlined. */
   readonly focusedEnemyId: string | null;
   /** The blasts to draw, usually those of the order being set up. */
   readonly hazards: readonly BlastHazard[];
 }): readonly IntelBoardLayer[] => {
-  const { board, intel, preferences, previewTick, sightTile, focusedEnemyId, hazards } = input;
+  const { board, intel, preferences, previewTick, focusedEnemyId, hazards } = input;
   const { width } = board.arena;
   const layers: IntelBoardLayer[] = [];
   if (preferences.danger)
@@ -82,18 +90,6 @@ export const intelBoardLayers = (input: {
       draw: (overlays) => drawFloor(overlays, coverageFloor(board, intel.coverage(previewTick))),
     });
   }
-  if (preferences.sight && sightTile !== null)
-    layers.push({
-      id: "intel-sight",
-      revision: `${sightTile.x},${sightTile.y}`,
-      live: true,
-      draw: (overlays) => {
-        drawFloor(overlays, sightFloor(board, sightTile));
-        const here = new Uint8Array(board.tileCount);
-        here[tileIndex(board.arena, sightTile)] = 1;
-        overlays.areaOutline(here, width, FLOOR_STYLES.sight.color);
-      },
-    });
   if (preferences.warnings && hazards.length > 0)
     layers.push({
       id: "intel-blast",

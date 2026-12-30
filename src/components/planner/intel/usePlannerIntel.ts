@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Ruleset } from "../../../engine/ruleset";
 import type { MatchState, Posture, RobotCommandSegment, TurnOrders } from "../../../engine/types";
 import { loadArchivedTurn } from "../../../lib/replays/turnArchive";
@@ -149,13 +149,6 @@ export const usePlannerIntel = (input: PlannerIntelInput): PlannerIntelViews => 
   const focusedEnemyId = intel.enemies.some((enemy) => enemy.id === focused) ? focused : null;
 
   const [inspected] = useState(createInspectedTile);
-  const sightOn = preferences.sight;
-  // Follows the pointer only while the sight view needs it.
-  const sightTile = useSyncExternalStore(
-    inspected.subscribe,
-    () => (sightOn ? inspected.get() : null),
-    () => null,
-  );
 
   const draftStart =
     draft === null
@@ -180,7 +173,6 @@ export const usePlannerIntel = (input: PlannerIntelInput): PlannerIntelViews => 
     preferences,
     dangerPosture,
     previewTick,
-    sightTile,
     focusedEnemyId,
     hazards: draftHazards,
   });
