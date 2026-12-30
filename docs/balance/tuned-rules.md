@@ -4,10 +4,10 @@ Two numbers differ from the original. Everything else plays exactly as in
 "Classic" (revision 5). The baseline they answer is `baseline-2026-12-30.md`;
 `docs/balance-lab.md` explains the bots and the terms.
 
-| Number              | Original | Tuned | Does the original show it?                                       |
-| ------------------- | -------- | ----- | ---------------------------------------------------------------- |
-| Rifle damage        | 10–17    | 22–29 | Not on its robot dialog; known from the program itself           |
-| Missile robot armor | 100      | 120   | **Yes**: "Armor: 100" on its robot dialog, and beside the robot  |
+| Number              | Original | Tuned | Does the original show it?                                      |
+| ------------------- | -------- | ----- | --------------------------------------------------------------- |
+| Rifle damage        | 10–17    | 22–29 | Not on its robot dialog; known from the program itself          |
+| Missile robot armor | 100      | 120   | **Yes**: "Armor: 100" on its robot dialog, and beside the robot |
 
 The Rifle is also the Missile robot's second gun, so the first change helps both.
 
@@ -22,12 +22,12 @@ whole maps as the evidence. Measured on seeds that played no part in choosing th
 numbers: 55,296 matches, 8 blocks per match-up on every map, seed `confirm`, commit
 `8f5165a`. Every change in this table is clear after correction.
 
-|         | rush                    | hold                    | cover                   |
-| ------- | ----------------------- | ----------------------- | ----------------------- |
-| Rifle   | 31.9 ±5.5 → 46.1% ±3.8  | 34.0 ±2.5 → 45.0% ±1.8  | 31.2 ±2.9 → 45.1% ±2.6  |
-| Burst   | 51.9 ±6.3 → 42.0% ±5.6  | 62.5 ±2.3 → 53.9% ±2.8  | 50.2 ±4.9 → 42.9% ±4.4  |
-| Auto    | 52.3 ±5.8 → 44.2% ±5.3  | 63.4 ±2.7 → 56.0% ±2.9  | 50.0 ±5.0 → 43.8% ±4.9  |
-| Missile | 27.0 ±7.0 → 44.7% ±6.2  | 28.8 ±2.3 → 44.8% ±2.9  | 25.5 ±2.4 → 43.5% ±1.9  |
+|         | rush                   | hold                   | cover                  |
+| ------- | ---------------------- | ---------------------- | ---------------------- |
+| Rifle   | 31.9 ±5.5 → 46.1% ±3.8 | 34.0 ±2.5 → 45.0% ±1.8 | 31.2 ±2.9 → 45.1% ±2.6 |
+| Burst   | 51.9 ±6.3 → 42.0% ±5.6 | 62.5 ±2.3 → 53.9% ±2.8 | 50.2 ±4.9 → 42.9% ±4.4 |
+| Auto    | 52.3 ±5.8 → 44.2% ±5.3 | 63.4 ±2.7 → 56.0% ±2.9 | 50.0 ±5.0 → 43.8% ±4.9 |
+| Missile | 27.0 ±7.0 → 44.7% ±6.2 | 28.8 ±2.3 → 44.8% ±2.9 | 25.5 ±2.4 → 43.5% ±1.9 |
 
 - Averaged over the styles, the classes now win 45% (Rifle), 46% (Burst), 48%
   (Auto) and 44% (Missile). Before, it was 32, 55, 55 and 27%.
@@ -55,14 +55,14 @@ Missile robot too.
 Taking each class on each map, all styles together, 40 of 96 results were outside
 35-65% with the original's numbers. Six are now, and all of them are too weak:
 
-| Map and class         | Win rate   |
-| --------------------- | ---------- |
-| Rubble Six, Burst     | 26.2% ±5.8 |
-| Rubble Five, Missile  | 32.1% ±6.4 |
-| Suburb Four, Burst    | 32.6% ±7.6 |
-| Rubble Four, Missile  | 33.2% ±6.2 |
-| Suburb Five, Auto     | 34.5% ±6.5 |
-| Computer Five, Burst  | 34.5% ±5.8 |
+| Map and class        | Win rate   |
+| -------------------- | ---------- |
+| Rubble Six, Burst    | 26.2% ±5.8 |
+| Rubble Five, Missile | 32.1% ±6.4 |
+| Suburb Four, Burst   | 32.6% ±7.6 |
+| Rubble Four, Missile | 33.2% ±6.2 |
+| Suburb Five, Auto    | 34.5% ±6.5 |
+| Computer Five, Burst | 34.5% ±5.8 |
 
 Taking each style on its own, 49 of 288 are outside, down from 153. These figures
 have wide intervals (±4 to ±15), so some are chance. The strong ones are:
@@ -74,31 +74,30 @@ have wide intervals (±4 to ±15), so some are chance. The strong ones are:
 
 The weak ones, all under 35%:
 
-| Class   | rush                                                                                         | hold                      | cover                                                                                     |
-| ------- | -------------------------------------------------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------- |
-| Rifle   | Rubble Four, Rubble Five                                                                     | Suburb Four               | Suburb Four                                                                               |
-| Burst   | Rubble Three and Six; Suburb Four, Five, Seven and Eight; Computer Four, Seven and Eight     | none                      | Rubble Four and Six; Suburb Four, Five, Six and Seven; Computer Five                      |
-| Auto    | Rubble Three; Suburb Four, Five, Seven and Eight; Computer Four and Seven                    | none                      | Rubble Six; Suburb Four and Five; Computer Five and Eight                                 |
-| Missile | Rubble Two, Four, Five and Eight; Suburb One and Two; Computer One                           | Rubble One, Computer Three | Rubble Five                                                                               |
+| Class   | rush                                                                                     | hold                       | cover                                                                |
+| ------- | ---------------------------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------- |
+| Rifle   | Rubble Four, Rubble Five                                                                 | Suburb Four                | Suburb Four                                                          |
+| Burst   | Rubble Three and Six; Suburb Four, Five, Seven and Eight; Computer Four, Seven and Eight | none                       | Rubble Four and Six; Suburb Four, Five, Six and Seven; Computer Five |
+| Auto    | Rubble Three; Suburb Four, Five, Seven and Eight; Computer Four and Seven                | none                       | Rubble Six; Suburb Four and Five; Computer Five and Eight            |
+| Missile | Rubble Two, Four, Five and Eight; Suburb One and Two; Computer One                       | Rubble One, Computer Three | Rubble Five                                                          |
 
 On Suburb Four with the seeds of the review (`coordinator-check`), four Missile
 robots go from 53 to 70% ±7 in `rush`, from 32 to 56% ±12 in `hold` and from 20 to
 33% ±7 in `cover`. Both numbers push the charging team up there: 54% with the
-original's, 63% with the Rifle alone, then 69, 70 and 74% with armor 110, 120 and
-130.
+original's, 63% with the Rifle alone, then 69, 70 and 74% with armor 110, 120 and 130.
 
 ## Class against class, on Rubble Two
 
 38,160 matches in 30 blocks per match-up with the other suites, seed `release`:
 
-|                     | rush            | hold            | cover           |
-| ------------------- | --------------- | --------------- | --------------- |
-| Burst vs Rifle      | 89% → 54% ±4.1  | 75% → 56% ±4.5  | 75% → 53% ±4.7  |
-| Auto vs Rifle       | 89% → 55% ±4.8  | 74% → 58% ±4.3  | 73% → 54% ±3.8  |
-| Missile vs Rifle    | 21% → 37% ±4.7  | 38% → 48% ±5.2  | 34% → 44% ±3.3  |
-| Auto vs Burst       | 50% (unchanged) | 54% (unchanged) | 51% (unchanged) |
-| Missile vs Burst    | 5% → 36% ±4.3   | 23% → 41% ±4.8  | 27% → 51% ±5.4  |
-| Missile vs Auto     | 7% → 46% ±5.3   | 26% → 41% ±4.7  | 27% → 47% ±3.7  |
+|                  | rush            | hold            | cover           |
+| ---------------- | --------------- | --------------- | --------------- |
+| Burst vs Rifle   | 89% → 54% ±4.1  | 75% → 56% ±4.5  | 75% → 53% ±4.7  |
+| Auto vs Rifle    | 89% → 55% ±4.8  | 74% → 58% ±4.3  | 73% → 54% ±3.8  |
+| Missile vs Rifle | 21% → 37% ±4.7  | 38% → 48% ±5.2  | 34% → 44% ±3.3  |
+| Auto vs Burst    | 50% (unchanged) | 54% (unchanged) | 51% (unchanged) |
+| Missile vs Burst | 5% → 36% ±4.3   | 23% → 41% ±4.8  | 27% → 51% ±5.4  |
+| Missile vs Auto  | 7% → 46% ±5.3   | 26% → 41% ±4.7  | 27% → 47% ±3.7  |
 
 Rubble Two is one of the harder maps for charging Missile teams: against the
 standard roster they win 38% ±4.0 there, and 45% over all maps.
@@ -108,11 +107,11 @@ standard roster they win 38% ±4.0 there, and 45% over all maps.
 All 24 maps together, equal teams, original → tuned on the same seeds (`release`, 8
 blocks). Even is 50%:
 
-|       | NW                 | NE                 | SE                 | SW                 |
-| ----- | ------------------ | ------------------ | ------------------ | ------------------ |
-| rush  | 53.3 → 55.6% ±6.0  | 46.3 → 45.9% ±6.4  | 49.4 → 48.7% ±5.9  | 51.0 → 49.9% ±4.5  |
-| hold  | 51.6 → 51.3% ±2.8  | 51.1 → 51.1% ±2.8  | 47.4 → 48.2% ±2.3  | 49.9 → 49.4% ±2.9  |
-| cover | 51.4 → 51.8% ±7.3  | 51.1 → 50.6% ±6.8  | 45.4 → 46.4% ±5.7  | 52.0 → 51.2% ±4.7  |
+|       | NW                | NE                | SE                | SW                |
+| ----- | ----------------- | ----------------- | ----------------- | ----------------- |
+| rush  | 53.3 → 55.6% ±6.0 | 46.3 → 45.9% ±6.4 | 49.4 → 48.7% ±5.9 | 51.0 → 49.9% ±4.5 |
+| hold  | 51.6 → 51.3% ±2.8 | 51.1 → 51.1% ±2.8 | 47.4 → 48.2% ±2.3 | 49.9 → 49.4% ±2.9 |
+| cover | 51.4 → 51.8% ±7.3 | 51.1 → 50.6% ±6.8 | 45.4 → 46.4% ±5.7 | 52.0 → 51.2% ±4.7 |
 
 The tuned rules do not move the corners. Rubble Two alone stays lopsided: in `rush`
 NW wins 74% ±7.3 before and 76% ±6.1 after.
@@ -126,12 +125,24 @@ NW wins 74% ±7.3 before and 76% ±6.1 after.
 | Blast damage to own side per match    | 7.5 / 19.5 / 25.6 | 6.8 / 20.3 / 24.7 |
 
 Cover, posture and scan distance stay worth using, and the better style wins as
-often as before. Two things to watch, neither proven after correction:
+often as before. One thing to watch, not proven after correction: for the patient
+style, explosives went from no effect (50%) to slightly harmful (43% ±5.1).
 
-- For the patient style, explosives went from no effect (50%) to slightly
-  harmful (43% ±5.1).
-- Four careful players took longer to finish: 7.0 turns instead of 5.5, and 6.7% of
-  their matches had no winner after 30 turns instead of 0.8%.
+**Three and four players.** On Rubble Two, four careful players seemed to take longer
+under the tuned rules (7.0 turns instead of 5.5). Over all 24 maps they do not (seed
+`teams`, 8 blocks on every map, 9,216 matches), original → tuned:
+
+| Equal teams  | Turns to finish       | No winner within 30 turns |
+| ------------ | --------------------- | ------------------------- |
+| Three, rush  | 3.9 ±0.5 → 4.0 ±0.5   | 1.4 ±1.1 → 0.4% ±0.4      |
+| Three, hold  | 9.7 ±0.7 → 9.5 ±0.8   | 6.4 ±1.4 → 7.3% ±2.8      |
+| Three, cover | 4.5 ±0.7 → 4.4 ±0.7   | 4.0 ±1.7 → 3.9% ±1.4      |
+| Four, rush   | 4.8 ±0.6 → 4.7 ±0.6   | 2.0 ±0.9 → 1.6% ±1.0      |
+| Four, hold   | 14.5 ±1.1 → 14.2 ±1.0 | 16.3 ±3.5 → 16.4% ±3.9    |
+| Four, cover  | 6.3 ±1.0 → 6.1 ±0.9   | 6.4 ±2.6 → 5.3% ±2.4      |
+
+None of these changes is proven. With either ruleset, about one in six matches between
+four players who only wait has no winner after 30 turns.
 
 ## How the numbers were chosen
 

@@ -20,6 +20,7 @@ import {
 } from "../src/lib/setup/validate.js";
 import { loadArena } from "../src/lib/arenas/index.js";
 import { createSurvivalMatchState, formationRoster } from "../src/lib/setup/matchState.js";
+import { roomRulesChoice, rulesRevisionFor } from "../src/lib/setup/rulesChoice.js";
 import type { RoomStore } from "./store.js";
 import { CODE_ALPHABET, hashSeatCode, randomSeatCode, rematchRoomCode } from "./roomCodes.js";
 import {
@@ -841,6 +842,7 @@ export class RoomService {
       formation: room.config.formation,
       length: room.config.gameLength,
       turnLengthSeconds: room.config.turnLengthSeconds,
+      rulesRevision: rulesRevisionFor(roomRulesChoice(room.config)),
       teams: room.players.map((player) => ({
         id: player.id,
         name: player.name,

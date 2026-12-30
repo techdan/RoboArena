@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { PRIMER_RULES, squadPrimer } from "../../lib/help/bootCamp";
 import { rememberBootCamp } from "../../lib/help/bootCampStorage";
+import { NEW_ROOM_RULES, rulesetFor } from "../../lib/setup/rulesChoice";
 import { useHelp } from "../help/HelpProvider";
 import { SiteHeader } from "../site/SiteHeader";
 
-const SQUAD = squadPrimer();
+const SQUAD = squadPrimer(rulesetFor(NEW_ROOM_RULES));
 
 /**
  * Boot Camp: one screen that introduces the four robots and three rules.

@@ -14,7 +14,9 @@ import {
   seatProblemCopy,
   type SeatProblem,
 } from "../../lib/presentation/matchNotices";
+import { matchRulesChoice } from "../../lib/setup/rulesChoice";
 import { clearPlannerDraft } from "../../planner/draft";
+import { useHelpRules } from "../help/HelpProvider";
 import { FinalCeremony } from "../match/FinalCeremony";
 import { MatchFlowHeader } from "../match/MatchFlowHeader";
 import { MatchNoticeToast } from "../match/MatchNoticeToast";
@@ -104,6 +106,7 @@ function OpenMatch({
   readonly actions: MatchRoomActions;
 }) {
   const match = useMemo(() => deserializeMatchState(snapshot.match), [snapshot.match]);
+  useHelpRules(matchRulesChoice(match.config));
   // An earlier turn chosen from the reel; null plays the default (latest) movie.
   const [rewatch, setRewatch] = useState<ParticipantTurnResult | null>(null);
   const [loadingTurn, setLoadingTurn] = useState<number | null>(null);

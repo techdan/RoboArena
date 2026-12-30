@@ -191,6 +191,46 @@ describe("rematch", () => {
     await expect(elsewhere.joinRoom(mine!.code, "Friend", "green")).resolves.toBeDefined();
   });
 
+  it("keeps the rules of the first match, also from a room saved without the choice", async () => {
+    for (const rules of ["tuned", "classic", undefined] as const) {
+      const { service, storage } = setup();
+      const { code, players } = await seatPlayers(service, 2);
+      const saved = structuredClone(storage.loadRoom(code)!);
+      if (rules === undefined) delete (saved.config as { rules?: unknown }).rules;
+      else saved.config = { ...saved.config, rules };
+      storage.saveRoom(saved);
+      for (const player of players) await service.setReady(code, player.token, true);
+      const matchId = (await service.startMatch(code, players[0]!.token)).room.matchId!;
+      const revision = storage.loadRoom(code)!.match!.state.config.rulesRevision;
+      expect(revision).toBe(rules === "tuned" ? 6 : 5);
+      await service.resignMatch(code, players[1]!.token, matchId, "resign");
+      const { rematch } = await service.openRematch(code, players[0]!.token, matchId, "open");
+
+      const storageElsewhere = new RoomStorage(":memory:");
+      const elsewhere = new RoomService(storageElsewhere);
+      const seats = [];
+      for (const [name, color] of [
+        ["Red", "red"],
+        ["Blue", "blue"],
+      ] as const)
+        seats.push(
+          await elsewhere.joinRematch({
+            code: rematch!.code,
+            rematchId: rematch!.id,
+            config: rematch!.config,
+            name,
+            color,
+          }),
+        );
+      for (const seat of seats)
+        await elsewhere.setReady(rematch!.code, requireToken(seat.participantToken), true);
+      await elsewhere.startMatch(rematch!.code, requireToken(seats[0]!.participantToken));
+      expect(storageElsewhere.loadRoom(rematch!.code)!.match!.state.config.rulesRevision).toBe(
+        revision,
+      );
+    }
+  });
+
   it("rejects an invitation whose id and code do not belong together", async () => {
     const { service } = setup();
     const { code } = await seatPlayers(service, 1);

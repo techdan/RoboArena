@@ -68,18 +68,19 @@ both played by `cover`. A **suite** is a group of cells:
 | `scan-distance` | What a fixed scan distance is worth                            |
 | `maps`          | Corners and match length on all 24 maps                        |
 | `four-player`   | Four equal teams                                               |
+| `team-maps`     | Match length with three and four equal teams on all 24 maps    |
 
 Judge a class by `roster-maps`, never by one map: the first tuned numbers looked
 even on Rubble Two while four charging Missile robots won 74% on Suburb Four. It is
 as much work as all the others together, so `baseline` plays it only when asked,
-with `baseline --suite roster-maps`. Its reports have a row such as
+with `baseline --suite roster-maps` (`team-maps` likewise). Its reports have a row such as
 `all-maps/missile/rush`, in which whole maps are the evidence, and list the maps on
 which a class wins less than 35% or more than 65%.
 
 Cells are played in **blocks**. A block seats both sides in all 12 ordered pairs
 of corners, so no side gains from its corner. A match without a winner after 30
 turns counts as half a win for each side. `--blocks` sets how many each cell plays
-(at least 8). `maps` and `roster-maps` use `--map-blocks` for each of their 24 maps;
+(at least 8). `maps`, `roster-maps` and `team-maps` use `--map-blocks` for each of their 24 maps;
 3 are enough there, since the results are pooled.
 
 ### How sure a result is

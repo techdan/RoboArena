@@ -3,23 +3,24 @@
  * a player could see of another team's. This fills one in with its class's public
  * starting loadout: a stand-in, never the robot's real remaining ammunition.
  *
- * It composes the engine's plain data because pages cannot bundle `catalog.ts`
- * (see `browserBundle.test.ts`); `observedRobot.test.ts` keeps the two the same.
+ * The loadout is that of the match's own rules; `observedRobot.test.ts` keeps it
+ * the same as what `createDockedRobot` issues.
  */
 
-import { ROBOT_CATALOG_DATA, WEAPON_CATALOG_DATA } from "../../engine/catalogData";
-import { FORMATION_SETUPS, isSupportedFormation } from "../../engine/formations";
-import type { MatchState, RobotState, WeaponId } from "../../engine/types";
+import { isSupportedFormation } from "../../engine/formations";
+import { rulesFor } from "../../engine/tunedRules";
+import type { GameConfig, RobotState, WeaponId } from "../../engine/types";
 import type { ObservedRobotState } from "./protocol";
 
 export const completeObservedRobot = (
   robot: ObservedRobotState,
-  formationName: MatchState["config"]["formation"],
+  config: Pick<GameConfig, "formation" | "rulesRevision">,
 ): RobotState => {
-  const formation = isSupportedFormation(formationName)
-    ? FORMATION_SETUPS[formationName]
+  const { formations, robots, weapons } = rulesFor(config);
+  const formation = isSupportedFormation(config.formation)
+    ? formations[config.formation]
     : undefined;
-  const base = ROBOT_CATALOG_DATA[robot.robotClass];
+  const base = robots[robot.robotClass];
   const issued: Partial<Record<WeaponId, number>> =
     formation === undefined
       ? {}
@@ -40,9 +41,9 @@ export const completeObservedRobot = (
     scanHeading: robot.scanHeading,
     damageStaggerActionsRemaining: 0,
     ammo: Object.fromEntries(
-      (Object.keys(WEAPON_CATALOG_DATA) as WeaponId[]).map((weapon) => [
+      (Object.keys(weapons) as WeaponId[]).map((weapon) => [
         weapon,
-        issued[weapon] ?? WEAPON_CATALOG_DATA[weapon].startingAmmo,
+        issued[weapon] ?? weapons[weapon].startingAmmo,
       ]),
     ) as RobotState["ammo"],
   };

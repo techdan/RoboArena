@@ -167,6 +167,18 @@
   font-size: 40px;
 }
 
+/* Whose numbers the guide is showing. */
+.field-guide-rules {
+  margin: 0 0 14px;
+  color: var(--site-ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.field-guide-rules strong {
+  color: var(--site-ink);
+}
+
 .field-guide-header-actions {
   display: flex;
   align-items: center;

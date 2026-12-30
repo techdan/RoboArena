@@ -79,12 +79,12 @@ The existing autoplay bots stay as they are; they are a good fuzz test.
 - [x] One planner with switchable traits (use cover, use posture, set scan
       distance, use explosives), and four styles built from it:
 
-| Style    | Behaviour                                                                |
-| -------- | ------------------------------------------------------------------------ |
-| `rush`   | Close on the nearest known or last-seen enemy, Aim & Fire on contact     |
-| `hold`   | Take cover with a good view and Scan & Fire; advance after quiet turns   |
-| `cover`  | Move in short hops between cover, ducked, scanning after each hop        |
-| `novice` | Upright, ignores cover, leaves scan distance at 18: the weak comparison  |
+| Style    | Behaviour                                                               |
+| -------- | ----------------------------------------------------------------------- |
+| `rush`   | Close on the nearest known or last-seen enemy, Aim & Fire on contact    |
+| `hold`   | Take cover with a good view and Scan & Fire; advance after quiet turns  |
+| `cover`  | Move in short hops between cover, ducked, scanning after each hop       |
+| `novice` | Upright, ignores cover, leaves scan distance at 18: the weak comparison |
 
 - [x] Explosives are thrown only when no teammate's planned position, nor the
       thrower, can be inside the blast, counting scatter.
@@ -104,14 +104,14 @@ style plays itself with one trait switched off, and the win rate is the answer.
       (24 maps by 4 corners), only differences that survive a correction for
       multiple comparisons are flagged; about 5 in 96 would look real by chance.
 
-| Question                                | How the baseline answers it                                                               |
-| --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Which class or roster wins?             | Four-of-a-kind duels and rosters against Standard, under each style, with and without explosives |
-| Does the corner or map decide it?       | Identical teams on all 24 maps, plus a four-player check                                  |
-| How long are matches?                   | Turns to finish, first contact and first kill                                             |
-| Which weapons and modes do the work?    | Damage, kills and hit rate by weapon and fire mode, and friendly damage                   |
-| Do cover, posture and scan distance pay? | One-trait-off duels                                                                      |
-| Skill or luck?                          | How often `rush`, `hold` and `cover` beat `novice` and each other                         |
+| Question                                 | How the baseline answers it                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Which class or roster wins?              | Four-of-a-kind duels and rosters against Standard, under each style, with and without explosives |
+| Does the corner or map decide it?        | Identical teams on all 24 maps, plus a four-player check                                         |
+| How long are matches?                    | Turns to finish, first contact and first kill                                                    |
+| Which weapons and modes do the work?     | Damage, kills and hit rate by weapon and fire mode, and friendly damage                          |
+| Do cover, posture and scan distance pay? | One-trait-off duels                                                                              |
+| Skill or luck?                           | How often `rush`, `hold` and `cover` beat `novice` and each other                                |
 
 A class or roster finding is called solid only when all three real styles agree.
 
@@ -137,15 +137,15 @@ pairing helped.
 
 ## What could break, and the test for it
 
-| Risk                                                 | Test                                                                                   |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Default rules drift and old replays stop verifying   | Digest corpus, existing golden replay, and an exhaustive old-formula against new-table check |
-| A number is missed and ignores the ruleset           | Change each ruleset field in turn and expect some result to change                     |
-| Bots see hidden enemies                              | Move hidden enemies; orders must not change                                            |
-| Bots submit illegal orders under a variant           | Every order passes the client's own validation, for the original and example rulesets  |
-| Friendly blasts skew results                         | Friendly blast damage must stay a small share of enemy blast damage                    |
-| Results depend on machine or worker count            | One worker and many workers give identical JSON                                        |
-| The statistics are wrong                             | Intervals against published values; a ruleset compared with itself shows no difference |
+| Risk                                               | Test                                                                                         |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Default rules drift and old replays stop verifying | Digest corpus, existing golden replay, and an exhaustive old-formula against new-table check |
+| A number is missed and ignores the ruleset         | Change each ruleset field in turn and expect some result to change                           |
+| Bots see hidden enemies                            | Move hidden enemies; orders must not change                                                  |
+| Bots submit illegal orders under a variant         | Every order passes the client's own validation, for the original and example rulesets        |
+| Friendly blasts skew results                       | Friendly blast damage must stay a small share of enemy blast damage                          |
+| Results depend on machine or worker count          | One worker and many workers give identical JSON                                              |
+| The statistics are wrong                           | Intervals against published values; a ruleset compared with itself shows no difference       |
 
 ## Limits to keep in mind
 
@@ -163,23 +163,26 @@ The owner chose tuned rules as the default, with the original's numbers as
 - [x] Rules revision 6 in the engine: `src/engine/tunedRules.ts`,
       `rulesFor(config)`, digests for the new rules, spec section.
 - [ ] After `rooms` and `planner` are both in `ship-v1`:
-  - [ ] `src/lib/net/protocol.ts`: accept `rulesRevision` 6; the room setup sends
-        the host's choice.
-  - [ ] `createSurvivalMatchState`: takes the revision, reads `rulesFor` it, and
-        new matches default to 6.
-  - [ ] Room setup: "Tuned" (default) or "Classic", with one line on each.
+  - [x] `RoomConfig.rules` (`src/lib/setup/validate.ts`, `rulesChoice.ts`): optional,
+        absent means Classic, new rooms are tuned. `protocol.ts` accepts
+        `rulesRevision` 6.
+  - [x] `createSurvivalMatchState`: takes the revision and reads `rulesFor` it. The
+        room service passes the host's choice; without one it stays at revision 5.
+  - [x] Room setup: "RoboArena" (default) or "Classic", with one line on each.
   - [ ] Shot preview and damage figures (`src/planner/firingHelpers.ts`,
         `combatPresentation.ts`, `PlannerExperience.tsx`, `src/planner/intel/`)
-        read the match's own rules.
-  - [ ] Field Guide and Boot Camp (`src/lib/help/content.ts`, `bootCamp.ts`) show
+        read the match's own rules, and the planner names them. Waits for the
+        tactics branch. `src/planner/scanOdds.ts` and `hitChancePercent` in
+        `bootCamp.ts` too: both rulesets give the same chances today.
+  - [x] Field Guide and Boot Camp (`src/lib/help/content.ts`, `bootCamp.ts`) show
         the numbers of the match they are opened from, and the tuned ones
         elsewhere.
-  - [ ] "Why your shots missed" in the movie (`src/lib/explain/missReasons.ts`):
-        pass the match's rules through `buildTurnStory` in place of the four
-        constants it reads now.
+  - [x] "Why your shots missed" in the movie (`src/lib/explain/missReasons.ts`)
+        reads the rules of the match in its story.
   - [ ] `defaultScanSettings`: 12 for the three guns, unchanged for explosives.
-  - [ ] Tests: a stored revision 5 match keeps its rules across a restart; both
-        choices create, resolve and verify; the guide matches the rules.
+  - [x] Tests: a stored revision 5 match keeps its rules across a restart; both
+        choices create a match; a rematch keeps the choice; the guide matches the
+        rules.
 
 Health bars need nothing: armor travels in the match state.
 

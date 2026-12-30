@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { verifyReplay } from "../src/engine/replay";
 import type { MatchSnapshotMessage } from "../src/lib/net/protocol";
-import { startRoom, type SeatedPlayer } from "./__fixtures__/rooms";
+import { seatPlayers, startRoom, type SeatedPlayer } from "./__fixtures__/rooms";
 import { canonicalReplay, emptyOrders } from "./matches";
 import { RoomService, type RoomRecord } from "./rooms";
 import { SqlRoomStorage, type SqlExecutor } from "./sqlStorage";
@@ -101,6 +101,31 @@ describe("room storage format", () => {
     const service = new RoomService(new SqlRoomStorage(nodeSqlExecutor(database)));
     const joined = await service.joinRoom(host.room.code, "New Guest", "blue");
     expect(joined.room.players).toHaveLength(2);
+  });
+
+  it("keeps Classic for a lobby and a match saved before the rules could be chosen", async () => {
+    const database = new DatabaseSync(":memory:");
+    const storage = new SqlRoomStorage(nodeSqlExecutor(database));
+    const { code, players } = await seatPlayers(new RoomService(storage), 2);
+    const old = structuredClone(storage.loadRoom(code)!);
+    delete (old.config as { rules?: unknown }).rules;
+    writeLegacyRow(database, old);
+    const reopened = () => new SqlRoomStorage(nodeSqlExecutor(database));
+    const service = new RoomService(reopened());
+    for (const { token } of players) await service.setReady(code, token, true);
+    const matchId = (await service.startMatch(code, players[0]!.token)).room.matchId!;
+    expect(reopened().loadRoom(code)!.match!.state.config.rulesRevision).toBe(5);
+
+    // Whatever the room says later, the match goes on with the rules it started with.
+    const started = structuredClone(reopened().loadRoom(code)!);
+    writeLegacyRow(database, { ...started, config: { ...started.config, rules: "tuned" } });
+    const room = { code, matchId, players };
+    await playTurn(new RoomService(reopened()), room, 1);
+    await playTurn(new RoomService(reopened()), room, 2);
+    const { match } = reopened().loadRoom(code)!;
+    expect(match!.turns).toHaveLength(2);
+    expect(match!.state.config.rulesRevision).toBe(5);
+    expect(verifyReplay(canonicalReplay(match!))).toEqual({ ok: true });
   });
 
   it("keeps the old room in charge when an upgrade is interrupted", async () => {

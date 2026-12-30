@@ -12,15 +12,16 @@ import { ARENA_CATALOG, ARENA_TOWNS, arenaCatalogEntry, loadArena } from "../../
 import { terrainCounts, type Corner } from "../../lib/presentation/arenaSchematic";
 import {
   arenaThemeSchema,
-  configForLength,
-  DEFAULT_ARENA_FOR_LENGTH,
   DEFAULT_ARENA_THEME_ID,
   roomConfigSchema,
   HOME_CORNER_LABELS,
   HOME_SLOTS,
+  RULES_CHOICES,
+  withGameLength,
   type PlayerColor,
   type RoomConfig,
 } from "../../lib/setup/validate";
+import { roomRulesChoice, RULES_DETAILS } from "../../lib/setup/rulesChoice";
 import { ARENA_THEME_ORDER, ARENA_THEMES } from "../../renderer3d/themes";
 import { ConfirmPanel } from "../match/ConfirmPanel";
 import { SeatDevices } from "../match/SeatDevices";
@@ -33,7 +34,7 @@ import { ClaimSeat } from "./ClaimSeat";
 import { OpenSeat, TeamRow } from "./TeamRow";
 import { useRoom } from "./useRoom";
 import { BootCampLink, BootCampPrompt } from "../help/BootCampPrompt";
-import { FieldGuideButton } from "../help/HelpProvider";
+import { FieldGuideButton, useHelpRules } from "../help/HelpProvider";
 
 const FORMATION_ORDER: readonly RoomConfig["formation"][] = ["beginner", "standard"];
 const GAME_LENGTHS = ["melee", "battle"] as const;
@@ -245,6 +246,8 @@ function Lobby({
     .filter((player) => player.id !== selfPlayerId)
     .map((player) => player.name);
   const theme = room.config.arenaTheme ?? DEFAULT_ARENA_THEME_ID;
+  const rules = roomRulesChoice(room.config);
+  useHelpRules(rules);
   const connection = CONNECTION_LABELS[status];
   const counts = arena === undefined ? undefined : terrainCounts(arena);
   const catalogEntry = arenaCatalogEntry(room.config.arenaName);
@@ -558,17 +561,8 @@ function Lobby({
                   className="site-option"
                   aria-pressed={room.config.gameLength === gameLength}
                   onClick={() => {
-                    if (room.config.gameLength === gameLength) return;
-                    // Keep a map the host picked; follow the classic pairing otherwise.
-                    const keepArena =
-                      room.config.arenaName !== DEFAULT_ARENA_FOR_LENGTH[room.config.gameLength];
-                    const next = configForLength(gameLength);
-                    updateConfig({
-                      ...next,
-                      arenaName: keepArena ? room.config.arenaName : next.arenaName,
-                      formation: room.config.formation,
-                      arenaTheme: room.config.arenaTheme ?? DEFAULT_ARENA_THEME_ID,
-                    });
+                    if (room.config.gameLength !== gameLength)
+                      updateConfig(withGameLength(room.config, gameLength));
                   }}
                 >
                   <strong>{LENGTH_LABELS[gameLength]}</strong>
@@ -593,6 +587,25 @@ function Lobby({
                 >
                   <strong>{FORMATION_LABELS[formation].name}</strong>
                   <span>{FORMATION_LABELS[formation].tagline}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="site-fieldset" disabled={!isHost}>
+            <legend className="site-label">Rules</legend>
+            <div className="site-options" data-columns="2">
+              {RULES_CHOICES.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className="site-option"
+                  aria-pressed={rules === choice}
+                  onClick={() => {
+                    if (rules !== choice) updateConfig({ ...room.config, rules: choice });
+                  }}
+                >
+                  <strong>{RULES_DETAILS[choice].name}</strong>
+                  <span>{RULES_DETAILS[choice].summary}</span>
                 </button>
               ))}
             </div>
@@ -665,7 +678,7 @@ function Lobby({
           {dockMessage}
         </p>
         <span className="site-fine site-dock-rules">
-          Survival · {room.config.turnLengthSeconds}s turns
+          Survival · {RULES_DETAILS[rules].name} rules · {room.config.turnLengthSeconds}s turns
         </span>
         <button
           type="button"
