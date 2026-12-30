@@ -240,7 +240,7 @@ export const buildLog = (story: TurnStory): readonly LogLine[] => {
           add(key, tick, "combat", `${name(event.robotId)} armed a time bomb.`);
           break;
         case "bomb-exploded":
-          // The server names every bomb's owner; only the viewer's own is theirs to know.
+          // Only the viewer's own bombs are named; the owner of any other may be hidden.
           add(
             key,
             tick,
