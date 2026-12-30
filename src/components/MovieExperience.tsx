@@ -15,7 +15,7 @@ const MoviePlayer = dynamic(
     ssr: false,
     loading: () => (
       <div className="movie-loading">
-        <p className="eyebrow">Loading the turn movie…</p>
+        <p className="movie-status">Getting your turn movie ready…</p>
       </div>
     ),
   },

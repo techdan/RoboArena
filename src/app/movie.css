@@ -14,26 +14,39 @@
   gap: 14px;
 }
 
-.movie-shell.movie-shell-3d {
-  width: 100%;
-  padding: 0;
-  overflow: hidden;
-}
-
 /* What stands above and below the picture on the page: header, controls, the
    bar with the next step. The picture gets the rest, so all of it fits. */
-.movie-shell-3d .movie-viewport {
+.movie-shell .movie-viewport,
+.movie-loading {
   --movie-around: 290px;
 
   width: 100%;
-  height: clamp(300px, calc(100dvh - var(--movie-around)), 1100px);
+  height: clamp(300px, calc(100dvh - var(--movie-around) - var(--movie-log-line, 0px)), 1100px);
   border: 0;
   border-radius: 0;
+  background: var(--site-night);
   box-shadow: none;
   touch-action: none;
 }
 
-.movie-shell-3d .movie-controls {
+.movie-loading {
+  display: grid;
+  place-items: center;
+}
+
+.movie-status {
+  max-width: 44ch;
+  margin: 0;
+  color: var(--site-ink-2);
+  font-size: 15px;
+  text-align: center;
+}
+
+.movie-shell {
+  container: movie / inline-size;
+}
+
+.movie-shell .movie-controls {
   margin: 0;
   border-top: 1px solid var(--site-line);
   padding: 10px 14px;
@@ -52,7 +65,6 @@
 .movie-controls .speed-button {
   min-width: 44px;
   height: 44px;
-  font-size: 13px;
 }
 
 .movie-buttons {
@@ -106,10 +118,6 @@
 
 .movie-skip {
   min-height: 44px;
-  font-family: inherit;
-  font-size: 13px;
-  letter-spacing: 0;
-  text-transform: none;
   white-space: nowrap;
 }
 
@@ -126,9 +134,11 @@
   min-height: 44px;
   min-width: 44px;
   justify-content: center;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  text-transform: none;
+}
+
+.movie-view-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .movie-shell .graphics-quality-control {
@@ -161,6 +171,22 @@
   background: var(--site-go);
 }
 
+/* ── The page around an unwatched turn ──────────────────────────────────── */
+
+/* The log's line stands clear of the bar at the bottom, so it reads as a line to
+   open and not as something cut off. */
+.site-movie-page {
+  --movie-log-line: 16px;
+}
+
+.site-movie-page .site-movie-stage {
+  padding-top: 14px;
+}
+
+.site-movie-page .movie-theater {
+  gap: 10px;
+}
+
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
 .movie-card {
@@ -176,7 +202,7 @@
   border-radius: 16px;
   padding: 18px 28px 16px;
   color: var(--site-ink);
-  background: rgb(7 11 19 / 78%);
+  background: rgb(7 11 19 / 94%);
   text-align: center;
   transform: translateX(-50%);
   animation: movie-card-in 260ms ease-out;
@@ -289,6 +315,12 @@
   display: inline;
 }
 
+/* No room for the name: the health and the team's colour stay above the robot. */
+.movie-tag[data-form="bar"] {
+  border-radius: 4px;
+  padding: 3px 4px 3px 9px;
+}
+
 .movie-tag-health {
   display: block;
   overflow: hidden;
@@ -369,12 +401,6 @@
 .movie-callout[data-kind="damage"][data-own],
 .movie-callout[data-kind="down"][data-own] {
   color: #f6b9a4;
-/* No room for the name: the health and the team's colour stay above the robot. */
-.movie-tag[data-form="bar"] {
-  border-radius: 4px;
-  padding: 3px 4px 3px 9px;
-}
-
 }
 
 .movie-callout[data-kind="miss"],
@@ -677,9 +703,9 @@
 .turn-log-lines button {
   display: grid;
   width: 100%;
-  min-height: 36px;
+  min-height: 44px;
   cursor: pointer;
-  align-items: baseline;
+  align-items: center;
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 7px 8px;
@@ -731,10 +757,23 @@
 
 /* ── Smaller screens ────────────────────────────────────────────────────── */
 
-/* One row down to a landscape iPad: a second one would end up under the bar
-   with the next step. */
-@media (max-width: 1100px) {
-  .movie-shell-3d .movie-controls {
+@media (max-width: 1340px) {
+  /* The bar's words take two lines here; set closer, it stays as high as with one. */
+  .site-movie-page .site-handoff {
+    padding-top: 9px;
+    padding-bottom: calc(9px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .site-movie-page .site-handoff p {
+    line-height: 1.35;
+  }
+}
+
+/* The controls and the recap go by the room the movie has, not the window: one
+   row for as long as it fits, because on a landscape iPad a second one would end
+   up under the bar with the next step. */
+@container movie (max-width: 1040px) {
+  .movie-shell .movie-controls {
     gap: 9px;
     padding: 10px 12px;
   }
@@ -745,19 +784,13 @@
   }
 }
 
-@media (max-width: 960px) {
+@container movie (max-width: 860px) {
   .movie-controls {
     flex-wrap: wrap;
   }
 
   .movie-track {
     flex-basis: 220px;
-  }
-}
-
-@media (pointer: coarse) {
-  .turn-log-lines button {
-    min-height: 44px;
   }
 }
 

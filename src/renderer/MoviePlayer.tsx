@@ -40,7 +40,7 @@ import {
   TERRAIN_ASSET_URLS,
 } from "./assets";
 import { ANIMATION_CUES, presentationDelayMs } from "./animations";
-import { clampContentOffset } from "../lib/fitTransform";
+import { clampContentOffset, fitTransform } from "../lib/fitTransform";
 import { renderMovieEffects } from "./effects/effects";
 import { drawBombMarker } from "./effects/bombMarker";
 import { cuesForBeat } from "./movieCues";
@@ -101,7 +101,9 @@ const ZOOM_STEP = 1.25;
  */
 const BEAT_SETTLE_SECONDS = 0.02;
 
-const clampZoom = (scale: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
+/** Out as far as the whole arena, however large it is. */
+const clampZoom = (scale: number, fit: number): number =>
+  Math.min(MAX_ZOOM, Math.max(Math.min(MIN_ZOOM, fit), scale));
 
 interface ViewTransform {
   readonly x: number;
@@ -122,6 +124,12 @@ const clampView = (view: ViewTransform, content: Size, viewport: Size): ViewTran
   x: clampContentOffset(view.x, content.width * view.scale, viewport.width),
   y: clampContentOffset(view.y, content.height * view.scale, viewport.height),
 });
+
+/** The whole arena in the middle of the picture, never enlarged past its drawn size. */
+const wholeArena = (content: Size, viewport: Size): ViewTransform => {
+  const fit = fitTransform(viewport.width, viewport.height, content.width, content.height);
+  return clampView({ x: 0, y: 0, scale: Math.min(1, fit.scale) }, content, viewport);
+};
 
 export function MoviePlayer({
   story,
@@ -204,10 +212,14 @@ export function MoviePlayer({
   viewportSizeRef.current = viewportSize;
   const contentSizeRef = useRef(contentSize);
   contentSizeRef.current = contentSize;
+  const fitScale = wholeArena(contentSize, viewportSize).scale;
+  /** The viewer has not moved the flat board, so it keeps showing the whole arena. */
+  const showsWholeRef = useRef(true);
 
   /** Single funnel for camera changes, so no gesture can escape the clamp. */
   const commitView = useCallback(
     (next: ViewTransform | ((current: ViewTransform) => ViewTransform)) => {
+      showsWholeRef.current = false;
       setViewTransform((current) => {
         const value = typeof next === "function" ? next(current) : next;
         const clamped = clampView(value, contentSizeRef.current, viewportSizeRef.current);
@@ -447,7 +459,8 @@ export function MoviePlayer({
   const zoomAbout = useCallback(
     (focal: Point, nextScale: number) => {
       commitView((transform) => {
-        const scale = clampZoom(nextScale);
+        const fit = wholeArena(contentSizeRef.current, viewportSizeRef.current).scale;
+        const scale = clampZoom(nextScale, fit);
         if (scale === transform.scale) return transform;
         const contentX = (focal.x - transform.x) / transform.scale;
         const contentY = (focal.y - transform.y) / transform.scale;
@@ -468,10 +481,13 @@ export function MoviePlayer({
     [viewportCenter, zoomAbout],
   );
 
-  const resetView = useCallback(() => commitView({ x: 0, y: 0, scale: 1 }), [commitView]);
+  const resetView = useCallback(() => {
+    showsWholeRef.current = true;
+    setViewTransform(wholeArena(contentSizeRef.current, viewportSizeRef.current));
+  }, []);
 
-  // Track the rendered viewport box: narrow screens cap it below the arena's
-  // intrinsic size, and a resize can leave a previously legal pan out of bounds.
+  // Track the rendered viewport box: the whole arena stays in view as it changes,
+  // or, once moved, a previously legal pan is brought back into bounds.
   useEffect(() => {
     const viewport = viewportRef.current;
     if (viewport === null) return;
@@ -481,7 +497,11 @@ export function MoviePlayer({
       setViewportSize(size);
       // Clamp against the size just measured; the ref still holds the old one
       // until React re-renders.
-      setViewTransform((current) => clampView(current, contentSizeRef.current, size));
+      setViewTransform((current) =>
+        showsWholeRef.current
+          ? wholeArena(contentSizeRef.current, size)
+          : clampView(current, contentSizeRef.current, size),
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -899,7 +919,7 @@ export function MoviePlayer({
     <div className="movie-theater">
       <section
         ref={shellRef}
-        className={is3d ? "movie-shell movie-shell-3d" : "movie-shell"}
+        className="movie-shell"
         data-movie-ready={rendererStatus === "ready" ? "true" : "false"}
         data-movie-renderer={rendererKind}
         data-animation-cues={animationCues}
@@ -911,10 +931,11 @@ export function MoviePlayer({
             is3d
               ? undefined
               : {
-                  width: initialState.arena.width * MOVIE_TILE_SIZE,
-                  height: initialState.arena.height * MOVIE_TILE_SIZE,
-                  touchAction: "none",
-                  cursor: grabbing ? "grabbing" : viewTransform.scale > 1 ? "grab" : "default",
+                  cursor: grabbing
+                    ? "grabbing"
+                    : viewTransform.scale > fitScale
+                      ? "grab"
+                      : "default",
                 }
           }
           onPointerDown={(event) => {
@@ -976,7 +997,7 @@ export function MoviePlayer({
                   currentMidpoint: midpoint,
                   initialDistance: pinch.distance,
                   currentDistance: pointDistance(first, second),
-                  clampScale: clampZoom,
+                  clampScale: (scale) => clampZoom(scale, fitScale),
                 }),
               );
               return;
@@ -1026,6 +1047,7 @@ export function MoviePlayer({
             feed={feed}
             roster={story.roster}
             snapshot={timeline.snapshots[currentIndex]}
+            furniture={`${curtain} ${followable} ${recapSeen}`}
           />
           <div
             className="movie-view-toolbar"
@@ -1047,7 +1069,6 @@ export function MoviePlayer({
                   3D
                 </button>
                 <button
-            furniture={`${curtain} ${followable} ${recapSeen}`}
                   type="button"
                   className="movie-view-button"
                   aria-pressed={!is3d}
@@ -1108,7 +1129,38 @@ export function MoviePlayer({
                   <ZoomIn aria-hidden="true" className="size-4" />
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <div className="movie-view-group" role="group" aria-label="Zoom">
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  aria-pressed={viewTransform.scale === fitScale}
+                  onClick={resetView}
+                  title="The whole arena at once"
+                >
+                  <MapIcon aria-hidden="true" className="size-3.5" />
+                  Arena
+                </button>
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  onClick={() => zoomByStep(1 / ZOOM_STEP)}
+                  aria-label="Zoom out"
+                  disabled={viewTransform.scale <= Math.min(MIN_ZOOM, fitScale)}
+                >
+                  <ZoomOut aria-hidden="true" className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  className="movie-view-button"
+                  onClick={() => zoomByStep(ZOOM_STEP)}
+                  aria-label="Zoom in"
+                  disabled={viewTransform.scale >= MAX_ZOOM}
+                >
+                  <ZoomIn aria-hidden="true" className="size-4" />
+                </button>
+              </div>
+            )}
           </div>
           {rendererStatus === "ready" && curtain === "none" ? (
             <div className="movie-prompts">
@@ -1116,6 +1168,7 @@ export function MoviePlayer({
                 <button
                   type="button"
                   className="site-button"
+                  data-movie-furniture
                   data-variant="go"
                   onClick={() => sceneRef.current?.setCameraMode("director")}
                 >
@@ -1165,9 +1218,9 @@ export function MoviePlayer({
           ) : null}
           {rendererStatus !== "ready" ? (
             <div className="absolute inset-0 grid place-items-center bg-[#151816]/95">
-              <p className="eyebrow">
+              <p className="movie-status">
                 {rendererStatus === "error"
-                  ? "Renderer unavailable"
+                  ? "This browser cannot show the movie. The full log below has everything that happened."
                   : "Getting your turn movie ready…"}
               </p>
             </div>
@@ -1178,24 +1231,11 @@ export function MoviePlayer({
           playing={playing}
           currentIndex={currentIndex}
           maxIndex={lastIndex}
-                  data-movie-furniture
           tick={tick}
           lastTick={timeline.ticks.at(-1) ?? 0}
           marks={marks}
           speed={speed}
           compressIdle={compressIdle}
-          zoom={
-            is3d
-              ? null
-              : {
-                  scale: viewTransform.scale,
-                  canZoomIn: viewTransform.scale < MAX_ZOOM,
-                  canZoomOut: viewTransform.scale > MIN_ZOOM,
-                  onZoomIn: () => zoomByStep(ZOOM_STEP),
-                  onZoomOut: () => zoomByStep(1 / ZOOM_STEP),
-                  onZoomReset: resetView,
-                }
-          }
           onTogglePlaying={playing ? pause : play}
           onStepBack={() => step(-1)}
           onStepForward={() => step(1)}

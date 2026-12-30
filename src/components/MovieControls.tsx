@@ -2,18 +2,8 @@
 
 import { ListChecks, Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 import { formatClock } from "../lib/explain/events";
-import { CameraControls } from "./CameraControls";
 
 export type MovieSpeed = 0.5 | 1 | 2 | 4;
-
-interface MovieZoom {
-  readonly scale: number;
-  readonly canZoomIn: boolean;
-  readonly canZoomOut: boolean;
-  readonly onZoomIn: () => void;
-  readonly onZoomOut: () => void;
-  readonly onZoomReset: () => void;
-}
 
 interface MovieControlsProps {
   readonly disabled: boolean;
@@ -26,8 +16,6 @@ interface MovieControlsProps {
   readonly marks: readonly number[];
   readonly speed: MovieSpeed;
   readonly compressIdle: boolean;
-  /** The flat board's zoom; the 3D camera has its own buttons on the picture. */
-  readonly zoom: MovieZoom | null;
   readonly onTogglePlaying: () => void;
   readonly onStepBack: () => void;
   readonly onStepForward: () => void;
@@ -133,20 +121,6 @@ export function MovieControls(props: MovieControlsProps) {
           </button>
         ))}
       </div>
-
-      {props.zoom === null ? null : (
-        <CameraControls
-          label="Movie zoom"
-          zoom={props.zoom.scale}
-          canZoomIn={props.zoom.canZoomIn}
-          canZoomOut={props.zoom.canZoomOut}
-          disabled={props.disabled}
-          dataAttribute="movie"
-          onZoomIn={props.zoom.onZoomIn}
-          onZoomOut={props.zoom.onZoomOut}
-          onZoomReset={props.zoom.onZoomReset}
-        />
-      )}
 
       <label
         className={`movie-skip ${props.disabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
