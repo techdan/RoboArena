@@ -1,7 +1,8 @@
 # The tuned rules (rules revision 6)
 
-Two numbers differ from the original. Everything else plays exactly as in
-"Classic" (revision 5). The baseline they answer is `baseline-2026-12-30.md`;
+Two numbers differ from the original. One rule does too: a last-known X no longer
+gives away a death the team did not see (`docs/spec.md` §7). Everything else plays
+exactly as in "Classic" (revision 5). The baseline they answer is `baseline-2026-12-30.md`;
 `docs/balance-lab.md` explains the bots and the terms.
 
 | Number              | Original | Tuned | Does the original show it?                                      |

@@ -15,6 +15,7 @@ import {
   ORIGINAL_FORMATIONS_RULES_REVISION,
   ORIGINAL_TIMING_RULES_REVISION,
   ORIGINAL_DEPLOY_RULES_REVISION,
+  TUNED_RULES_REVISION,
   SIMULATION_STEP_TICKS,
   TICKS_PER_SECOND,
   ZAP_MAX_SECONDS,
@@ -409,6 +410,8 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
   const timingRules = revision >= ORIGINAL_TIMING_RULES_REVISION;
   /** Revision 5: a deploying robot lands on its tile when Deploy starts. */
   const deployAtStart = revision >= ORIGINAL_DEPLOY_RULES_REVISION;
+  /** Revision 6: a last-known marker depends only on what its Team saw. */
+  const witnessedMarkers = revision >= TUNED_RULES_REVISION;
   const showAllEnemies = formationRules && state.config.showEnemyPositions === true;
   const isStepTick = (tick: number): boolean => tick % SIMULATION_STEP_TICKS === 0;
   const rng = createRng(input.seed);
@@ -1299,6 +1302,10 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
 
   const latestVisibility = new Map<string, VisibilityState>();
   const lastSeenByTeam = new Map<string, Map<string, TileCoord>>();
+  /** Enemies each Team had in sight when their armor ran out. */
+  const seenDestroyed = new Map<string, Set<string>>(
+    state.teams.map((team) => [team.id, new Set()]),
+  );
 
   const snapshotState = (): MatchState => ({
     ...state,
@@ -1324,6 +1331,8 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     if (previous) {
       for (const enemyId of previous) {
         if (next.has(enemyId)) continue;
+        // Still in sight at the last pass, so the Team was shown the fatal hit.
+        if ((robots.get(enemyId)?.hp ?? 0) <= 0) seenDestroyed.get(teamId)?.add(enemyId);
         const lastSeenAt = lastSeen.get(enemyId);
         if (lastSeenAt) emit(tick, { kind: "enemy-lost", teamId, enemyId, lastSeenAt });
       }
@@ -2500,18 +2509,27 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
   const nextLastKnownMarkers = new Map<string, readonly LastKnownMarker[]>();
   for (const team of state.teams) {
     const visibility = latestVisibility.get(team.id);
+    /**
+     * A robot the Team no longer has to look for. Before revision 6 any death
+     * ended the hunt, which told the Team about a kill nobody on it saw, while
+     * a kill it did see left the marker of an earlier turn standing.
+     */
+    const accountedFor = (enemyId: string): boolean =>
+      witnessedMarkers
+        ? seenDestroyed.get(team.id)?.has(enemyId) === true
+        : (robots.get(enemyId)?.hp ?? 0) <= 0;
     const markerByEnemy = new Map<string, LastKnownMarker>();
     for (const marker of state.lastKnownMarkers.get(team.id) ?? []) {
       if (
         !visibility?.visibleEnemies.has(marker.enemyId) &&
-        !visibility?.visibleTiles.has(visibilityTileKey(marker.at))
+        !visibility?.visibleTiles.has(visibilityTileKey(marker.at)) &&
+        !(witnessedMarkers && accountedFor(marker.enemyId))
       ) {
         markerByEnemy.set(marker.enemyId, marker);
       }
     }
     for (const [enemyId, at] of lastSeenByTeam.get(team.id) ?? []) {
-      const enemy = robots.get(enemyId);
-      if (!enemy || enemy.hp <= 0 || visibility?.visibleEnemies.has(enemyId)) continue;
+      if (accountedFor(enemyId) || visibility?.visibleEnemies.has(enemyId)) continue;
       markerByEnemy.set(enemyId, { enemyId, at });
       emit(endTick, { kind: "last-known-marker", teamId: team.id, enemyId, at });
     }
