@@ -29,6 +29,7 @@ export default async function ReplayDemoPage({
           <MovieExperience
             initialState={movie.initialState}
             events={movie.events}
+            viewerTeamId={null}
             initialTick={initialTick}
           />
         </div>
