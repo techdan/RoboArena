@@ -68,6 +68,10 @@ npm run release -- --dry-run       # checks and the plan; builds and uploads not
 npm run release                    # asks you to type "deploy"
 ```
 
+`npm run test:worker` uses packages under `@cloudflare/vitest-plugin` that ask
+for Node 22.19 or later. It also passes on 22.15, so the project does not
+require the newer version.
+
 `scripts/release.mjs` first prints the commit, both Worker names, what is in
 `public/` and the room address. It builds the site and bundles the room Worker
 before it uploads either, so a broken build stops with production untouched.

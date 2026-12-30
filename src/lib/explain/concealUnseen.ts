@@ -4,8 +4,9 @@
  * The server tells a player how every shot they can see turned out, including
  * one that hit, or was rolled against, a robot hidden from them, and where that
  * robot stood. Drawing it (dust for a miss, none for a hit) or explaining it
- * would give the robot away. Such a shot is told here as one that came down
- * where it was aimed and hit nothing.
+ * would give the robot away. So would any reason but "no-target": the engine
+ * only looks at walls, range and angle once a robot stands on the tile. Such a
+ * shot is told here as one that came down where it was aimed and met nobody.
  *
  * Everything the movie shows, says or plays starts from these events.
  */
@@ -34,8 +35,8 @@ export const concealUnseen = (
   const indexOf = new Map(timeline.ticks.map((tick, index) => [tick, index]));
   const aimed = new Map<string, TileCoord>();
   const shotOf = new Map<string, string>();
-  /** Shots, as "shooter#index", whose result this tick is not the viewer's to know. */
-  let concealed = new Map<string, { readonly at: TileCoord; readonly elsewhere: boolean }>();
+  /** Where shots, as "shooter#index", were aimed whose result this tick is not the viewer's to know. */
+  let concealed = new Map<string, TileCoord>();
   let tick = -1;
 
   return events.map((event) => {
@@ -58,22 +59,20 @@ export const concealUnseen = (
         )
           return event;
         const shot = shotOf.get(event.projectileId);
-        if (shot !== undefined) concealed.set(shot, { at, elsewhere: !sameTile(at, event.target) });
+        if (shot !== undefined) concealed.set(shot, at);
         return { ...event, target: at, outcome: "miss" };
       }
       case "shot-missed": {
-        const hidden = concealed.get(`${event.shooterId}#${event.shotIndex}`);
-        if (hidden === undefined) return event;
-        // A wall or the range in the way of the aimed tile is no secret.
-        const reason = event.reason === "hit-roll" || hidden.elsewhere ? "no-target" : event.reason;
+        const at = concealed.get(`${event.shooterId}#${event.shotIndex}`);
+        if (at === undefined) return event;
         return {
           tick: event.tick,
           seq: event.seq,
           kind: event.kind,
           shooterId: event.shooterId,
           shotIndex: event.shotIndex,
-          target: hidden.at,
-          reason,
+          target: at,
+          reason: "no-target",
         };
       }
       default:

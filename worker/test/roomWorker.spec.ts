@@ -132,6 +132,28 @@ describe("room Worker", () => {
     expect((await exports.default.fetch("https://rooms.test/rooms/ABC234")).status).toBe(426);
   });
 
+  it("answers a ping itself, so a sleeping room is not woken", async () => {
+    const code = "PQR234";
+    const response = await exports.default.fetch(`https://rooms.test/rooms/${code}`, {
+      headers: { Upgrade: "websocket" },
+    });
+    const socket = response.webSocket!;
+    socket.accept();
+    await evictDurableObject(roomObject(code));
+
+    const reply = new Promise((resolve) =>
+      socket.addEventListener("message", (event) => resolve(event.data), { once: true }),
+    );
+    socket.send("ping");
+    expect(await reply).toBe("pong");
+    // Set only when the runtime replied without calling the object.
+    await runInDurableObject(roomObject(code), (_, state) => {
+      const [kept] = state.getWebSockets();
+      expect(state.getWebSocketAutoResponseTimestamp(kept!)).not.toBeNull();
+    });
+    socket.close(1000, "done");
+  });
+
   it("plays a turn across two hibernations without dropping a socket", async () => {
     const host = await connect("/rooms/new/create-1");
     const created = await host.room({
