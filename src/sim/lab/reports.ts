@@ -14,6 +14,7 @@ import {
   metricById,
   type Metric,
 } from "./metrics";
+import { MAP_LIMITS, lopsided, mapResults, poolAllMaps, poolCells, type Results } from "./pooling";
 import { diffRules } from "./rulesFile";
 import type { Samples } from "./run";
 import {
@@ -331,32 +332,6 @@ const advantageSection = (
   };
 };
 
-/** Joins the samples of cells that share a name, one table row per name. */
-const poolCells = (
-  cells: readonly Cell[],
-  samples: Samples,
-  nameOf: (cell: Cell) => string,
-  /** Keeps apart what should count as separate evidence. */
-  blockOf: (cellIndex: number, block: number) => number,
-): { readonly rows: readonly Cell[]; readonly samples: Samples } => {
-  const groups = new Map<string, Cell[]>();
-  for (const cell of cells) groups.set(nameOf(cell), [...(groups.get(nameOf(cell)) ?? []), cell]);
-  return {
-    rows: [...groups].map(([id, group]) => ({ ...group[0]!, id })),
-    samples: new Map(
-      [...groups].map(([id, group]) => [
-        id,
-        group.flatMap((cell, index) =>
-          samplesOf(samples, cell).map((sample) => ({
-            ...sample,
-            block: blockOf(index, sample.block),
-          })),
-        ),
-      ]),
-    ),
-  };
-};
-
 /** Win rate of each class, one row per group of cells. */
 const classTable = (
   cells: readonly Cell[],
@@ -367,7 +342,11 @@ const classTable = (
   const classOf = (cell: Cell): string => cell.contenders[0]!.name;
   const classes = [...new Set(cells.map(classOf))];
   const rows = [...new Set(cells.map(rowOf))];
-  const pooled = poolCells(cells, samples, (cell) => `${rowOf(cell)}/${classOf(cell)}`, blockOf);
+  const pooled = poolCells(
+    { cells, samples },
+    (cell) => `${rowOf(cell)}/${classOf(cell)}`,
+    blockOf,
+  );
   const rates = rows.map((row) =>
     classes.map((name) => measure(metricById("win"), pooled.samples.get(`${row}/${name}`) ?? [])),
   );
@@ -383,6 +362,42 @@ const classTable = (
       ),
     ]),
   );
+};
+
+/** What an average over all maps hides, one column per ruleset. */
+const lopsidedBlocks = (
+  points: readonly { readonly value: string; readonly results: Results }[],
+): readonly Block[] => {
+  const limits = `${formatNumber(MAP_LIMITS.min, "share")} to ${formatNumber(MAP_LIMITS.max, "share")}`;
+  const columns = points.map(({ results }) => {
+    const both = [false, true].map((byStyle) => mapResults(results, byStyle));
+    const [together, single] = both.map((all) => {
+      const outside = lopsided(all);
+      return { count: `${outside.length} of ${all.length}`, outside };
+    });
+    const names = ({ outside }: NonNullable<typeof together>): string =>
+      outside.length === 0
+        ? "none"
+        : outside.map(({ name, rate }) => `${name} ${formatInterval(rate, "share")}`).join(", ");
+    return { together: together!, single: single!, names };
+  });
+  return [
+    text(`Classes that win less or more than ${limits} on one map:`),
+    table(
+      ["", ...points.map(({ value }) => value)],
+      [
+        ["Class and map", ...columns.map(({ together }) => together.count)],
+        ["Class and map in one style", ...columns.map(({ single }) => single.count)],
+      ],
+    ),
+    ...points.flatMap(({ value }, index): readonly Block[] => {
+      const { together, single, names } = columns[index]!;
+      return [
+        text(`**${value}**, class and map: ${names(together)}.`),
+        text(`**${value}**, in one style: ${names(single)}.`),
+      ];
+    }),
+  ];
 };
 
 const rosterMapsSection = (cells: readonly Cell[], samples: Samples): Section => ({
@@ -403,20 +418,19 @@ const rosterMapsSection = (cells: readonly Cell[], samples: Samples): Section =>
       (style, block) => block * 100 + style,
     ),
     text(DAGGER),
+    ...lopsidedBlocks([{ value: "These rules", results: { cells, samples } }]),
   ],
 });
 
 const mapsSection = (cells: readonly Cell[], samples: Samples): Section => {
   const byMap = poolCells(
-    cells,
-    samples,
+    { cells, samples },
     (cell) => cell.arena,
     (style, block) => block * 100 + style,
   );
   // Whole maps are the evidence here: does a corner win on maps in general?
   const byStyle = poolCells(
-    cells,
-    samples,
+    { cells, samples },
     (cell) => cell.contenders[0]!.style,
     (map) => map,
   );
@@ -425,7 +439,7 @@ const mapsSection = (cells: readonly Cell[], samples: Samples): Section => {
     blocks: [
       table(
         ["Map", "Turns to finish", "First contact", "Drawn or stopped"],
-        byMap.rows.map((map) => [
+        byMap.cells.map((map) => [
           map.id,
           ...["turns", "first-contact", "undecided"].map((id) => {
             const metric = metricById(id);
@@ -434,12 +448,12 @@ const mapsSection = (cells: readonly Cell[], samples: Samples): Section => {
         ]),
       ),
       text("Win rate by home corner:"),
-      cornerTable(byMap.rows, byMap.samples, 0.5, cellId),
+      cornerTable(byMap.cells, byMap.samples, 0.5, cellId),
       text(DAGGER),
       text(
         "All maps together. A corner that wins here points at the rules rather than at one map:",
       ),
-      cornerTable(byStyle.rows, byStyle.samples, 0.5, cellId),
+      cornerTable(byStyle.cells, byStyle.samples, 0.5, cellId),
     ],
   };
 };
@@ -550,11 +564,13 @@ export const compareSamples = (
   after: Samples,
   metrics: readonly string[] = COMPARED,
 ): readonly Change[] => {
-  const changes = cells.flatMap((cell) =>
+  const first = poolAllMaps({ cells, samples: before });
+  const second = poolAllMaps({ cells, samples: after });
+  const changes = first.cells.flatMap((cell) =>
     metrics.flatMap((id) => {
       const metric = metricById(id);
-      const a = samplesOf(before, cell);
-      const b = samplesOf(after, cell);
+      const a = samplesOf(first.samples, cell);
+      const b = samplesOf(second.samples, cell);
       // Equal sides always split the wins, so their win rate says nothing.
       if (id === "win" && new Set(cell.contenders.map((c) => `${c.style}/${c.name}`)).size < 2) {
         return [];
@@ -628,8 +644,17 @@ export const sweepSections = (input: {
   readonly points: readonly SweepPoint[];
   readonly target: number | null;
 }): readonly Section[] => {
-  const { cells, points, target } = input;
-  return input.metrics.map((metric): Section => {
+  const { target } = input;
+  const results = input.points.map(({ samples }) => poolAllMaps({ cells: input.cells, samples }));
+  const cells = results[0]!.cells;
+  const points = input.points.map(({ value }, index) => ({
+    value,
+    samples: results[index]!.samples,
+  }));
+  const maps = lopsidedBlocks(
+    input.points.map(({ value, samples }) => ({ value, results: { cells: input.cells, samples } })),
+  );
+  const sections = input.metrics.map((metric): Section => {
     const values = cells.map((cell) =>
       points.map(({ samples }) => measure(metric, samplesOf(samples, cell))),
     );
@@ -671,6 +696,9 @@ export const sweepSections = (input: {
       ],
     };
   });
+  return input.cells.some((cell) => cell.suite === "roster-maps")
+    ? [...sections, { heading: "Single maps", blocks: maps }]
+    : sections;
 };
 
 /** A sentence on what a run of this size can and cannot show. */

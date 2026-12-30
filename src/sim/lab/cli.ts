@@ -37,7 +37,15 @@ import {
   sweepSections,
 } from "./reports";
 import { changeRules, diffRules, listRules, loadRules, readJson } from "./rulesFile";
-import { countMatches, createManifest, describeSize, runCells, type Samples } from "./run";
+import {
+  countMatches,
+  createManifest,
+  describeSize,
+  playsAllMaps,
+  runCells,
+  type RunSize,
+  type Samples,
+} from "./run";
 import { loadSituation, prepareCase } from "./situation";
 import {
   DUEL_COVERS,
@@ -74,6 +82,7 @@ Common options
   --suite <a,b>    ${SUITE_NAMES.join(", ")}
   --cell <pattern> Only these cells, like "rosters/*-vs-standard/*"
   --blocks <n>     Matches per cell / 12 (default 20)      --seed <text>    (default "lab")
+  --map-blocks <n> The same on each map, for the suites that play all 24 maps (default 4)
   --rules <rules>  For baseline, check, duel, match       --map <map>      (default ${DEFAULT_ARENA})
   --styles <a,b>   (default ${COMPETENT_STYLES.join(",")})        --workers <n>    (default ${defaultWorkers()} here)
   --out <folder>   (default out/sim/<command>)             --dry-run        Show the plan only
@@ -89,6 +98,7 @@ const { values: options, positionals } = parseArgs({
     help: { type: "boolean", short: "h" },
     suite: { type: "string" },
     blocks: { type: "string" },
+    "map-blocks": { type: "string" },
     seed: { type: "string", default: "lab" },
     rules: { type: "string", default: "tuned" },
     map: { type: "string", default: DEFAULT_ARENA },
@@ -140,11 +150,22 @@ const oneOf = <T extends string>(name: string, value: string, allowed: readonly 
 const seed = options.seed;
 const workers =
   options.workers === undefined ? defaultWorkers() : wholeNumber("workers", options.workers, 1, 64);
-/** Fewer than 8 blocks give intervals that cannot be trusted. */
-const blocks = options.blocks === undefined ? 20 : wholeNumber("blocks", options.blocks, 8, 2000);
 const arena: ArenaName = oneOf("map", options.map, ARENA_NAMES);
 const styles = options.styles === undefined ? COMPETENT_STYLES : list(options.styles);
 for (const style of styles) parseStyle(style);
+/**
+ * Fewer than 8 separate results give intervals that cannot be trusted. On all
+ * maps every style adds its own, so 3 blocks of 3 styles are enough for one map.
+ */
+const FEWEST = 8;
+const fewestOnMaps = Math.ceil(FEWEST / styles.length);
+const size: RunSize = {
+  blocks: options.blocks === undefined ? 20 : wholeNumber("blocks", options.blocks, FEWEST, 2000),
+  mapBlocks:
+    options["map-blocks"] === undefined
+      ? Math.max(4, fewestOnMaps)
+      : wholeNumber("map-blocks", options["map-blocks"], fewestOnMaps, 2000),
+};
 
 const chosenSuites = (fallback: readonly SuiteName[]): readonly SuiteName[] =>
   options.suite === undefined
@@ -202,7 +223,10 @@ const metricFiles = (cells: readonly Cell[], samples: Samples): Record<string, s
 };
 
 const planOnly = (cells: readonly Cell[], rulesets: number): boolean => {
-  const matches = countMatches(cells, blocks, rulesets);
+  if (options.blocks !== undefined && cells.every(playsAllMaps)) {
+    throw new Error("These suites play all 24 maps: set --map-blocks instead of --blocks.");
+  }
+  const matches = countMatches(cells, size, rulesets);
   if (options["dry-run"] !== true) {
     process.stderr.write(`${matches} matches on ${workers} processes\n`);
     return false;
@@ -225,7 +249,7 @@ const baseline = async (): Promise<number> => {
   const [samples] = await runCells({
     cells: [cells],
     rulesets: [rules],
-    blocks,
+    size,
     seed,
     workers,
     onProgress: progress,
@@ -235,7 +259,7 @@ const baseline = async (): Promise<number> => {
     intro: [...(why === undefined ? [] : [why]), precisionNote(cells, samples!)],
     manifest: createManifest({
       seed,
-      size: describeSize(cells, blocks),
+      size: describeSize(cells, size),
       rulesets: [rules],
     }),
     sections: baselineSections(cells, samples!, await loadArena(arena)),
@@ -256,7 +280,7 @@ const compare = async (): Promise<number> => {
   const [a, b] = await runCells({
     cells: [cells, cellsOf(suites, after.rules)],
     rulesets: [before.rules, after.rules],
-    blocks,
+    size,
     seed,
     workers,
     onProgress: progress,
@@ -266,7 +290,7 @@ const compare = async (): Promise<number> => {
     intro: [precisionNote(cells, a!)],
     manifest: createManifest({
       seed,
-      size: describeSize(cells, blocks, 2),
+      size: describeSize(cells, size, 2),
       rulesets: [before.rules, after.rules],
     }),
     sections: comparisonSections(
@@ -302,7 +326,7 @@ const sweep = async (): Promise<number> => {
   const results = await runCells({
     cells: rulesets.map(cellsFrom),
     rulesets,
-    blocks,
+    size,
     seed,
     workers,
     onProgress: progress,
@@ -315,7 +339,7 @@ const sweep = async (): Promise<number> => {
     intro: [precisionNote(cells, results[0]!)],
     manifest: createManifest({
       seed,
-      size: describeSize(cells, blocks, rulesets.length),
+      size: describeSize(cells, size, rulesets.length),
       rulesets,
     }),
     sections: sweepSections({
@@ -338,7 +362,7 @@ const check = async (): Promise<number> => {
   const [samples] = await runCells({
     cells: [cells],
     rulesets: [rules],
-    blocks,
+    size,
     seed,
     workers,
     onProgress: progress,
@@ -353,7 +377,7 @@ const check = async (): Promise<number> => {
     ],
     manifest: createManifest({
       seed,
-      size: describeSize(cells, blocks),
+      size: describeSize(cells, size),
       rulesets: [rules],
     }),
     sections: [targetSection(verdicts)],

@@ -13,7 +13,7 @@ import type { MatchRecord } from "./record";
 import { baselineSections, compareSamples, comparisonSections, sweepSections } from "./reports";
 import { changeRules, diffRules, hashRules, loadRules } from "./rulesFile";
 import { createManifest, runCells, type Samples } from "./run";
-import { judge, judgeTargets } from "./targets";
+import { cellsFor, judge, judgeTargets } from "./targets";
 
 const DUO: readonly RobotClass[] = ["rifle", "auto"];
 /** Small and quick; Rubble One is the smallest map. */
@@ -93,7 +93,7 @@ describe("runner", () => {
       const [samples] = await runCells({
         cells: [[smallCell("parallel")]],
         rulesets: [ORIGINAL_RULES],
-        blocks: 1,
+        size: { blocks: 1, mapBlocks: 1 },
         seed: "s",
         workers,
       });
@@ -122,7 +122,7 @@ describe("runner", () => {
       const [a, same, b] = await runCells({
         cells: [[cell], [cell], [cell]],
         rulesets: [ORIGINAL_RULES, { ...ORIGINAL_RULES, name: "copy" }, broken],
-        blocks: 4,
+        size: { blocks: 4, mapBlocks: 4 },
         seed: "s",
         workers: 1,
       });
@@ -323,6 +323,23 @@ describe("reports and targets", () => {
     expect(text).toContain("|  | rifle | burst | auto | missile |");
     expect(text).toMatch(/\| hold \| 50\.0% \S+ \| 50\.0% \S+ \| 50\.0% \S+ \| 52\.1% \S+ \|/);
     expect(text).toMatch(/\| suburb-four \| 50\.0% .* \| 100\.0% \S+ † \|/);
+    expect(text).toContain("| Class and map | 1 of 96 |");
+    expect(text).toContain("| Class and map in one style | 3 of 288 |");
+    expect(text).toMatch(/class and map: suburb-four\/missile 100\.0% \S+\./);
+
+    const target = { cells: "all-maps/missile/*", metric: "win", min: 0.45, max: 0.55 };
+    expect(cellsFor(own, [target])).toHaveLength(24 * 3);
+    const verdicts = judgeTargets([target], own, won);
+    expect(verdicts.map(({ cell }) => cell)).toEqual([
+      "all-maps/missile/rush",
+      "all-maps/missile/hold",
+      "all-maps/missile/cover",
+    ]);
+    // Whole maps are the evidence: 23 even ones and one lost to a single class.
+    expect(verdicts[0]!.value).toMatchObject({ mean: expect.closeTo(12.5 / 24), n: 24 * 24 });
+    expect(verdicts[0]!.value.margin).toBeCloseTo((2.069 * 0.5) / 24, 3);
+    const changes = compareSamples(own, won, won, ["win"]);
+    expect(changes.map(({ cell }) => cell.id)).toHaveLength(4 * 3);
   });
 
   it("passes or fails a target only when the whole interval agrees", () => {
