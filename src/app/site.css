@@ -1667,6 +1667,7 @@
 
 .site-movie-stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   padding: 18px var(--site-gutter) 0;
 }

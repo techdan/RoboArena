@@ -57,6 +57,27 @@ describe("turn recap", () => {
     }
   });
 
+  it("never drops a kill of the player's own for a hit that destroyed nobody", () => {
+    let kills = 0;
+    for (const { label, story } of turns) {
+      const { moments } = buildRecap(story);
+      const own = (id: string | undefined) => id !== undefined && story.roster.get(id)?.own;
+      const mine = story.kills.filter((kill) => own(kill.killerId) && !own(kill.robotId));
+      kills += mine.length;
+      const told = mine.every((kill) =>
+        moments.some((moment) =>
+          moment.title.includes(story.roster.get(kill.robotId)?.name ?? "?"),
+        ),
+      );
+      if (told) continue;
+      expect(
+        moments.filter((moment) => !moment.title.includes("destroyed")).map(({ title }) => title),
+        label,
+      ).toEqual([]);
+    }
+    expect(kills).toBeGreaterThan(0);
+  });
+
   it("groups repeated misses at one robot into one line", () => {
     const recap = buildRecap(shotStory({ shots: 4, enemyAt: { x: 18, y: 5 } }));
     expect(recap.misses).toHaveLength(1);
@@ -195,9 +216,9 @@ describe("turn recap", () => {
       fired: 5,
       explanation: { chancePercent: 44 },
     } as Parameters<typeof missTitle>[0];
-    expect(missTitle(group)).toBe("Burst missed Moss Unit R3 4 times out of 5 (44% chance)");
+    expect(missTitle(group)).toBe("Burst missed Moss Unit R3 with 4 of 5 shots (44% chance)");
     expect(missTitle({ ...group, missed: 5 })).toBe(
-      "Burst missed Moss Unit R3 5 times out of 5 (44% chance)",
+      "Burst missed Moss Unit R3 with all 5 shots (44% chance)",
     );
     expect(missTitle({ ...group, missed: 1, fired: 1 })).toBe(
       "Burst missed Moss Unit R3 (44% chance)",
