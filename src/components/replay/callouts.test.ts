@@ -88,4 +88,23 @@ describe("call-outs", () => {
     calls.add(seen("foe-1", 5));
     expect(calls.showing).toHaveLength(1);
   });
+
+  it("puts a robot's loss on the same line as the damage that did it", () => {
+    const calls = pool();
+    const down = (robotId: string): MovieCue => ({
+      tick: 2,
+      kind: "destroyed",
+      robotId,
+      at: { x: 3, y: 3 },
+    });
+    calls.add(hit("me", 80));
+    calls.advance(0.3);
+    calls.add(down("me"));
+    calls.add(hit("me", 20));
+    calls.add(down("foe"));
+    expect(calls.showing.map(({ text, weight }) => [text, weight])).toEqual([
+      ["−100 Lost", 1],
+      ["Destroyed", 1],
+    ]);
+  });
 });

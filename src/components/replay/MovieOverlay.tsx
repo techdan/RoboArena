@@ -21,6 +21,7 @@ const SHORT_TAG_TILE_PX = 34;
 /** An own robot hit off screen keeps a tag at the picture's edge this long. */
 const AWAY_SECONDS = 2.5;
 const CALLOUT_GAP_PX = 5;
+const RISE_SECONDS = 0.25;
 
 const healthBand = (share: number): "good" | "worn" | "low" =>
   share > 0.6 ? "good" : share > 0.3 ? "worn" : "low";
@@ -182,12 +183,18 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
         const x = place === undefined ? anchor.x : place.left + width / 2;
         const top = place === undefined ? anchor.y : place.top;
         const progress = callout.age / callout.life;
-        const rise = reducedMotion ? 0 : 14 * (1 - (1 - progress) ** 3);
+        // It rises into its free place and stays there: drifting on would carry it
+        // into the name above.
+        const below = reducedMotion ? 0 : 12 * Math.max(0, 1 - callout.age / RISE_SECONDS) ** 2;
         const pop = reducedMotion ? 1 : 1 + 0.35 * Math.max(0, 1 - callout.age / 0.12);
         node.style.fontSize = `${size}px`;
         node.style.opacity = String(Math.min(1, (1 - progress) * 3));
-        node.style.visibility = anchor.inside || place !== undefined ? "visible" : "hidden";
-        const y = clearOf(used, x, Math.max(size, top - CALLOUT_GAP_PX), size, callout.text) - rise;
+        const box = clearOf(used, x, Math.max(size, top - CALLOUT_GAP_PX), size, callout.text);
+        // Words the toolbar would half cover say nothing.
+        const covered = taken.some((other) => overlapArea(box, other) > 0);
+        node.style.visibility =
+          !covered && (anchor.inside || place !== undefined) ? "visible" : "hidden";
+        const y = box.top + size + below;
         node.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%) scale(${pop.toFixed(3)})`;
       }
       for (const [id, node] of nodes)
@@ -237,11 +244,8 @@ export function MovieOverlay({ stage, feed, roster, snapshot }: MovieOverlayProp
   );
 }
 
-/**
- * The lowest free place for a call-out at or above `bottom`. Counted without
- * its rise, so words that are moving do not push each other about.
- */
-const clearOf = (used: Box[], x: number, bottom: number, size: number, text: string): number => {
+/** The lowest free place for a call-out at or above `bottom`. */
+const clearOf = (used: Box[], x: number, bottom: number, size: number, text: string): Box => {
   const width = text.length * size * 0.56;
   const box = (at: number): Box => ({ left: x - width / 2, top: at - size, width, height: size });
   let place = bottom;
@@ -250,8 +254,9 @@ const clearOf = (used: Box[], x: number, bottom: number, size: number, text: str
     if (hit === undefined || hit.top - 2 < size) break;
     place = hit.top - 2;
   }
-  used.push(box(place));
-  return place;
+  const found = box(place);
+  used.push(found);
+  return found;
 };
 
 const toggle = (element: HTMLElement, name: string, on: boolean): void => {

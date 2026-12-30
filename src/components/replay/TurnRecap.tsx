@@ -28,7 +28,10 @@ export function TurnRecap({ recap, onJump, onWatchAgain, onLook }: TurnRecapProp
 
   return (
     <section className="turn-recap" aria-labelledby="turn-recap-title">
-      <div className="turn-recap-body">
+      <div
+        className="turn-recap-body"
+        data-quiet={recap.moments.length + recap.misses.length === 0 ? "true" : undefined}
+      >
         <header className="turn-recap-head">
           <div>
             <p className="site-label">Turn {recap.turnNumber} recap</p>

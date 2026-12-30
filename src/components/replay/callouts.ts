@@ -29,6 +29,8 @@ export interface Callout {
 interface Tally {
   amount: number;
   count: number;
+  /** " Lost" once the robot this damage was done to is down. */
+  end: string;
 }
 
 const LIFE_SECONDS: Readonly<Record<CalloutKind, number>> = {
@@ -57,7 +59,7 @@ export class CalloutPool {
       if (open !== undefined) {
         const tally = this.tallies.get(open.id);
         if (tally !== undefined) tally.amount += cue.amount;
-        open.text = `−${tally?.amount ?? cue.amount}`;
+        open.text = `−${tally?.amount ?? cue.amount}${tally?.end ?? ""}`;
         open.weight = Math.min(1, open.weight + cue.share);
         open.age = 0;
         return;
@@ -70,8 +72,19 @@ export class CalloutPool {
       this.met.add(cue.robotId);
       this.count("spotted", "Spotted", cue.at);
     } else if (cue.kind === "destroyed") {
-      const own = this.isOwn(cue.robotId);
-      this.push("down", cue.robotId, cue.at, own ? "Lost" : "Destroyed", 1, 0);
+      const word = this.isOwn(cue.robotId) ? "Lost" : "Destroyed";
+      const damage = this.showing.find(
+        (callout) => callout.kind === "damage" && callout.robotId === cue.robotId,
+      );
+      const tally = damage === undefined ? undefined : this.tallies.get(damage.id);
+      if (damage === undefined || tally === undefined) {
+        this.push("down", cue.robotId, cue.at, word, 1, 0);
+        return;
+      }
+      tally.end = ` ${word}`;
+      damage.text = `−${tally.amount}${tally.end}`;
+      damage.weight = Math.max(damage.weight, 0.25);
+      damage.age = 0;
     }
   }
 
@@ -115,7 +128,7 @@ export class CalloutPool {
   ): void {
     const id = this.nextId;
     this.nextId += 1;
-    this.tallies.set(id, { amount, count: 1 });
+    this.tallies.set(id, { amount, count: 1, end: "" });
     this.showing.push({
       id,
       kind,

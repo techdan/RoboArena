@@ -130,6 +130,7 @@
 }
 
 .movie-shell .graphics-quality-control {
+  cursor: pointer;
   pointer-events: auto;
 }
 
@@ -385,6 +386,7 @@
   z-index: 5;
   inset: 0;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   color: var(--site-ink);
   background: rgb(8 12 21 / 93%);
   animation: movie-card-in 220ms ease-out;
@@ -400,6 +402,21 @@
   margin: 0 auto;
   padding: 20px 24px 16px;
   overscroll-behavior: contain;
+}
+
+/* Nothing to list on the left: the robots take the middle of the panel. */
+.turn-recap-body[data-quiet] {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(720px, 100%);
+}
+
+/* What the recap covers should not show through it. */
+.movie-viewport:has(.turn-recap) .movie-overlay {
+  opacity: 0;
+}
+
+.movie-viewport:has(.turn-recap) .movie-view-toolbar {
+  visibility: hidden;
 }
 
 .turn-recap-head {
@@ -710,18 +727,27 @@
 
 /* ── Smaller screens ────────────────────────────────────────────────────── */
 
+/* One row down to a landscape iPad: a second one would end up under the bar
+   with the next step. */
 @media (max-width: 1100px) {
+  .movie-shell-3d .movie-controls {
+    gap: 9px;
+    padding: 10px 12px;
+  }
+
+  .turn-recap-body {
+    gap: 14px 22px;
+    padding: 16px 18px 12px;
+  }
+}
+
+@media (max-width: 960px) {
   .movie-controls {
     flex-wrap: wrap;
   }
 
   .movie-track {
     flex-basis: 220px;
-  }
-
-  .turn-recap-body {
-    gap: 14px 22px;
-    padding: 16px 18px 12px;
   }
 }
 
