@@ -168,16 +168,15 @@ export const playCorpusCase = async (corpusCase: CorpusCase) => {
   const initialState: MatchState = {
     ...base,
     config,
-    ...(corpusCase.stacked === true
-      ? {
-          teams: base.teams.map((team) => ({
-            ...team,
-            robots: team.robots.map((robot, index) =>
-              index === 0 ? { ...robot, position: stackTile } : robot,
-            ),
-          })),
-        }
-      : {}),
+    teams: base.teams.map((team) => ({
+      ...team,
+      robots: team.robots.map((robot, index) => ({
+        ...robot,
+        // The digests were recorded when every robot started scanning East.
+        scanHeading: "E" as const,
+        ...(corpusCase.stacked === true && index === 0 ? { position: stackTile } : {}),
+      })),
+    })),
   };
   const turns: { seed: string; orders: TurnOrders }[] = [];
   const kinds = new Set<string>();

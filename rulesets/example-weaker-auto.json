@@ -1,0 +1,7 @@
+{
+  "name": "Example: weaker Auto",
+  "why": "Shows the file format. Not a proposal.",
+  "changes": {
+    "weapons.auto-rifle.damageRoll.base": 4
+  }
+}

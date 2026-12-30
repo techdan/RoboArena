@@ -22,17 +22,12 @@ export class RoomObject extends DurableObject<Env> {
   readonly #storage: SqlRoomStorage;
   readonly #service: RoomService;
   #handler: RoomMessageHandler<WebSocket> | undefined;
+  #presenceRestored = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.#storage = new SqlRoomStorage(ctx.storage.sql);
     this.#service = new RoomService(this.#storage);
-    // Waking from hibernation loses in-memory presence; rebuild it from the
-    // sockets Cloudflare kept open for us.
-    for (const socket of ctx.getWebSockets()) {
-      const state = socket.deserializeAttachment() as ConnectionState | null;
-      if (state?.playerId !== undefined) this.#service.markConnected(state.playerId);
-    }
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -51,15 +46,36 @@ export class RoomObject extends DurableObject<Env> {
       socket.close(1009, "Message too large or not text.");
       return;
     }
+    this.#restorePresence();
     await this.#roomHandler().handleMessage(socket, message);
   }
 
   override async webSocketClose(socket: WebSocket) {
+    this.#restorePresence(socket);
     this.#roomHandler().handleClose(socket);
   }
 
   override async webSocketError(socket: WebSocket) {
+    this.#restorePresence(socket);
     this.#roomHandler().handleClose(socket);
+  }
+
+  /**
+   * Waking from hibernation loses the in-memory presence count; rebuild it from
+   * the sockets Cloudflare kept open, on the first event rather than in the
+   * constructor. When a close is what woke the object, `getWebSockets()` no
+   * longer lists the closing socket, yet `handleClose` is about to subtract it,
+   * which would drop a player who still holds another socket.
+   */
+  #restorePresence(closing?: WebSocket): void {
+    if (this.#presenceRestored) return;
+    this.#presenceRestored = true;
+    const sockets = this.ctx.getWebSockets();
+    if (closing !== undefined && !sockets.includes(closing)) sockets.push(closing);
+    for (const socket of sockets) {
+      const state = socket.deserializeAttachment() as ConnectionState | null;
+      if (state?.playerId !== undefined) this.#service.markConnected(state.playerId);
+    }
   }
 
   #rememberCode(code: string): void {
