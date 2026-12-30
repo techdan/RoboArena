@@ -4,7 +4,7 @@
  * to something the build does not serve. Run after the build.
  */
 import { readFileSync } from "node:fs";
-import { internalLinks, isServed } from "./lib/routes.mjs";
+import { internalLinks, isServed, sourceLinks } from "./lib/routes.mjs";
 
 /** Named `page.dev.tsx`, so only `next dev` sees them (see next.config.ts). */
 const DEVELOPMENT_ONLY = ["/graphics-demo", "/planner-concept", "/movie/[id]"];
@@ -23,10 +23,17 @@ const PLAYER = [
 const manifest = new URL("../.next/app-path-routes-manifest.json", import.meta.url);
 const built = new Set(Object.values(JSON.parse(readFileSync(manifest, "utf8"))));
 
-// The home page as the build rendered it. Links that only appear once the page
-// runs (recent rooms, the Boot Camp prompt) lead to routes listed in PLAYER.
+// The home page's links, read twice: from the page as the build rendered it,
+// which includes child components, and from HomeSetup.tsx itself, which also
+// has the links that only appear once the page runs (recent rooms).
 const home = new URL("../.next/server/app/index.html", import.meta.url);
-const links = internalLinks(readFileSync(home, "utf8"));
+const component = new URL("../src/components/setup/HomeSetup.tsx", import.meta.url);
+const links = [
+  ...new Set([
+    ...internalLinks(readFileSync(home, "utf8")),
+    ...sourceLinks(readFileSync(component, "utf8")),
+  ]),
+].sort();
 
 const problems = [
   ...links

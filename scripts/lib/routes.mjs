@@ -11,6 +11,20 @@ export function internalLinks(html) {
 }
 
 /**
+ * Paths on this site that a component's source links to: `href="/x"`, an `href`
+ * built from a template, and `router.push(...)`. An interpolated part becomes
+ * `*`, which only a dynamic route segment serves.
+ */
+export function sourceLinks(source) {
+  const paths = new Set();
+  const link = /(?:href=\{?|router\.(?:push|replace)\()\s*(["'`])(\/(?!\/).*?)\1/g;
+  for (const [, , target] of source.matchAll(link)) {
+    paths.add(target.replace(/\$\{[^}]*\}/g, "*").split(/[?#]/)[0]);
+  }
+  return [...paths].sort();
+}
+
+/**
  * Whether one of Next's routes (`/room/[code]`) serves the path. Catch-all
  * segments are not handled: the app has none.
  */
