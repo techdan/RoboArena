@@ -34,13 +34,13 @@ export const NEW_ROOM_RULES: RulesChoice = roomRulesChoice(DEFAULT_ROOM_CONFIG);
 const numbers = (choice: RulesChoice): string => {
   const { robots, weapons } = rulesetFor(choice);
   const { base, mask } = weapons.rifle.damageRoll!;
-  return `Rifle hits do ${base}–${base + mask} damage, Missile robots have ${robots.missile.armor} armor.`;
+  return `Rifle damage ${base}–${base + mask}, Missile robot armor ${robots.missile.armor}.`;
 };
 
 /** The names players see. The numbers are read from the rules, so they cannot go stale. */
 export const RULES_DETAILS: Readonly<
   Record<RulesChoice, { readonly name: string; readonly summary: string }>
 > = {
-  tuned: { name: "RoboArena", summary: `Our balance. ${numbers("tuned")}` },
-  classic: { name: "Classic", summary: `The 1991 numbers. ${numbers("classic")}` },
+  tuned: { name: "RoboArena", summary: `Our balance: ${numbers("tuned")}` },
+  classic: { name: "Classic", summary: `The 1991 numbers: ${numbers("classic")}` },
 };
