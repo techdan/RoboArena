@@ -133,6 +133,7 @@ describe("movie feed", () => {
     const step = 1 / 240;
     let shown = 0;
     let told = 0;
+    let furthest = 0;
     clock.advance(step);
     clock.hold(KILL_HOLD_SECONDS);
     const paces: number[] = [];
@@ -141,12 +142,17 @@ describe("movie feed", () => {
       paces.push(paceOf(step, passed));
       shown += passed;
       told += step * paceOf(step, passed);
+      furthest = Math.max(furthest, Math.abs(told - shown) / (passed / step));
     }
     expect(Math.abs(told - shown)).toBeLessThan(0.005);
-    expect(paces[0]).toBeLessThan(0.6);
-    expect(paces.at(-1)).toBe(1);
-    // One slow stretch, then normal time again.
-    expect(paces.filter((pace, index) => index > 0 && pace !== paces[index - 1])).toEqual([1]);
+    // A blast must not be heard long before it is seen, also inside a hold.
+    expect(furthest).toBeLessThan(0.035);
+    // Slow, easing back, then normal time again.
+    const changes = paces.filter((pace, index) => index === 0 || pace !== paces[index - 1]);
+    expect(changes).toHaveLength(3);
+    expect(changes[0]).toBeCloseTo(1 / 3, 6);
+    expect(changes[1]).toBeCloseTo(2 / 3, 2);
+    expect(changes[2]).toBe(1);
     expect(paceOf(0, 0)).toBe(1);
   });
 
