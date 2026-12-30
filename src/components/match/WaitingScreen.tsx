@@ -44,7 +44,7 @@ export function WaitingScreen({
         </h1>
         <p className="site-wait-lede">
           {spectating
-            ? `The Turn ${match.turnNumber} movie appears here once the remaining teams have locked. You need to do nothing, and you can close this page and come back.`
+            ? `The Turn ${match.turnNumber} movie appears here once the remaining teams have locked. There is nothing you need to do, and you can close this page and come back.`
             : copy.detail}
         </p>
         <p className="site-label" role="status">
@@ -75,7 +75,7 @@ export function WaitingScreen({
         <p className="site-fine">
           {spectating
             ? "Movies show you only what every team still playing could see that turn, so nobody can learn a hidden position from you."
-            : "Only ready status is shared. Orders stay private."}
+            : "Other teams see that you have locked, never your orders."}
         </p>
         <div className="site-match-actions">
           <Link className="site-button" href="/">

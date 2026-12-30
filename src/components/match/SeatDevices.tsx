@@ -1,16 +1,18 @@
 "use client";
 
 import { Copy, MonitorSmartphone, Share2, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { SeatCodeMessage } from "../../lib/net/protocol";
 import { RoomRequestError } from "../../lib/net/roomConnection";
-import { requestNotice } from "../../lib/presentation/matchNotices";
+import { requestNotice, SEAT_OPENED_NOTICE } from "../../lib/presentation/matchNotices";
 import { formatSeatCode, seatLink } from "../../lib/net/seatLink";
 import { ConfirmPanel } from "./ConfirmPanel";
 import { copyText, shareLink, usesShareSheet } from "./share";
 
 interface SeatDevicesProps {
   readonly roomCode: string;
+  /** The seat code another device last used. */
+  readonly usedCode: string | undefined;
   readonly onCreateCode: () => Promise<SeatCodeMessage>;
   readonly onSignOutOthers: () => Promise<void>;
   /** Class of the menu or toolbar the button sits in. */
@@ -40,6 +42,7 @@ const minutesLeft = (expiresAt: number, now: number): number =>
 
 function SeatDevicesDialog({
   roomCode,
+  usedCode,
   onCreateCode,
   onSignOutOthers,
   onClose,
@@ -50,6 +53,12 @@ function SeatDevicesDialog({
     readonly seatCode: string;
     readonly expiresAt: number;
   } | null>(null);
+  // The dialog itself hands the focus back to the button that opened it, but only
+  // while it is still on the page.
+  const close = useCallback(() => {
+    ref.current?.close();
+    onClose();
+  }, [onClose]);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -72,6 +81,16 @@ function SeatDevicesDialog({
     const timer = window.setInterval(() => setNow(Date.now()), 5_000);
     return () => window.clearInterval(timer);
   }, [issued]);
+
+  // The code on show did its job. The page behind says so.
+  const used = issued !== null && issued.seatCode === usedCode;
+  useEffect(() => {
+    if (!used) return;
+    if (confirmingSignOut) {
+      setIssued(null);
+      setMessage(`${SEAT_OPENED_NOTICE.title}.`);
+    } else close();
+  }, [close, confirmingSignOut, used]);
 
   const explain = (caught: unknown) => {
     if (caught instanceof RoomRequestError) setMessage(caught.message);
@@ -118,16 +137,23 @@ function SeatDevicesDialog({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        close();
       }}
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) close();
       }}
     >
       <div className="room-dialog-body">
         <header>
           <h2 id={titleId}>Use on another device</h2>
-          <button type="button" className="room-icon-button" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            className="site-button"
+            data-variant="ghost"
+            data-size="icon"
+            aria-label="Close"
+            onClick={close}
+          >
             <X size={18} aria-hidden="true" />
           </button>
         </header>
