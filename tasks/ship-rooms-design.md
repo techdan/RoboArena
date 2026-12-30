@@ -40,13 +40,15 @@ service implements them and the defaults chosen where they were silent.
 - `JoinRematch` is create-or-join at the derived code. The first to arrive
   creates the room with the old settings and hosts it; later players join.
 - One rematch per match.
+- The home page lists an open rematch until this device has joined it.
 
 ## What a player who is out may watch
 
 Someone knocked out or resigned could tell a friend what they see. So they see
 only what **every** team still playing can already see. A robot appears while
 all other remaining teams have it in sight, and an event appears only if every
-remaining team is shown it. Turns they took part in keep their own view.
+remaining team is shown it. Turns they took part in keep their own view. The
+arena is often empty as a result, so the movie page says why.
 
 ## Live updates
 
@@ -66,3 +68,31 @@ remaining team is shown it. Turns they took part in keep their own view.
   rows are written before the room row, and rows beyond `turnCount` are
   ignored, so an interrupted save leaves the old room intact.
 - `request_results` keeps a marker for match replies, not the whole snapshot.
+- Each finished turn is verified by replaying that turn from its own start, not
+  the whole match, so the cost of a turn does not grow with the match.
+
+Measured on the development machine (busy, so read them as upper bounds):
+
+| What                                    | Size or time            |
+| --------------------------------------- | ----------------------- |
+| 15 s turn, 24-32 robots                 | about 100 KB            |
+| 40 s turn, no firing                    | about 250 KB            |
+| 40 s turn, very busy (scaled from 60 s) | about 700 KB            |
+| Room row, any length of match           | about 50 KB             |
+| Movie sent to a player                  | 90-140 KB, worst 628 KB |
+| Finishing a turn: 15 s / 40 s turns     | 1 s / 2.5-3.1 s         |
+
+One Durable Object row holds at most 8 MB. The old single row would have passed
+that after roughly 8 to 12 busy turns, and replaying the whole match each turn
+would have reached the 30 s CPU limit at about turn 25.
+
+## Rules for later changes
+
+- `src/lib/net/protocol.ts` runs in the browser. It must not import an engine
+  module that imports others with a `.js` ending at run time (`catalog.ts`,
+  `matchState.ts`): Next.js cannot bundle them and every page fails.
+  `browserBundle.test.ts` guards this.
+- A room saved in format 2 cannot be read by the older service. Do not roll the
+  room service back after deploying it.
+- A snapshot's `revision` covers this player's own draft, lock and status only.
+  Adding shared facts to it would reset an open planner whenever others act.

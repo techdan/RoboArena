@@ -115,10 +115,15 @@ boundaries are explicit product/data choices:
 - The server validates every order, waits until all active players lock, runs
   the deterministic resolver once, stores the canonical result, and sends each
   participant only the state/events they are authorized to observe.
+- Before the start, the host may remove a player from the lobby and any player
+  may leave it. The next player becomes host when the host leaves, and the last
+  one out closes the room.
 - Active players have a non-resigned Team with at least one surviving robot.
-  Eliminated players may watch and acknowledge their movies independently but
-  never gate later turns. Required participation is public readiness metadata;
-  it must be computed from authoritative state, not projected enemy contacts.
+  Players who are out keep following the match but never gate later turns. They
+  see only what **every** team still playing can already see, so nobody can
+  learn a hidden position from them. Turns they played keep their own view.
+  Required participation is public readiness metadata; it must be computed from
+  authoritative state, not projected enemy contacts.
 - Order validation uses only the submitting participant's robots and public
   map, checks the whole program, and reserves conditional finite ammunition.
   It never simulates hidden opponents to decide whether submission is valid.
@@ -134,10 +139,17 @@ boundaries are explicit product/data choices:
   external conflict. Newer edits made while a save is in flight remain dirty
   and retain their undo history. Read-only polling is not durably cached in the
   mutation-idempotency table.
-- A per-room rejoin token restores the same player slot after closing the tab,
-  changing devices by explicitly transferring the token/link, or disconnecting.
-  Accounts are not required. A submitted turn remains locked on the server, so
-  the player may leave and return hours or days later.
+- A per-room rejoin token restores the same player slot after closing the tab or
+  disconnecting. Accounts are not required.
+- A player opens the same seat on another device with an eight-character code or
+  its link. The code works once, within ten minutes, and only its hash is
+  stored. Both devices keep the seat, up to five; "Sign out other devices"
+  removes the others.
+- Visible enemy robots are sent as what a player could see: identity, class,
+  Team, position, posture, facing and health. Ammunition, carried bombs and the
+  stagger count are never sent for another Team.
+- A submitted turn remains locked on the server, so the player may leave and
+  return hours or days later.
 - When all players submit turn N, the server resolves it immediately and stores
   its canonical result durably. Turn N+1 may become the room's current planning
   turn without requiring everyone to be online or to watch together.
@@ -154,7 +166,21 @@ boundaries are explicit product/data choices:
   are never automatically deleted; a player may return hours, days, or weeks
   later and find the room exactly as they left it. A player may explicitly
   resign a match; v1 never invents AI orders for an absent player and never
-  silently auto-forfeits a stalled one.
+  silently auto-forfeits a stalled one. There is no turn clock.
+- **Play-on vote** (matches created with three or four players). A player who
+  has locked may ask to play the turn without the teams that have not. It
+  happens only when every other team still playing agrees, and at least two
+  teams must agree, so it is never offered once two teams remain. The question
+  ends if a named team locks, if anyone resigns, or if a voter closes it. On the
+  last agreement the turn resolves at once: a named team's draft is ignored, its
+  robots on the board hold still, and robots still in the dock are deployed on
+  free tiles of its own Home corner. Those deployments are the turn's recorded
+  orders, so the turn replays and verifies like any other. The absent player is
+  told which turns were played without them and what it cost, may skip those
+  movies, and plans the next turn as normal.
+- **Rematch**: from the results, "Rematch" opens one new room with the same
+  settings and shows everyone from the match an invitation. The first to arrive
+  hosts. Each player still joins and readies up.
 
 ### Game lengths
 

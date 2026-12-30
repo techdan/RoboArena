@@ -40,6 +40,20 @@ async event handlers can interleave at awaits. Turn resolution
 runs inside the object (30 s CPU budget per message), never in the front-door
 Worker (10 ms CPU per request on the Free plan).
 
+Between messages the object may hibernate with its WebSockets open. Pages send
+the text `ping` about every 45 seconds; answering it with
+`setWebSocketAutoResponse` keeps the object asleep. Without that call the room
+service answers it itself, which works but wakes the object.
+
+## Storage format
+
+Resolved turns are rows of `match_turns`; `rooms.data_json` holds the rest and
+says `storageFormat: 2`. A room written by the older service loads unchanged and
+converts the next time it is saved, turn rows first, so an interrupted save
+leaves the old room intact. The older service cannot read a converted room:
+**do not roll the room Worker back** once it has served players. One SQLite row
+holds at most 8 MB. The largest turn measured is about 1 MB.
+
 ## First deploy
 
 ```sh

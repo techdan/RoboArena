@@ -1958,6 +1958,11 @@ coverage, not manual browser/device sign-off.
 - request-id caching, locked-order uniqueness, restart recovery, and focused
   idempotency coverage for start, lock, resolve, acknowledge, and resume.
 
+**2026-12-30 (v1 release push, `rooms` stream)**: added the play-on vote, seat
+moves between devices, rematches, following a match after elimination, lobby
+leave/remove, one live connection per page, and one stored row per turn. See
+`docs/spec.md` and `tasks/ship-rooms-design.md`.
+
 **Acceptance**: the resilience/trust-boundary implementation and focused tests
 are complete. Manual presentation, multiplayer, restart, desktop, and physical
 device evidence belongs to Phases 12.1–12.2.
