@@ -7,6 +7,7 @@
  */
 
 import { sightWalkTiles, targetCoverSamples } from "./geometry.js";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
 import type { ArenaTile, CoverClass, Posture, Terrain, TileCoord } from "./types.js";
 
 export { targetCoverSamples } from "./geometry.js";
@@ -25,22 +26,22 @@ const coverClassForEffectiveHeight = (
   posture: Posture,
   effectiveHeight: 2 | 3,
   hasBush: boolean,
-): CoverClass => {
-  if (effectiveHeight === 3) {
-    return posture === "upright" ? 3 : posture === "ducking" ? 2 : 1;
-  }
-  if (hasBush) {
-    return posture === "upright" ? 4 : posture === "ducking" ? 3 : 2;
-  }
-  return posture === "crouching" ? 3 : 4;
-};
+  rules: Ruleset,
+): CoverClass =>
+  rules.cover[effectiveHeight === 3 ? "lowWall" : hasBush ? "bush" : "open"][posture];
 
 export const coverClassForTerrain = (
   posture: Posture,
   terrain: Terrain,
+  rules: Ruleset = ORIGINAL_RULES,
 ): CoverClass | "blocked" => {
   if (terrain === "wall" || terrain === "outer-wall") return "blocked";
-  return coverClassForEffectiveHeight(posture, terrain === "low-wall" ? 3 : 2, terrain === "bush");
+  return coverClassForEffectiveHeight(
+    posture,
+    terrain === "low-wall" ? 3 : 2,
+    terrain === "bush",
+    rules,
+  );
 };
 
 export const resolveCover = (input: {
@@ -48,6 +49,7 @@ export const resolveCover = (input: {
   readonly to: TileCoord;
   readonly targetPosture: Posture;
   readonly arenaTileAt: (tile: TileCoord) => ArenaTile | undefined;
+  readonly rules?: Ruleset;
 }): CoverResolution => {
   const { from, to, targetPosture, arenaTileAt } = input;
   if (from.x === to.x && from.y === to.y) {
@@ -90,6 +92,11 @@ export const resolveCover = (input: {
   const hasBush = centerTerrain === "bush" || majorTerrain === "bush" || diagonalTerrain === "bush";
   return {
     outcome: "cover",
-    coverClass: coverClassForEffectiveHeight(targetPosture, effectiveHeight, hasBush),
+    coverClass: coverClassForEffectiveHeight(
+      targetPosture,
+      effectiveHeight,
+      hasBush,
+      input.rules ?? ORIGINAL_RULES,
+    ),
   };
 };
