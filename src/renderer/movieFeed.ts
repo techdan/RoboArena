@@ -70,9 +70,15 @@ export interface MovieState {
   readonly tick: number;
   readonly seconds: number;
   readonly durationSeconds: number;
+  /** The playback speed the viewer picked. */
   readonly speed: number;
+  /** 1, or below it during a kill's slow motion. The movie runs at `speed * pace`. */
+  readonly pace: number;
   readonly reducedMotion: boolean;
 }
+
+/** What the player reports; the feed keeps the pace, which the scene reports. */
+export type PlayerState = Omit<MovieState, "pace">;
 
 export type MovieFeedMessage =
   | { readonly type: "cue"; readonly cue: MovieCue }
@@ -80,7 +86,7 @@ export type MovieFeedMessage =
       readonly type: "state";
       readonly state: MovieState;
       /** `seek`: the movie jumped, so anything still sounding or floating is stale. */
-      readonly change: "status" | "time" | "speed" | "seek";
+      readonly change: "status" | "time" | "speed" | "pace" | "seek";
     };
 
 /** Where a tile is on screen: `pan` -1 left to 1 right, `nearness` 0 far to 1 close. */
@@ -104,7 +110,11 @@ export class MovieFeedSource implements MovieFeed {
   locate: ((at: TileCoord) => ScreenPlace) | null = null;
   private readonly listeners = new Set<(message: MovieFeedMessage) => void>();
 
-  constructor(private current: MovieState) {}
+  private current: MovieState;
+
+  constructor(first: PlayerState) {
+    this.current = { ...first, pace: 1 };
+  }
 
   get state(): MovieState {
     return this.current;
@@ -126,13 +136,21 @@ export class MovieFeedSource implements MovieFeed {
   }
 
   /** Publishes a new state; `seek` marks a jump rather than normal progress. */
-  update(next: MovieState, seek = false): void {
+  update(player: PlayerState, seek = false): void {
     const last = this.current;
+    const next = { ...player, pace: seek ? 1 : last.pace };
     this.current = next;
     if (seek) this.send({ type: "state", state: next, change: "seek" });
     if (next.status !== last.status) this.send({ type: "state", state: next, change: "status" });
     if (next.speed !== last.speed) this.send({ type: "state", state: next, change: "speed" });
     if (!seek && next.tick !== last.tick) this.send({ type: "state", state: next, change: "time" });
+  }
+
+  /** The scene says so every frame; only a change is passed on. */
+  setPace(pace: number): void {
+    if (pace === this.current.pace) return;
+    this.current = { ...this.current, pace };
+    this.send({ type: "state", state: this.current, change: "pace" });
   }
 
   private send(message: MovieFeedMessage): void {

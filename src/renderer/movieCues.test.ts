@@ -3,8 +3,11 @@
 import { describe, expect, it } from "vitest";
 import { shotStory } from "../lib/explain/__fixtures__/shots";
 import { watchedTurns } from "../lib/explain/__fixtures__/turns";
+import { KILL_HOLD_SECONDS } from "./killHold";
+import { MovieClock } from "./movieClock";
 import { cuesForBeat, DEATH_DELAY_SECONDS, type TimedCue } from "./movieCues";
 import { MovieFeedSource, type MovieFeedMessage } from "./movieFeed";
+import { paceOf } from "./moviePace";
 
 const allCues = (story: ReturnType<typeof shotStory>): readonly TimedCue[] =>
   story.timeline.ticks.flatMap((_tick, index) => cuesForBeat(story.timeline, index));
@@ -93,6 +96,48 @@ describe("movie feed", () => {
     feed.update({ ...start, status: "playing", tick: 90, speed: 2 });
     expect(changes).toEqual(["status", "time", "seek", "speed"]);
     expect(feed.state.speed).toBe(2);
+  });
+
+  it("reports slow motion once at each end, and forgets it on a jump", () => {
+    const feed = new MovieFeedSource(start);
+    const said: (readonly [string, number])[] = [];
+    feed.subscribe((message: MovieFeedMessage) => {
+      if (message.type === "state") said.push([message.change, message.state.pace]);
+    });
+    expect(feed.state.pace).toBe(1);
+    for (const pace of [1, 0.5, 0.5]) feed.setPace(pace);
+    feed.update({ ...start, tick: 5 });
+    for (const pace of [1, 1, 0.5]) feed.setPace(pace);
+    feed.update({ ...start, tick: 90 }, true);
+    expect(said).toEqual([
+      ["pace", 0.5],
+      ["time", 0.5],
+      ["pace", 1],
+      ["pace", 0.5],
+      ["seek", 1],
+    ]);
+  });
+
+  it("gives a pace that adds up over a kill's slow motion", () => {
+    const clock = new MovieClock();
+    const step = 1 / 240;
+    let shown = 0;
+    let told = 0;
+    clock.advance(step);
+    clock.hold(KILL_HOLD_SECONDS);
+    const paces: number[] = [];
+    for (let at = 0; at < 1; at += step) {
+      const passed = clock.advance(step);
+      paces.push(paceOf(step, passed));
+      shown += passed;
+      told += step * paceOf(step, passed);
+    }
+    expect(Math.abs(told - shown)).toBeLessThan(0.005);
+    expect(paces[0]).toBeLessThan(0.6);
+    expect(paces.at(-1)).toBe(1);
+    // One slow stretch, then normal time again.
+    expect(paces.filter((pace, index) => index > 0 && pace !== paces[index - 1])).toEqual([1]);
+    expect(paceOf(0, 0)).toBe(1);
   });
 
   it("stops telling a listener that has left, even mid-message", () => {

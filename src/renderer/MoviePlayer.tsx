@@ -565,6 +565,7 @@ export function MoviePlayer({
       scene.setViewInsets(TOOLBAR_INSET);
       scene.setCameraPlan(planRef.current);
       scene.onCue = (cue) => feed.cue(cue);
+      scene.onPace = (pace) => feed.setPace(pace);
       scene.onCameraModeChange = setCameraMode;
       setCameraMode(scene.mode);
       const observer = new ResizeObserver(() => scene?.resize());

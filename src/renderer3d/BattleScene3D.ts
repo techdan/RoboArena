@@ -38,6 +38,7 @@ import { buildImpactForces, TYPICAL_IMPACT, type ImpactForces } from "../rendere
 import { killHoldSeconds, mayHold } from "../renderer/killHold";
 import { planMovement } from "../renderer/motion";
 import { MovieClock } from "../renderer/movieClock";
+import { paceOf } from "../renderer/moviePace";
 import { cuesForBeat, DEPLOY_DROP_SECONDS, landsBy } from "../renderer/movieCues";
 import type { MovieCue } from "../renderer/movieFeed";
 import type { ScreenAnchor } from "../renderer/movieStage";
@@ -369,6 +370,8 @@ export class BattleScene3D {
   onFrame: (() => void) | null = null;
   /** Told what the viewer sees, as they see it. */
   onCue: ((cue: MovieCue) => void) | null = null;
+  /** Told each frame how fast the movie's time runs, 1 outside slow motion. */
+  onPace: ((pace: number) => void) | null = null;
   /** Shake offset applied around one render, then removed. */
   private readonly shakeOffset = new THREE.Vector3();
   private readonly lookCurrent = new THREE.Vector3();
@@ -1519,6 +1522,7 @@ export class BattleScene3D {
     }
     this.viewerNow += dt;
     const sceneDt = this.clock.advance(dt);
+    this.onPace?.(paceOf(dt, sceneDt));
 
     for (let i = this.scheduled.length - 1; i >= 0; i -= 1) {
       const item = this.scheduled[i];
