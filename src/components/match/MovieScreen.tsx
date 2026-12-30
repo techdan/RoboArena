@@ -1,0 +1,151 @@
+"use client";
+
+import { ArrowRight, Home } from "lucide-react";
+import Link from "next/link";
+import { useMemo } from "react";
+import type { MatchState } from "../../engine/types";
+import {
+  deserializeMatchState,
+  type MatchSnapshotMessage,
+  type ParticipantTurnResult,
+} from "../../lib/net/protocol";
+import { movieHandoffCopy } from "../../lib/presentation/matchFlow";
+import { MovieExperience } from "../MovieExperience";
+import { ObservedTurnExport } from "../replay/ObservedTurnExport";
+import { AwaySummary } from "./AwaySummary";
+import { MatchSectionBoundary } from "./MatchSectionBoundary";
+import { ResignControl } from "./ResignControl";
+import { TeamDataPanel } from "./TeamDataPanel";
+import { TurnExplanation } from "./TurnExplanation";
+import type { MatchRoomActions } from "./useMatchRoom";
+
+type ArenaTheme = MatchSnapshotMessage["arenaTheme"];
+
+/** One turn's movie, unpacked once however often the page around it updates. */
+export function TurnMovie({
+  turn,
+  arenaTheme,
+  onTickChange,
+}: {
+  readonly turn: ParticipantTurnResult;
+  readonly arenaTheme: ArenaTheme;
+  /** Given for the unwatched turn, which resumes where the player left it. */
+  readonly onTickChange?: (tick: number) => void;
+}) {
+  const initialState = useMemo(() => deserializeMatchState(turn.initialState), [turn]);
+  return (
+    <MovieExperience
+      initialState={initialState}
+      events={turn.events}
+      arenaTheme={arenaTheme}
+      {...(onTickChange === undefined ? {} : { initialTick: turn.playbackTick, onTickChange })}
+    />
+  );
+}
+
+/** The next unwatched turn, or an earlier one picked from the reel. */
+export function MovieScreen({
+  snapshot,
+  match,
+  turn,
+  rewatch,
+  busy,
+  actions,
+}: {
+  readonly snapshot: MatchSnapshotMessage;
+  readonly match: MatchState;
+  readonly turn: ParticipantTurnResult;
+  readonly rewatch: ParticipantTurnResult | null;
+  readonly busy: boolean;
+  readonly actions: MatchRoomActions;
+}) {
+  // Whether the team was out before this turn. Its own last turn must not say so early.
+  const spectated = turn.spectated === true;
+  const handoff = movieHandoffCopy(turn.turnNumber, spectated);
+  const missed = snapshot.playedWithoutYou ?? [];
+  const showsRewatch = rewatch !== null && rewatch.turnNumber !== turn.turnNumber;
+  return (
+    <>
+      <h1 className="sr-only">Turn {turn.turnNumber} movie</h1>
+      {missed.length === 0 ? null : (
+        <AwaySummary
+          turns={missed}
+          unseenTurnNumbers={snapshot.unseenTurnNumbers ?? []}
+          busy={busy}
+          onSkip={(throughTurn) => void actions.finishMovie(throughTurn)}
+        />
+      )}
+      <div className="site-movie-stage">
+        <MatchSectionBoundary
+          section="movie"
+          resetKey={`${snapshot.revision}:${turn.turnNumber}:${rewatch?.turnNumber ?? "latest"}`}
+          onRecover={() => window.location.reload()}
+        >
+          {showsRewatch ? (
+            <TurnMovie
+              key={`rewatch-${rewatch.turnNumber}`}
+              turn={rewatch}
+              arenaTheme={snapshot.arenaTheme}
+            />
+          ) : (
+            <TurnMovie
+              key={turn.turnNumber}
+              turn={turn}
+              arenaTheme={snapshot.arenaTheme}
+              onTickChange={(tick) => actions.savePlaybackPosition(turn.turnNumber, tick)}
+            />
+          )}
+        </MatchSectionBoundary>
+      </div>
+      <section className="site-after" aria-labelledby="after-turn-title">
+        <h2 id="after-turn-title" className="site-label">
+          After the turn
+        </h2>
+        <div className="site-after-grid">
+          <div className="site-panel site-after-events">
+            <TurnExplanation events={turn.events} />
+          </div>
+          <div className="site-after-side">
+            {spectated ? (
+              <p className="site-fine">
+                You follow this match. Movies show you only what every team still playing could see
+                that turn, so nobody can learn a hidden position from you.
+              </p>
+            ) : (
+              <TeamDataPanel match={match} selfPlayerId={snapshot.selfPlayerId} />
+            )}
+            <div className="site-match-actions">
+              <ObservedTurnExport turn={turn} />
+              <Link className="site-button" href="/">
+                <Home size={15} aria-hidden="true" /> Return home
+              </Link>
+              {spectated || snapshot.spectating === true ? null : (
+                <ResignControl onResign={() => void actions.resign()} disabled={busy} />
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+      <div className="site-handoff">
+        <div>
+          <strong>{handoff.question}</strong>
+          <p>{handoff.detail}</p>
+        </div>
+        <a className="site-button" data-variant="ghost" href="#after-turn-title">
+          After the turn ↓
+        </a>
+        <button
+          type="button"
+          className="site-button"
+          data-variant="go"
+          data-size="lg"
+          disabled={busy}
+          onClick={() => void actions.finishMovie(turn.turnNumber)}
+        >
+          {busy ? "Saving…" : handoff.action}
+          <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </>
+  );
+}

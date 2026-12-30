@@ -1,50 +1,58 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { listArchivedTurns } from "../../lib/replays/turnArchive";
+/** More chips than this wrap over several lines in a long match. */
+const MOST_CHIPS = 6;
 
-/**
- * Chips for rewatching earlier turns as separate movies. The latest turn
- * stays the default; this only lists turns this browser has already received.
- */
+/** Rewatch earlier turns as separate movies. The latest turn stays the default. */
 export function TurnReel({
-  matchId,
+  turns,
   currentTurn,
   selectedTurn,
+  loadingTurn,
   onSelect,
-  refreshKey,
 }: {
-  readonly matchId: string;
+  /** Turns already watched, oldest first. */
+  readonly turns: readonly number[];
   /** The turn the page plays by default; listed last as "new". */
   readonly currentTurn: number | null;
   readonly selectedTurn: number | null;
+  readonly loadingTurn: number | null;
   readonly onSelect: (turnNumber: number | null) => void;
-  readonly refreshKey?: string;
 }) {
-  const [turns, setTurns] = useState<number[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    void listArchivedTurns(matchId).then((list) => {
-      if (!cancelled) setTurns(list.filter((turn) => turn !== currentTurn));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [matchId, currentTurn, refreshKey]);
   if (turns.length === 0) return null;
+  const chips = turns.slice(-MOST_CHIPS);
+  const older = turns.slice(0, -MOST_CHIPS);
   return (
     <nav className="site-reel" aria-label="Rewatch earlier turns">
       <span className="site-label">Rewatch</span>
-      {turns.map((turn) => (
+      {older.length === 0 ? null : (
+        <select
+          className="site-reel-chip room-reel-select"
+          aria-label="Older turns"
+          value={selectedTurn !== null && older.includes(selectedTurn) ? selectedTurn : ""}
+          onChange={(event) => onSelect(Number(event.currentTarget.value))}
+        >
+          <option value="" disabled>
+            Older
+          </option>
+          {older.map((turn) => (
+            <option key={turn} value={turn}>
+              Turn {turn}
+            </option>
+          ))}
+        </select>
+      )}
+      {chips.map((turn) => (
         <button
           key={turn}
           type="button"
           className="site-reel-chip"
           aria-pressed={selectedTurn === turn}
+          aria-busy={loadingTurn === turn}
           aria-label={`Turn ${turn}`}
           onClick={() => onSelect(turn)}
         >
-          T{turn}
+          {loadingTurn === turn ? "…" : `T${turn}`}
         </button>
       ))}
       {currentTurn !== null ? (

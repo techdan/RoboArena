@@ -56,6 +56,14 @@ export const summarizeRoom = (snapshot: RoomSnapshotMessage): RecentRoomSummary 
         cta: "Watch",
       };
     case "waiting":
+      if (matchStatus.spectating === true) {
+        return {
+          code,
+          tone: "waiting",
+          headline: `Following · Turn ${matchStatus.turnNumber}`,
+          detail,
+        };
+      }
       return {
         code,
         tone: "waiting",
@@ -66,6 +74,15 @@ export const summarizeRoom = (snapshot: RoomSnapshotMessage): RecentRoomSummary 
         detail,
       };
     case "finished":
+      if (matchStatus.rematchOpen === true) {
+        return {
+          code,
+          tone: "attention",
+          headline: "Match finished · rematch open",
+          detail,
+          cta: "See rematch",
+        };
+      }
       return { code, tone: "finished", headline: "Match finished", detail, cta: "Results" };
     case undefined:
       break;
@@ -103,6 +120,13 @@ export const rejoinRoom = (code: string): RecentRoomSummary => ({
   headline: "Seat not saved on this device",
   detail: "Open the room to claim a seat again",
   cta: "Rejoin",
+});
+
+export const closedRoom = (code: string): RecentRoomSummary => ({
+  code,
+  tone: "muted",
+  headline: "Room closed",
+  detail: "This room no longer exists",
 });
 
 export const unavailableRoom = (code: string): RecentRoomSummary => ({

@@ -5,6 +5,7 @@ import {
   matchFlowCopy,
   matchTabTitle,
   movieHandoffCopy,
+  watchedTurns,
 } from "../../lib/presentation/matchFlow";
 import { HelpProvider } from "../help/HelpProvider";
 import { FinalCeremony } from "./FinalCeremony";
@@ -54,7 +55,7 @@ describe("Final Ceremony presentation", () => {
     ]);
   });
 
-  it("renders non-color Team identity, Home navigation, and no rematch action", () => {
+  it("renders non-color Team identity and Home navigation", () => {
     const html = renderToStaticMarkup(
       <FinalCeremony teams={teams} scores={scores} outcome="won" winningSide={2} />,
     );
@@ -64,13 +65,28 @@ describe("Final Ceremony presentation", () => {
     expect(html).toContain("Return home");
     expect(html.toLowerCase()).not.toContain("rematch");
   });
+
+  it("puts the way into another match first and marks who resigned", () => {
+    const html = renderToStaticMarkup(
+      <FinalCeremony
+        teams={teams}
+        scores={scores}
+        outcome="won"
+        winningSide={2}
+        resignedTeamIds={["charlie"]}
+        rematch={<button type="button">Rematch</button>}
+      />,
+    );
+    expect(html.indexOf("Rematch")).toBeLessThan(html.indexOf("Return home"));
+    expect(html.match(/· resigned/g)).toHaveLength(1);
+  });
 });
 
 describe("match-flow phase copy", () => {
   it("names waiting, movie, and finished phases with one primary action each", () => {
     expect(matchFlowCopy("waiting", 4)).toMatchObject({
       heading: "Orders locked",
-      primaryAction: "Check now",
+      primaryAction: "Return home",
     });
     expect(matchFlowCopy("turn-ready", 4)).toMatchObject({
       heading: "Turn 4 is ready to watch",
@@ -87,6 +103,18 @@ describe("match-flow phase copy", () => {
     expect(handoff.action).toBe("Done watching Turn 3");
     expect(handoff.detail).toContain("or the results if the match is over");
     expect(movieHandoffCopy(3, true).detail).toContain("Your team is out");
+  });
+
+  it("does not say the team survived before its movie has been watched", () => {
+    expect(movieHandoffCopy(3, false).detail).toContain("if your team is still standing");
+  });
+
+  it("offers only finished movies again", () => {
+    const at = (turnNumber: number, unseenTurnNumbers: number[]) =>
+      watchedTurns({ match: { turnNumber }, unseenTurnNumbers });
+    expect(at(1, [])).toEqual([]);
+    expect(at(4, [])).toEqual([1, 2, 3]);
+    expect(at(4, [2, 3])).toEqual([1]);
   });
 
   it("names browser tabs by phase", () => {

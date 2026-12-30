@@ -13,6 +13,7 @@ export function MatchFlowHeader({
   team,
   turnNumber,
   status,
+  devices,
   children,
 }: {
   readonly roomCode: string;
@@ -20,6 +21,8 @@ export function MatchFlowHeader({
   readonly team: { readonly name: string; readonly color: string };
   readonly turnNumber: number;
   readonly status: MatchSnapshotMessage["status"];
+  /** Opens this seat on another device. */
+  readonly devices?: ReactNode;
   /** Extra controls for this phase, such as the rewatch reel. */
   readonly children?: ReactNode;
 }) {
@@ -50,6 +53,7 @@ export function MatchFlowHeader({
       <span className="site-matchbar-saved" title={`Match ${matchId}`}>
         <ShieldCheck size={14} aria-hidden="true" /> Room state saved
       </span>
+      {devices}
       <FieldGuideButton />
     </header>
   );

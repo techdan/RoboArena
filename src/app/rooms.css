@@ -1,0 +1,229 @@
+/*
+ * Room and match-flow pieces: messages, confirmations, the play-on vote, moving a
+ * seat, rematches. Uses the `site.css` palette; every class is prefixed `room-`.
+ */
+
+.room-icon-button {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  cursor: pointer;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--site-ink-2);
+  background: transparent;
+}
+
+.room-icon-button:hover {
+  border-color: rgb(255 255 255 / 16%);
+  color: var(--site-ink);
+}
+
+.site-toast[data-tone="good"] {
+  border-color: rgb(126 226 168 / 45%);
+}
+
+.site-toast[data-tone="good"] > svg {
+  color: var(--site-live);
+}
+
+.room-confirm {
+  text-align: left;
+}
+
+.room-confirm[data-tone="caution"] {
+  border-color: rgb(255 169 77 / 40%);
+  background: rgb(255 169 77 / 6%);
+}
+
+.room-confirm[data-tone="caution"] strong {
+  color: var(--site-flood);
+}
+
+.room-leave {
+  max-width: 620px;
+  margin: 18px var(--site-gutter) 0 auto;
+}
+
+/* ── Play on ────────────────────────────────────────────────────────────── */
+
+.site-wait > .room-confirm,
+.room-offer {
+  width: min(940px, 100%);
+}
+
+.room-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 14px 16px;
+  text-align: left;
+}
+
+.room-offer > p {
+  flex: 1 1 340px;
+  margin: 0;
+  color: var(--site-ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.room-offer strong,
+.room-heads-up strong {
+  color: var(--site-ink);
+}
+
+.room-offer[data-open="true"] {
+  border-color: rgb(255 169 77 / 45%);
+}
+
+.room-planner-note {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 55;
+  display: flex;
+  width: min(640px, calc(100% - 32px));
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid rgb(255 169 77 / 45%);
+  border-radius: 12px;
+  padding: 10px 8px 10px 14px;
+  background: rgb(11 17 28 / 97%);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+  transform: translateX(-50%);
+}
+
+.room-heads-up {
+  flex: 1;
+  margin: 0;
+  color: #a3afc2;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* ── While you were away, and other one-off news ────────────────────────── */
+
+.room-away {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin: 14px var(--site-gutter) 0;
+  padding: 14px 16px;
+}
+
+.room-away > div {
+  flex: 1 1 360px;
+}
+
+.room-away h2 {
+  margin: 0 0 4px;
+  font: 800 21px/1.1 var(--site-display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.room-away p {
+  margin: 0;
+  color: var(--site-ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.room-reel-select {
+  appearance: auto;
+  background: var(--site-deck);
+}
+
+/* ── Rematch ────────────────────────────────────────────────────────────── */
+
+.room-rematch {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.room-rematch .site-fine {
+  max-width: 60ch;
+  text-align: center;
+}
+
+/* ── Use on another device ──────────────────────────────────────────────── */
+
+.room-dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  overflow: auto;
+  border: 1px solid var(--site-line-2);
+  border-radius: 16px;
+  padding: 0;
+  color: var(--site-ink);
+  background: var(--site-deck);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 60%);
+}
+
+.room-dialog::backdrop {
+  background: rgb(3 5 10 / 72%);
+}
+
+.room-dialog-body {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+
+.room-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.room-dialog h2 {
+  margin: 0;
+  font: 900 26px/1.05 var(--site-display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.room-dialog p,
+.room-claim-text {
+  margin: 0;
+  color: var(--site-ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.room-dialog strong,
+.room-claim-text strong {
+  color: var(--site-ink);
+}
+
+.room-dialog p.room-dialog-message {
+  color: var(--site-flood);
+}
+
+.room-seat-code {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  border: 1px dashed var(--site-line-2);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.room-seat-code output {
+  font: 700 34px/1 var(--site-mono);
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+
+.room-seat-input {
+  font: 700 20px/1 var(--site-mono);
+  letter-spacing: 0.1em;
+}

@@ -88,7 +88,7 @@ export const matchFlowCopy = (
         eyebrow: `Turn ${turnNumber}`,
         heading: "Orders locked",
         detail: `Turn ${turnNumber} plays out as soon as every team has locked. This page updates by itself, and you can close it: your orders are saved.`,
-        primaryAction: "Check now",
+        primaryAction: "Return home",
       };
     case "turn-ready":
       return {
@@ -117,8 +117,8 @@ export const movieHandoffCopy = (
 ): { readonly question: string; readonly detail: string; readonly action: string } => ({
   question: `Finished watching Turn ${turnNumber}?`,
   detail: spectating
-    ? "Your team is out. Continue to follow the remaining teams; other players move on independently."
-    : `Next comes your Turn ${turnNumber + 1} planner, or the results if the match is over. Other players continue on their own.`,
+    ? "Your team is out. The next movie appears here once the remaining teams have played it, or the results if the match is over."
+    : `Next comes your Turn ${turnNumber + 1} planner if your team is still standing, or the results if the match is over. Other players continue on their own.`,
   action: `Done watching Turn ${turnNumber}`,
 });
 
@@ -141,4 +141,14 @@ export const matchTabTitle = (
     case "denied":
       return "Match unavailable";
   }
+};
+
+/** Turns whose movie this player has finished, oldest first: the ones to offer again. */
+export const watchedTurns = (
+  snapshot: Pick<MatchSnapshotMessage, "unseenTurnNumbers"> & {
+    readonly match: { readonly turnNumber: number };
+  },
+): readonly number[] => {
+  const next = snapshot.unseenTurnNumbers?.[0] ?? snapshot.match.turnNumber;
+  return Array.from({ length: Math.max(0, next - 1) }, (_, index) => index + 1);
 };
