@@ -3,8 +3,8 @@
 import type { MovieFeed } from "../renderer/movieFeed";
 import type { Soundtrack } from "./soundtrack";
 
-/** Well inside the soundtrack's look-ahead, so one late timer does no harm. */
-const CHECK_MS = 25;
+/** How often to look for sounds that are due; less than a frame, so not heard. */
+const CHECK_MS = 10;
 
 /**
  * Plays `track` along with `feed` until the returned function is called.

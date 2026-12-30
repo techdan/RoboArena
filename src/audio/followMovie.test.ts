@@ -34,9 +34,9 @@ const setUp = (cues: SoundCues, length?: number) => {
   const leave = followMovie(feed, track, 0);
   /** Lets time pass, with the follower's own timer checking what is due. */
   const wait = (seconds: number, pace = 1) => {
-    for (let left = seconds; left > 1e-9; left -= 0.025) {
-      book.wait(0.025, pace);
-      vi.advanceTimersByTime(25);
+    for (let left = seconds; left > 1e-9; left -= 0.01) {
+      book.wait(0.01, pace);
+      vi.advanceTimersByTime(10);
     }
   };
   return { book, feed, track, leave, wait };
@@ -179,7 +179,7 @@ const watch = (speed: number, frameSeconds: (frame: number) => number) => {
     for (let left = length; left > 1e-9; left -= 1 / 240) {
       book.wait(1 / 240);
       sinceCheck += 1 / 240;
-      if (sinceCheck < 0.025) continue;
+      if (sinceCheck < 0.01) continue;
       sinceCheck = 0;
       track.advance();
     }
@@ -199,15 +199,19 @@ const gaps = ({ seen, heard }: Pick<ReturnType<typeof watch>, "seen" | "heard">)
     .filter((item) => item.cue.kind === "destroyed")
     .map(({ at }) => {
       const sounds = heard.filter((item) => item.effect === "robot-destroyed");
-      return Math.min(...sounds.map((item) => Math.abs(item.when - at)));
+      const nearest = Math.min(...sounds.map((item) => Math.abs(item.when - at)));
+      // Never heard before it is seen.
+      expect(
+        sounds.some((item) => item.when - at >= -1e-9 && item.when - at <= nearest + 1e-9),
+      ).toBe(true);
+      return nearest;
     });
 
 describe("sound and picture meet", () => {
-  // People notice sound ahead of a picture from about 0.05 s.
   it.each([0.5, 1, 2, 4])("through a whole turn with slow-motion kills at %sx", (speed) => {
     const turn = watch(speed, () => 1 / 60);
     expect(gaps(turn)).toHaveLength(11);
-    expect(Math.max(...gaps(turn))).toBeLessThan(0.05);
+    expect(Math.max(...gaps(turn))).toBeLessThan(0.02);
     // Kills slow the movie down, except at 4x.
     expect(turn.lowestPace < 1).toBe(speed < 4);
   });
@@ -215,7 +219,6 @@ describe("sound and picture meet", () => {
   it("on a slow machine that also gets stuck for half a second now and then", () => {
     const turn = watch(1, (frame) => (frame % 20 === 19 ? 0.5 : 1 / 12));
     expect(gaps(turn)).toHaveLength(11);
-    // One of its frames: nothing shown can be timed closer than that.
-    expect(Math.max(...gaps(turn))).toBeLessThan(0.1);
+    expect(Math.max(...gaps(turn))).toBeLessThan(0.02);
   });
 });

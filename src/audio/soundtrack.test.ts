@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createNotebook, cue, cuesAt } from "./__fixtures__/notebook";
 import type { SoundCue } from "./cues";
-import { LOOKAHEAD_SECONDS, rateForSpeed, Soundtrack } from "./soundtrack";
+import { rateForSpeed, Soundtrack } from "./soundtrack";
 
 const setUp = (cues: readonly SoundCue[], length?: number) => {
   const book = createNotebook(length);
@@ -28,7 +28,9 @@ describe("a soundtrack stays in step with the picture", () => {
     const { book, track } = setUp([cue(0, 0.2)]);
     track.beat(0, speed);
     book.run(track, 1);
-    expect(book.played[0]?.when).toBeCloseTo(when, 6);
+    // Never early, and at most one check late.
+    expect(book.played[0]?.when).toBeGreaterThan(when - 1e-6);
+    expect(book.played[0]?.when).toBeLessThan(when + 0.0101);
   });
 
   it("keeps a beat at the speed it began with, as the picture does", () => {
@@ -54,17 +56,6 @@ describe("a soundtrack stays in step with the picture", () => {
     expect(book.played[0]?.when).toBeCloseTo(101, 6);
   });
 
-  it("takes back a sound handed over just before slow motion begins", () => {
-    const { book, track } = setUp([cue(0, 0.25)]);
-    track.beat(0, 1);
-    book.run(track, 0.2);
-    expect(book.played[0]?.when).toBeCloseTo(100.25, 6);
-    track.setPace(0.5);
-    book.run(track, 0.5, 0.5);
-    expect(book.heard()).toHaveLength(1);
-    expect(book.heard()[0]?.when).toBeCloseTo(100.3, 6);
-  });
-
   it("waits for a picture that got stuck, and does not repeat or lose anything", () => {
     const { book, track } = setUp([cue(0), cue(0, 0.3), cue(0, 0.31)]);
     track.beat(0, 1);
@@ -80,17 +71,14 @@ describe("a soundtrack stays in step with the picture", () => {
     ]);
   });
 
-  it("never hands a sound over long before it is due", () => {
-    const { book, track } = setUp([cue(0, 0.3), cue(0, 0.8)]);
+  it("does not start a blast whose own frame is the one that gets stuck", () => {
+    const { book, track } = setUp([cue(0, 0.3)]);
     track.beat(0, 1);
-    let handedOver = 0;
-    for (let step = 0; step < 100; step += 1) {
-      book.run(track, 0.01);
-      for (const item of book.played.slice(handedOver))
-        expect(item.when - book.now()).toBeLessThanOrEqual(LOOKAHEAD_SECONDS + 1e-9);
-      handedOver = book.played.length;
-    }
-    expect(handedOver).toBe(2);
+    book.run(track, 0.29);
+    book.run(track, 0.5, 0);
+    expect(book.played).toHaveLength(0);
+    book.run(track, 0.02);
+    expect(book.played).toHaveLength(1);
   });
 
   it("lets a shot already ringing finish through slow motion", () => {

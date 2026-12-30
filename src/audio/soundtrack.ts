@@ -3,9 +3,10 @@
  *
  * It goes by the picture's own clock, not by the time of day. That clock slows
  * down when a robot blows up, and falls behind when a busy graphics chip skips
- * frames, which is mostly during explosions. So sounds wait here and are handed
- * to the engine only just before they are due; a sound handed over early could
- * not be called back when the picture turns out to be late.
+ * frames, which is mostly during explosions. So sounds wait here until that clock
+ * has reached them. Queueing them even a little ahead is a guess about the very
+ * frame most likely to be late, and a blast heard before it is seen is far more
+ * noticeable than one a few milliseconds behind.
  *
  * There is no pause here because the picture has none: pausing only holds back
  * the next beat, and a robot already falling still lands.
@@ -49,8 +50,6 @@ export interface Picture {
   placeOf(tile: TileCoord): ScreenPlace;
 }
 
-/** Real seconds a sound is handed over early, so that it starts on time. */
-export const LOOKAHEAD_SECONDS = 0.06;
 const CUT_FADE_SECONDS = 0.05;
 /** A lasting sound is swapped for one of a new length over this long. */
 const SWAP_FADE_SECONDS = 0.03;
@@ -103,38 +102,33 @@ export class Soundtrack {
     this.advance();
   }
 
-  /** Starts what is due. Call it often: at least once every `LOOKAHEAD_SECONDS`. */
+  /** Starts what the picture has reached. Call it often: a sound is late by the gap. */
   advance(): void {
     this.forgetFinished();
     if (this.waiting.length === 0) return;
-    const until = this.picture.clock() + LOOKAHEAD_SECONDS * this.pace;
-    const due = this.waiting.filter((item) => item.due <= until);
-    this.waiting = this.waiting.filter((item) => item.due > until);
+    const now = this.picture.clock();
+    const due = this.waiting.filter((item) => item.due <= now);
+    if (due.length === 0) return;
+    this.waiting = this.waiting.filter((item) => item.due > now);
     for (const item of due) this.start(item);
   }
 
   /**
    * How fast the picture's clock runs: 1, or less during a kill's slow motion.
-   * Shots already ringing ring on. Those handed over but not yet begun go back to
-   * waiting, and lasting sounds are swapped for ones that end with the picture.
+   * What is waiting follows the clock by itself; this sets the pitch, and swaps
+   * lasting sounds for ones that end with the picture.
    */
   setPace(pace: number): void {
     if (pace === this.pace) return;
     this.pace = Math.max(0.01, pace);
     this.forgetFinished();
-    const now = this.output.now();
-    const kept: Playing[] = [];
-    for (const item of this.playing) {
-      const begun = item.sound.startsAt <= now;
-      if (begun && effectDefinition(item.cue.effect).play !== "loop") {
-        kept.push(item);
-        continue;
-      }
-      item.sound.stop(begun ? SWAP_FADE_SECONDS : 0);
-      this.waiting.push(item);
+    const lasting = ({ cue }: Playing) => effectDefinition(cue.effect).play === "loop";
+    const swapped = this.playing.filter(lasting);
+    this.playing = this.playing.filter((item) => !lasting(item));
+    for (const item of swapped) {
+      item.sound.stop(SWAP_FADE_SECONDS);
+      this.start(item);
     }
-    this.playing = kept;
-    this.advance();
   }
 
   /** Silences everything: the movie jumped or closed, so all of it is stale. */
@@ -152,15 +146,14 @@ export class Soundtrack {
   }
 
   private start({ cue, due, speed }: Waiting): void {
-    const now = this.picture.clock();
-    const passed = Math.max(0, now - due);
+    const passed = Math.max(0, this.picture.clock() - due);
     const seconds =
       cue.seconds === undefined ? undefined : (cue.seconds / speed - passed) / this.pace;
     if (seconds !== undefined && seconds < SHORTEST_SECONDS) return;
     const sound = this.output.play({
       effect: cue.effect,
       gain: cue.gain,
-      when: this.output.now() + Math.max(0, due - now) / this.pace,
+      when: this.output.now(),
       place: this.picture.placeOf(cue.at),
       toPlace: cue.to === undefined ? undefined : this.picture.placeOf(cue.to),
       seconds,
