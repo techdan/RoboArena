@@ -1,6 +1,6 @@
 /** Phase 10 authorized firing previews. These helpers never consume RNG or full enemy state. */
 
-import { WEAPON_MAX_RANGE, WEAPON_TIMING } from "../engine/constants";
+import { WEAPON_MAX_RANGE } from "../engine/constants";
 import {
   floorEuclideanDistance as floorDistance,
   isWithinFrontArc,
@@ -91,10 +91,14 @@ export const hitChanceBand = (chancePercent: number): HitChanceBand => {
   return "zero";
 };
 
-export const targetingOpportunityTicks = (weapon: WeaponId, fireMode: "aim" | "scan"): number =>
+export const targetingOpportunityTicks = (
+  weapon: WeaponId,
+  fireMode: "aim" | "scan",
+  rules: Ruleset = ORIGINAL_RULES,
+): number =>
   fireMode === "scan"
-    ? WEAPON_TIMING[weapon].scanFiringIntervalTicks
-    : WEAPON_TIMING[weapon].firingIntervalTicks;
+    ? rules.weapons[weapon].scanFiringIntervalTicks
+    : rules.weapons[weapon].firingIntervalTicks;
 
 export type AimPreviewStatus =
   "eligible" | "shooter-docked" | "out-of-range" | "angle-blocked" | "sight-blocked";
@@ -255,7 +259,7 @@ export const previewAim = (
     readonly maxDistance?: number;
     readonly assumedPostures?: readonly Posture[];
   },
-  rules: Ruleset = ORIGINAL_RULES,
+  rules: Ruleset,
 ): AimPreview => {
   const resolution = WEAPON_RESOLUTION[input.weapon];
   const fireMode = input.fireMode ?? "aim";
@@ -377,29 +381,35 @@ export interface TargetingTilePreview extends AimPreview {
  * Deterministic, participant-authorized planner overlay. Empty tiles use the
  * three public posture assumptions; only explicit contacts narrow that set.
  */
-export const previewTargetingTiles = (input: {
-  readonly arena: Arena;
-  readonly shooter: RobotState;
-  readonly weapon: WeaponId;
-  readonly authorizedContacts: readonly AuthorizedContact[];
-  readonly fireMode: "aim" | "scan";
-  readonly maxDistance: number;
-  readonly assumedPosture?: Posture;
-}): readonly TargetingTilePreview[] => {
+export const previewTargetingTiles = (
+  input: {
+    readonly arena: Arena;
+    readonly shooter: RobotState;
+    readonly weapon: WeaponId;
+    readonly authorizedContacts: readonly AuthorizedContact[];
+    readonly fireMode: "aim" | "scan";
+    readonly maxDistance: number;
+    readonly assumedPosture?: Posture;
+  },
+  rules: Ruleset = ORIGINAL_RULES,
+): readonly TargetingTilePreview[] => {
   const tiles: TargetingTilePreview[] = [];
   for (let y = 0; y < input.arena.height; y += 1) {
     for (let x = 0; x < input.arena.width; x += 1) {
       const tile = { x, y };
-      const preview = previewAim({
-        arena: input.arena,
-        shooter: input.shooter,
-        target: tile,
-        weapon: input.weapon,
-        authorizedContacts: input.authorizedContacts,
-        fireMode: input.fireMode,
-        maxDistance: input.maxDistance,
-        assumedPostures: [input.assumedPosture ?? "upright"],
-      });
+      const preview = previewAim(
+        {
+          arena: input.arena,
+          shooter: input.shooter,
+          target: tile,
+          weapon: input.weapon,
+          authorizedContacts: input.authorizedContacts,
+          fireMode: input.fireMode,
+          maxDistance: input.maxDistance,
+          assumedPostures: [input.assumedPosture ?? "upright"],
+        },
+        rules,
+      );
       const chancePercent = preview.estimates[0]?.chancePercent ?? null;
       tiles.push({
         ...preview,
@@ -412,7 +422,11 @@ export const previewTargetingTiles = (input: {
   return tiles;
 };
 
-export const defaultScanSettings = (weapon: WeaponId, remainingTicks: number) => ({
-  maxDistance: PLANNER_WEAPON_RANGE[weapon],
+export const defaultScanSettings = (
+  weapon: WeaponId,
+  remainingTicks: number,
+  rules: Ruleset = ORIGINAL_RULES,
+) => ({
+  maxDistance: rules.weapons[weapon].maxRange,
   seconds: Math.max(1, Math.min(40, Math.floor(Math.max(0, remainingTicks) / 60))),
 });

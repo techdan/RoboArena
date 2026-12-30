@@ -5,6 +5,7 @@ import { chunkMovementPath } from "../engine/movementChunking";
 import { headingTurnSteps, postureChangeSteps } from "../engine/orientation";
 import { ORIGINAL_RULES, type Ruleset } from "../engine/ruleset";
 import { canTraverse } from "../engine/traversal";
+import { rulesFor } from "../engine/tunedRules";
 import type {
   Arena,
   CommandTimeline,
@@ -55,7 +56,7 @@ const moveDuration = (path: readonly MovementStep[], rules: Ruleset): number =>
 export const segmentDuration = (
   segment: RobotCommandSegment,
   projected: ProjectedRobot,
-  rules: Ruleset = ORIGINAL_RULES,
+  rules: Ruleset,
 ): number => {
   switch (segment.kind) {
     case "deploy":
@@ -175,8 +176,9 @@ export const previewParkingTick = (
   segments: readonly RobotCommandSegment[],
   budgetTicks: number,
   segmentIndex?: number,
+  rules: Ruleset = ORIGINAL_RULES,
 ): number => {
-  const timing = timelineTiming(robot, segments, budgetTicks);
+  const timing = timelineTiming(robot, segments, budgetTicks, rules);
   if (segmentIndex === undefined) return timing.at(-1)?.endTick ?? 0;
   return timing[segmentIndex]?.endTick ?? timing.at(-1)?.endTick ?? 0;
 };
@@ -301,14 +303,18 @@ export interface ValidatedTimeline {
   readonly droppedCount: number;
 }
 
-/** Retains the executable prefix after a direct edit or command deletion. */
+/**
+ * Retains the executable prefix after a direct edit or command deletion. The
+ * numbers come from the match's own rules; only the balance lab, which plays
+ * rules no match has, passes others.
+ */
 export const validatedTimelinePrefix = (
   arena: Arena,
   robot: RobotState,
   homeSlot: HomeSlot,
   segments: readonly RobotCommandSegment[],
-  rules?: PlannerRules,
-  ruleset: Ruleset = ORIGINAL_RULES,
+  rules: PlannerRules,
+  ruleset: Ruleset = rulesFor(rules),
 ): ValidatedTimeline => {
   let projected = initialProjection(robot);
   const valid: RobotCommandSegment[] = [];
@@ -413,7 +419,7 @@ export const rebaseTurnOrders = (
   homeSlot: HomeSlot,
   orders: TurnOrders,
   turnNumber: number,
-  rules?: PlannerRules,
+  rules: PlannerRules,
 ): TurnOrders => {
   const robotById = new Map(robots.map((robot) => [robot.id, robot]));
   const timelines: CommandTimeline[] = [];

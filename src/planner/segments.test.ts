@@ -119,8 +119,8 @@ describe("planner segments", () => {
       },
       { kind: "set-scan-direction", heading: "S" },
     ] as const;
-    expect(validatedTimelinePrefix(arena, robot, 0, segments).droppedCount).toBe(0);
-    expect(validatedTimelinePrefix(arena, robot, 0, segments.slice(1))).toEqual({
+    expect(validatedTimelinePrefix(arena, robot, 0, segments, {}).droppedCount).toBe(0);
+    expect(validatedTimelinePrefix(arena, robot, 0, segments.slice(1), {})).toEqual({
       segments: [],
       droppedCount: 2,
     });
@@ -131,7 +131,7 @@ describe("planner segments", () => {
       posture: "ducking",
     });
     expect(timelineForRobot(replaced, robot.id).segments[1]?.kind).toBe("set-posture");
-    expect(rebaseTurnOrders(arena, [robot], 0, orders, 2).turnNumber).toBe(2);
+    expect(rebaseTurnOrders(arena, [robot], 0, orders, 2, {}).turnNumber).toBe(2);
   });
 
   it("shows firing durations and treats repeat fire as terminal through the horizon", () => {
@@ -154,10 +154,13 @@ describe("planner segments", () => {
       durationTicks: 900,
     });
     expect(
-      validatedTimelinePrefix(arena, robot, 0, [
-        repeat,
-        { kind: "set-posture", posture: "ducking" },
-      ]),
+      validatedTimelinePrefix(
+        arena,
+        robot,
+        0,
+        [repeat, { kind: "set-posture", posture: "ducking" }],
+        {},
+      ),
     ).toEqual({ segments: [repeat], droppedCount: 1 });
   });
 
@@ -196,7 +199,9 @@ describe("planner segments", () => {
       weapon: "missile-launcher",
       repeat: false,
     } as const;
-    expect(validatedTimelinePrefix(arena, robot, 0, [missile, missile, missile, missile])).toEqual({
+    expect(
+      validatedTimelinePrefix(arena, robot, 0, [missile, missile, missile, missile], {}),
+    ).toEqual({
       segments: [missile, missile, missile],
       droppedCount: 1,
     });
@@ -207,7 +212,7 @@ describe("planner segments", () => {
       maxDistance: 18,
       seconds: 1,
     } as const;
-    expect(validatedTimelinePrefix(arena, robot, 0, [scan, missile])).toEqual({
+    expect(validatedTimelinePrefix(arena, robot, 0, [scan, missile], {})).toEqual({
       segments: [scan],
       droppedCount: 1,
     });
@@ -257,7 +262,7 @@ describe("planner segments", () => {
       segments: [zap, bomb],
       droppedCount: 0,
     });
-    expect(validatedTimelinePrefix(arena, robot, 0, [zap, bomb])).toEqual({
+    expect(validatedTimelinePrefix(arena, robot, 0, [zap, bomb], {})).toEqual({
       segments: [],
       droppedCount: 2,
     });
@@ -323,7 +328,7 @@ describe("planner segments", () => {
     expect(validatedTimelinePrefix(arena, robot, 0, [selfDestruct], { liveTeamRobots: 1 })).toEqual(
       { segments: [], droppedCount: 1 },
     );
-    expect(validatedTimelinePrefix(arena, robot, 0, [selfDestruct])).toEqual({
+    expect(validatedTimelinePrefix(arena, robot, 0, [selfDestruct], {})).toEqual({
       segments: [],
       droppedCount: 1,
     });

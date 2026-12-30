@@ -1,6 +1,7 @@
 /** Every miss is explained by the rule that caused it. */
 
 import { describe, expect, it } from "vitest";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import { previewAim } from "../../planner/firingHelpers";
 import { makeRobot } from "../../engine/__fixtures__/match";
 import type { ParticipantResolutionEvent } from "../net/protocol";
@@ -30,13 +31,16 @@ describe("why a shot missed", () => {
 
   it("gives the chance the planner showed for the same shot", () => {
     const enemyAt = { x: 17, y: 5 };
-    const planned = previewAim({
-      arena: arenaWith(),
-      shooter: makeRobot("me-r1", "team-1", "rifle", SHOOTER_AT),
-      target: enemyAt,
-      weapon: "rifle",
-      authorizedContacts: [{ id: "foe-r2", label: "", tile: enemyAt, posture: "ducking" }],
-    }).estimates[0];
+    const planned = previewAim(
+      {
+        arena: arenaWith(),
+        shooter: makeRobot("me-r1", "team-1", "rifle", SHOOTER_AT),
+        target: enemyAt,
+        weapon: "rifle",
+        authorizedContacts: [{ id: "foe-r2", label: "", tile: enemyAt, posture: "ducking" }],
+      },
+      ORIGINAL_RULES,
+    ).estimates[0];
     expect(why({ enemyAt, enemyPosture: "ducking" })?.chancePercent).toBe(planned?.chancePercent);
   });
 

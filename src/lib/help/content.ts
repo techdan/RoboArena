@@ -159,7 +159,7 @@ const weaponCadences = (rules: Ruleset, mode: "aim" | "scan"): string =>
 const scanExamples = (rules: Ruleset): string =>
   [SCAN_EXAMPLE_DISTANCE, 12, rules.weapons.rifle.maxRange]
     .map((maxDistance) => {
-      const odds = scanOdds("rifle", maxDistance);
+      const odds = scanOdds("rifle", maxDistance, rules);
       return `Watching ${maxDistance} tiles: ${odds.standing}% standing, ${odds.crouching}% crouching`;
     })
     .join(" · ");
