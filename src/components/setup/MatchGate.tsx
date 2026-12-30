@@ -51,6 +51,7 @@ export function MatchGate({ matchId }: { readonly matchId: string }) {
       {notice === null ? null : (
         <MatchNoticeToast
           notice={notice}
+          planning={tabStatus === "planning"}
           busy={busy}
           onRetry={actions.retry}
           onDismiss={actions.dismissNotice}

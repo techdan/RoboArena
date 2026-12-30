@@ -6,7 +6,6 @@ import { formatSeatCode, parseSeatCode } from "../../lib/net/seatLink";
 import type { PlayerColor } from "../../lib/setup/validate";
 import { BootCampLink } from "../help/BootCampPrompt";
 import { FieldGuideButton } from "../help/HelpProvider";
-import { ResetLocalData } from "../site/ResetLocalData";
 import { RoomCode } from "../site/RoomCode";
 import { SiteHeader } from "../site/SiteHeader";
 import { TeamColorPicker } from "../site/TeamColorPicker";
@@ -182,12 +181,7 @@ export function ClaimSeat({
                 />
               </div>
               <TeamColorPicker value={color} onChange={setColor} />
-              {alert === null ? null : (
-                <div className="site-claim-error">
-                  {alert}
-                  <ResetLocalData />
-                </div>
-              )}
+              {alert}
               <button
                 className="site-button"
                 data-variant="go"

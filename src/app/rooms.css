@@ -33,6 +33,10 @@
   text-align: left;
 }
 
+.room-confirm ul {
+  list-style: disc;
+}
+
 .room-confirm[data-tone="caution"] {
   border-color: rgb(255 169 77 / 40%);
   background: rgb(255 169 77 / 6%);
@@ -80,9 +84,14 @@
   border-color: rgb(255 169 77 / 45%);
 }
 
+/* The planner keeps Undo, Save and Lock in its top bar, so messages sit under it. */
+.site-toast[data-planning="true"],
+.room-planner-note {
+  top: calc(84px + env(safe-area-inset-top, 0px));
+}
+
 .room-planner-note {
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top, 0px));
   left: 50%;
   z-index: 55;
   display: flex;

@@ -3,14 +3,16 @@
 import { CheckCircle2, RefreshCw, TriangleAlert, X } from "lucide-react";
 import type { MatchNotice } from "../../lib/presentation/matchNotices";
 
-/** One message at a time, pinned to the top of match pages. */
+/** One message at a time, pinned to the top of match pages and clear of the planner's bar. */
 export function MatchNoticeToast({
   notice,
+  planning,
   busy,
   onRetry,
   onDismiss,
 }: {
   readonly notice: MatchNotice;
+  readonly planning: boolean;
   readonly busy: boolean;
   readonly onRetry: () => void;
   readonly onDismiss: () => void;
@@ -18,7 +20,12 @@ export function MatchNoticeToast({
   const good = notice.tone === "good";
   const Icon = good ? CheckCircle2 : TriangleAlert;
   return (
-    <div className="site-toast" data-tone={notice.tone} role={good ? "status" : "alert"}>
+    <div
+      className="site-toast"
+      data-tone={notice.tone}
+      data-planning={planning}
+      role={good ? "status" : "alert"}
+    >
       <Icon size={18} aria-hidden="true" />
       <div>
         <strong>{notice.title}</strong>

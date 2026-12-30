@@ -128,9 +128,11 @@ export function RoomSetup({ code }: { readonly code: string }) {
             <RoomCode code={code} />
             <span className="site-scan" aria-hidden="true" />
             <p className="site-fine">
-              {slow
-                ? "The game server has not answered yet. This page keeps trying, and your seat is safe."
-                : "Your seat is saved in this browser."}
+              {view.kind !== "opening"
+                ? "The match is on. Loading the arena…"
+                : slow
+                  ? "The game server has not answered yet. This page keeps trying, and your seat is safe."
+                  : "Your seat is saved in this browser."}
             </p>
             {error === undefined ? null : (
               <p className="site-alert" role="alert">
