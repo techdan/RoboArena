@@ -58,7 +58,14 @@ function SeatDevicesDialog({
   useEffect(() => {
     const dialog = ref.current;
     if (dialog !== null && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
+    // The planner's one-key orders listen on the window. Keys pressed here still
+    // work the buttons, but must not plan anything on the board behind.
+    const keepKey = (event: KeyboardEvent) => event.stopPropagation();
+    window.addEventListener("keydown", keepKey, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", keepKey, { capture: true });
+      dialog?.close();
+    };
   }, []);
   useEffect(() => {
     if (issued === null) return;
@@ -163,6 +170,8 @@ function SeatDevicesDialog({
                 type="button"
                 className="site-button"
                 data-variant="go"
+                // The button that had the focus is gone.
+                autoFocus
                 onClick={() => {
                   void shareLink({
                     title: "RoboArena seat",
