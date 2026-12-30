@@ -88,10 +88,12 @@ would have reached the 30 s CPU limit at about turn 25.
 
 ## Rules for later changes
 
-- `src/lib/net/protocol.ts` runs in the browser. It must not import an engine
-  module that imports others with a `.js` ending at run time (`catalog.ts`,
-  `matchState.ts`): Next.js cannot bundle them and every page fails.
-  `browserBundle.test.ts` guards this.
+- `src/lib/net/protocol.ts` runs in the browser. Everything it imports must be
+  importable without a `.js` ending, or Next.js cannot bundle it and every page
+  fails. `browserBundle.test.ts` guards this.
+- `server/view.ts` decides what a player may know. When an event says more
+  because a robot stands somewhere, compare it with the same event at an empty
+  tile, including events that would be missing.
 - A room saved in format 2 cannot be read by the older service. Do not roll the
   room service back after deploying it.
 - A snapshot's `revision` covers this player's own draft, lock and status only.

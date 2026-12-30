@@ -137,6 +137,11 @@ boundaries are explicit product/data choices:
   visibility of their destination. Own fire retains the participant's known
   target coordinates. Participant event sequences are contiguous so gaps do
   not reveal the number of hidden events.
+- A shot that meets no robot its reader can see is told exactly as one at an
+  empty tile: it comes down where it was aimed, misses, and found no target. A
+  hit, a failed roll or a wall in the way would each say that somebody stood
+  there. A Time Bomb or Self Destruct in view names its robot only to players
+  who can see that robot.
 - Successful saves acknowledge the submitted draft without reporting an
   external conflict. Newer edits made while a save is in flight remain dirty
   and retain their undo history. Read-only polling is not durably cached in the
