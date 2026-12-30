@@ -1,0 +1,108 @@
+/** The recap adds up, stays short, and links back to the right second. */
+
+import { beforeAll, describe, expect, it } from "vitest";
+import { shotStory } from "./__fixtures__/shots";
+import { watchedTurns, type WatchedTurn } from "./__fixtures__/turns";
+import { buildRecap } from "./recap";
+import { buildTurnStory } from "./turnStory";
+
+let turns: readonly WatchedTurn[] = [];
+beforeAll(async () => {
+  turns = (
+    await Promise.all([watchedTurns(2, "recap-a", 5), watchedTurns(4, "recap-b", 4)])
+  ).flat();
+}, 60_000);
+
+const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
+
+describe("turn recap", () => {
+  it("adds up: robot rows match the totals", () => {
+    for (const { label, story } of turns) {
+      const recap = buildRecap(story);
+      expect(total(recap.robots.map((robot) => robot.dealt)), label).toBe(recap.dealt);
+      expect(total(recap.robots.map((robot) => robot.taken)), label).toBe(recap.taken);
+      expect(recap.robots.filter((robot) => robot.lostThisTurn).length, label).toBe(
+        recap.lost.length,
+      );
+    }
+  });
+
+  it("picks at most four moments, in order, each linked to just before it", () => {
+    for (const { label, story } of turns) {
+      const { moments } = buildRecap(story);
+      expect(moments.length, label).toBeLessThanOrEqual(4);
+      expect(new Set(moments.map((moment) => moment.key)).size).toBe(moments.length);
+      moments.forEach((moment, index) => {
+        expect(moment.seekTick).toBeLessThanOrEqual(moment.tick);
+        expect(moment.tick).toBeGreaterThanOrEqual(moments[index - 1]?.tick ?? 0);
+        expect(moment.title).not.toMatch(/undefined|null/);
+      });
+    }
+  });
+
+  it("never leaves out a robot of the player's own that was lost", () => {
+    const lossy = turns.filter(({ story }) => {
+      const { lost } = buildRecap(story);
+      return lost.length > 0 && lost.length <= 4;
+    });
+    expect(lossy.length).toBeGreaterThan(0);
+    for (const { label, story } of lossy) {
+      const recap = buildRecap(story);
+      for (const name of recap.lost)
+        expect(
+          recap.moments.some((moment) => moment.title.includes(name)),
+          `${label}: ${name}`,
+        ).toBe(true);
+    }
+  });
+
+  it("groups repeated misses at one robot into one line", () => {
+    const recap = buildRecap(shotStory({ shots: 4, enemyAt: { x: 18, y: 5 } }));
+    expect(recap.misses).toHaveLength(1);
+    expect(recap.misses[0]).toMatchObject({
+      robotName: "Rifle",
+      targetName: "team-2 R2",
+      missed: 4,
+      fired: 4,
+    });
+  });
+
+  it("credits a kill and says so first", () => {
+    const story = shotStory({ damage: 500 });
+    const killed = buildTurnStory(
+      story.initialState,
+      [
+        ...[...story.timeline.eventsByTick.values()].flat(),
+        { tick: 66, seq: 900, kind: "destroyed", robotId: "foe-r2" } as never,
+      ],
+      "team-1",
+    );
+    const recap = buildRecap(killed);
+    expect(recap.headline).toBe("You destroyed 1 robot and lost none.");
+    expect(recap.moments[0]).toMatchObject({
+      title: "Your Rifle destroyed team-2 R2",
+      tone: "good",
+    });
+  });
+
+  it("tells one blast that caught several robots as one moment", () => {
+    for (const { label, story } of turns)
+      for (const [index, moment] of buildRecap(story).moments.entries())
+        for (const other of buildRecap(story).moments.slice(index + 1))
+          expect(
+            other.title === moment.title && other.tick === moment.tick,
+            `${label}: ${moment.title}`,
+          ).toBe(false);
+  });
+
+  it("says a turn was quiet when nothing happened", () => {
+    const { initialState } = shotStory();
+    const recap = buildRecap(buildTurnStory(initialState, [], "team-1"));
+    expect(recap).toMatchObject({
+      anyFighting: false,
+      moments: [],
+      misses: [],
+      headline: "A quiet turn: no fighting that your robots could see.",
+    });
+  });
+});
