@@ -6,7 +6,9 @@ import {
   scatterGrenade,
   scatterMissile,
 } from "../../engine/originalTiming";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { Arena, Terrain, TileCoord } from "../../engine/types";
+import { RULESETS } from "./__fixtures__/changedRules";
 import { createIntelBoard } from "./board";
 import { landingOdds, type ExplosiveShot } from "./landing";
 
@@ -24,7 +26,11 @@ class NeedsAnotherDraw extends Error {}
  * low three bits, and every Low Wall threshold is a multiple of 8, so 8 values
  * and 32 values stand for all of them.
  */
-const enumerateEngine = (arena: Arena, shot: ExplosiveShot): Map<string, number> => {
+const enumerateEngine = (
+  arena: Arena,
+  shot: ExplosiveShot,
+  rules: Ruleset,
+): Map<string, number> => {
   const scatter = shot.weapon === "grenade-launcher" ? scatterGrenade : scatterMissile;
   const odds = new Map<string, number>();
   const explore = (dice: readonly number[], chance: number): void => {
@@ -40,6 +46,7 @@ const enumerateEngine = (arena: Arena, shot: ExplosiveShot): Map<string, number>
         heading: shot.heading,
         target: shot.target,
         draw,
+        rules,
       });
       scattering = false;
       const landing = explosiveLanding({
@@ -48,6 +55,7 @@ const enumerateEngine = (arena: Arena, shot: ExplosiveShot): Map<string, number>
         scattered,
         aim: shot.target,
         draw,
+        rules,
       });
       const key = `${landing.x},${landing.y}`;
       odds.set(key, (odds.get(key) ?? 0) + chance);
@@ -62,16 +70,20 @@ const enumerateEngine = (arena: Arena, shot: ExplosiveShot): Map<string, number>
   return odds;
 };
 
-const expectSameOdds = (arena: Arena, shot: ExplosiveShot): void => {
-  const actual = enumerateEngine(arena, shot);
-  const landings = landingOdds(createIntelBoard(arena), shot);
+const expectSameOdds = (
+  arena: Arena,
+  shot: ExplosiveShot,
+  rules: Ruleset = ORIGINAL_RULES,
+): void => {
+  const actual = enumerateEngine(arena, shot, rules);
+  const landings = landingOdds(createIntelBoard(arena, rules), shot);
   expect(landings.reduce((sum, landing) => sum + landing.chance, 0)).toBeCloseTo(1, 12);
   expect(landings.map(({ tile }) => `${tile.x},${tile.y}`).sort()).toEqual(
     [...actual.keys()].sort(),
   );
   for (const { tile, chance, flightTicks } of landings) {
     expect(chance).toBeCloseTo(actual.get(`${tile.x},${tile.y}`)!, 12);
-    expect(flightTicks).toBe(explosiveFlightTicks(shot.weapon, shot.from, tile));
+    expect(flightTicks).toBe(explosiveFlightTicks(shot.weapon, shot.from, tile, rules));
   }
 };
 
@@ -97,7 +109,8 @@ describe("where a shell lands", () => {
     ["a missile 15 tiles ahead", "missile-launcher", "E", { x: 19, y: 15 }],
     ["a missile 10 tiles off to the side", "missile-launcher", "N", { x: 14, y: 13 }],
   ] as const)("matches every dice result for %s", (_, weapon, heading, target) => {
-    expectSameOdds(open, { weapon, from, heading, target });
+    for (const [, rules] of RULESETS)
+      expectSameOdds(open, { weapon, from, heading, target }, rules);
   });
 
   it("matches every dice result for a long, off-side grenade", () => {
@@ -117,12 +130,12 @@ describe("where a shell lands", () => {
       { x: 11, y: 15 },
       { x: 11, y: 16 },
     ]);
-    expectSameOdds(lowWall, {
-      weapon: "missile-launcher",
-      from,
-      heading: "E",
-      target: { x: 14, y: 14 },
-    });
+    for (const [, rules] of RULESETS)
+      expectSameOdds(
+        lowWall,
+        { weapon: "missile-launcher", from, heading: "E", target: { x: 14, y: 14 } },
+        rules,
+      );
     expectSameOdds(withTerrain(lowWall, "wall", [{ x: 13, y: 14 }]), {
       weapon: "grenade-launcher",
       from,

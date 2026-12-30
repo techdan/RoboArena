@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { makeMatch, makeOpenArena, makeRobot } from "../../engine/__fixtures__/match";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import type { MatchState, TileCoord } from "../../engine/types";
 import { createIntelBoard } from "./board";
 import { knownEnemies } from "./knowledge";
 import { EMPTY_SIGHTINGS } from "./memory";
-import { SHIPPED_INTEL_RULES } from "./rules";
 import { shotValue, shotValueOnEnemies } from "./shotValue";
 
 const arena = makeOpenArena(24, 15);
@@ -22,7 +22,7 @@ const match: MatchState = {
   config: { ...base.config, formation: "standard", rulesRevision: 5 },
   lastKnownMarkers: new Map([["team-1", [{ enemyId: "team-2-r4", at: { x: 9, y: 11 } }]]]),
 };
-const enemies = knownEnemies(match, "team-1", EMPTY_SIGHTINGS, SHIPPED_INTEL_RULES);
+const enemies = knownEnemies(match, "team-1", EMPTY_SIGHTINGS, ORIGINAL_RULES);
 const shooter = { at: { x: 4, y: 7 }, heading: "E", accuracy: 0 } as const;
 const worth = (weapon: "rifle" | "grenade-launcher", aimAt: TileCoord) =>
   shotValueOnEnemies({ board, enemies, shooter, weapon, shots: 3, aimAt });

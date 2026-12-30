@@ -2,14 +2,13 @@
 
 import type { Arena, TileCoord, WeaponId } from "../../engine/types";
 import { hitChanceBand } from "../firingHelpers";
-import { blastDamageAt } from "./blast";
+import { blastDamageAt, type BlastProfile } from "./blast";
 import type { BlastHazard, BlastSource } from "./blastSafety";
 import { tileFromIndex, type IntelBoard } from "./board";
 import type { CoverageField } from "./coverage";
 import type { DangerField } from "./danger";
 import { FLOOR_STYLE_IDS, type FloorStyleId } from "./floorStyles";
 import { CHANCE_SCALE } from "./odds";
-import type { BlastProfile } from "./rules";
 
 export interface FloorPattern {
   readonly width: number;

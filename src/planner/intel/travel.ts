@@ -7,8 +7,8 @@
  */
 
 import { canTraverse } from "../../engine/traversal";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { Arena, Posture, TileCoord } from "../../engine/types";
-import type { IntelRules } from "./rules";
 
 const DIRECTIONS = [-1, 0, 1]
   .flatMap((y) => [-1, 0, 1].map((x) => ({ x, y })))
@@ -21,7 +21,7 @@ export const travelField = (
   arena: Arena,
   from: TileCoord,
   posture: Posture,
-  rules: Pick<IntelRules, "movement">,
+  rules: Pick<Ruleset, "movement"> = ORIGINAL_RULES,
 ): Int32Array => {
   const { width, height } = arena;
   const { singleTicks, doubleTicks } = rules.movement;

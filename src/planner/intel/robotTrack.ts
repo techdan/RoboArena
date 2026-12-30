@@ -10,6 +10,7 @@
 
 import { TICKS_PER_SECOND } from "../../engine/constants";
 import { headingTurnSteps, postureChangeSteps } from "../../engine/orientation";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type {
   Heading,
   Posture,
@@ -18,7 +19,6 @@ import type {
   TileCoord,
   WeaponId,
 } from "../../engine/types";
-import type { IntelRules } from "./rules";
 
 export interface TrackState {
   readonly position: TileCoord | "dock";
@@ -83,9 +83,9 @@ export const robotTrack = (input: {
   readonly robot: RobotState;
   readonly segments: readonly RobotCommandSegment[];
   readonly turnTicks: number;
-  readonly rules: IntelRules;
+  readonly rules?: Ruleset;
 }): RobotTrack => {
-  const { robot, segments, turnTicks, rules } = input;
+  const { robot, segments, turnTicks, rules = ORIGINAL_RULES } = input;
   const { movement } = rules;
   const shots: TrackShot[] = [];
   const scans: TrackScan[] = [];

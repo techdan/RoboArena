@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeMatch, makeOpenArena, makeRobot } from "../../engine/__fixtures__/match";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import type {
   Arena,
   MatchState,
@@ -17,7 +18,6 @@ import {
   saveIntelPreferences,
   toggleIntelView,
 } from "./preferences";
-import { SHIPPED_INTEL_RULES } from "./rules";
 import { chanceText } from "./turnCheck";
 
 const paint = (
@@ -279,7 +279,7 @@ describe("small print", () => {
 
   it("counts tiles two at a time over open ground", () => {
     expect(
-      [0, 29, 30, 40, 70, 900].map((ticks) => tilesInTicks(ticks, SHIPPED_INTEL_RULES.movement)),
+      [0, 29, 30, 40, 70, 900].map((ticks) => tilesInTicks(ticks, ORIGINAL_RULES.movement)),
     ).toEqual([0, 0, 1, 2, 3, 44]);
   });
 

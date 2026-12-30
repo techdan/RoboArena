@@ -1,10 +1,10 @@
 /** The facts on each known enemy's card, ready to show. */
 
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { Heading, MatchState, Posture, RobotClass, WeaponId } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
 import { isSeen, ticksSinceSeen, type KnownEnemy, type LastSeen } from "./knowledge";
 import { isExplosiveWeapon } from "./landing";
-import type { IntelRules } from "./rules";
 
 export interface EnemyCard {
   readonly id: string;
@@ -37,7 +37,7 @@ export const lastSeenText = (lastSeen: LastSeen): string => {
 };
 
 /** Tiles covered in a time over open ground, two at a time where that is quicker. */
-export const tilesInTicks = (ticks: number, movement: IntelRules["movement"]): number => {
+export const tilesInTicks = (ticks: number, movement: Ruleset["movement"]): number => {
   const doubles = Math.floor(ticks / movement.doubleTicks);
   const rest = ticks - doubles * movement.doubleTicks;
   return doubles * 2 + (rest >= movement.singleTicks ? 1 : 0);
@@ -47,7 +47,7 @@ export const enemyCards = (
   enemies: readonly KnownEnemy[],
   match: Pick<MatchState, "turnNumber">,
   turnTicks: number,
-  rules: IntelRules,
+  rules: Ruleset = ORIGINAL_RULES,
 ): readonly EnemyCard[] =>
   enemies.map((enemy): EnemyCard => {
     const since = isSeen(enemy) ? null : ticksSinceSeen(enemy, match, turnTicks);

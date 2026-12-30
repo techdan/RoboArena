@@ -8,9 +8,9 @@ import {
   calculateLiveFireScoreBreakdown,
   type DirectDamageRange,
 } from "../../engine/firing";
-import { fireControlAccuracyAdjustment } from "../../engine/constants";
 import { resolveCover } from "../../engine/cover";
 import { floorEuclideanDistance, isWithinFrontArc, isWithinScanCone } from "../../engine/geometry";
+import { tableAt, type Ruleset } from "../../engine/ruleset";
 import type {
   AccuracyTier,
   CoverClass,
@@ -72,16 +72,22 @@ export const shotOdds = (input: ShotInput, mode: FireMode): ShotOdds => {
     to,
     targetPosture: input.posture,
     arenaTileAt: board.tileAt,
+    rules: board.rules,
   });
   if (cover.outcome === "blocked") return { status: "sight-blocked", distance };
-  const breakdown = calculateLiveFireScoreBreakdown({
-    accuracy: input.accuracy,
-    distance,
-    coverClass: cover.coverClass,
-    targetInFrontArc: heading === null || isWithinFrontArc(from, heading, to),
-    fireMode: mode.fireMode,
-    ...(mode.fireMode === "scan" ? { scanStrength: sight, scanMaxDistance: mode.maxDistance } : {}),
-  });
+  const breakdown = calculateLiveFireScoreBreakdown(
+    {
+      accuracy: input.accuracy,
+      distance,
+      coverClass: cover.coverClass,
+      targetInFrontArc: heading === null || isWithinFrontArc(from, heading, to),
+      fireMode: mode.fireMode,
+      ...(mode.fireMode === "scan"
+        ? { scanStrength: sight, scanMaxDistance: mode.maxDistance }
+        : {}),
+    },
+    board.rules,
+  );
   return {
     status: "eligible",
     distance,
@@ -89,18 +95,19 @@ export const shotOdds = (input: ShotInput, mode: FireMode): ShotOdds => {
     threshold: breakdown.threshold,
     chancePercent: breakdown.chancePercent,
     fireMode: mode.fireMode,
-    damage: calculateDirectDamageRange({ weapon, coverClass: cover.coverClass, distance }),
+    damage: calculateDirectDamageRange(
+      { weapon, coverClass: cover.coverClass, distance },
+      board.rules,
+    ),
   };
 };
 
 /** The Scan & Fire Maximum Distance that aims best while still reaching `distance`. */
-const bestScanDistance = (distance: number, maxRange: number): number => {
+const bestScanDistance = (distance: number, maxRange: number, rules: Ruleset): number => {
+  const { fireControlAdd } = rules.directFire;
   let best = Math.max(1, distance);
   for (let candidate = best + 1; candidate <= maxRange; candidate += 1)
-    if (
-      fireControlAccuracyAdjustment("scan", candidate) > fireControlAccuracyAdjustment("scan", best)
-    )
-      best = candidate;
+    if (tableAt(fireControlAdd, candidate) > tableAt(fireControlAdd, best)) best = candidate;
   return best;
 };
 
@@ -114,7 +121,7 @@ export const bestShotOdds = (input: ShotInput): ShotOdds => {
   if (aimed.status !== "eligible") return aimed;
   const scanned = shotOdds(input, {
     fireMode: "scan",
-    maxDistance: bestScanDistance(aimed.distance, input.weapon.maxRange),
+    maxDistance: bestScanDistance(aimed.distance, input.weapon.maxRange, input.board.rules),
   });
   return scanned.status === "eligible" && scanned.threshold > aimed.threshold ? scanned : aimed;
 };

@@ -7,6 +7,7 @@
  */
 
 import { applyExplosiveCoverCut } from "../../engine/blast";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { CoverClass, RandomMaskRoll } from "../../engine/types";
 import { CHANCE_SCALE, type EligibleShot } from "./odds";
 
@@ -41,11 +42,19 @@ export const directShotDamage = (shot: EligibleShot, bulletsPerClick = 1): Damag
 };
 
 /** Blast damage for a robot at one distance from the impact, after cover. */
-export const blastRollDamage = (roll: RandomMaskRoll, coverClass: CoverClass): DamageOdds => {
+export const blastRollDamage = (
+  roll: RandomMaskRoll,
+  coverClass: CoverClass,
+  rules: Ruleset = ORIGINAL_RULES,
+): DamageOdds => {
   const values = maskValues(roll.mask);
   const odds = new Map<number, number>();
   for (const value of values)
-    addChance(odds, applyExplosiveCoverCut(roll.base + value, coverClass), 1 / values.length);
+    addChance(
+      odds,
+      applyExplosiveCoverCut(roll.base + value, coverClass, rules),
+      1 / values.length,
+    );
   return odds;
 };
 

@@ -7,8 +7,8 @@
  */
 
 import { scanSightStrength } from "../../engine/geometry";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { Arena, ArenaTile, Posture, TileCoord } from "../../engine/types";
-import { SHIPPED_INTEL_RULES, type IntelRules } from "./rules";
 import { travelField } from "./travel";
 
 /** Recent fields kept per kind; a full turn of scrubbing eight robots fits. */
@@ -16,7 +16,7 @@ const CACHE_LIMIT = 256;
 
 export interface IntelBoard {
   readonly arena: Arena;
-  readonly rules: IntelRules;
+  readonly rules: Ruleset;
   readonly tileCount: number;
   readonly tileAt: (tile: TileCoord) => ArenaTile | undefined;
   /** Sight value 0..16 from one tile to every tile, by tile index. 0 is blocked. */
@@ -50,10 +50,7 @@ const sightField = (arena: Arena, from: TileCoord): Uint8Array => {
   return field;
 };
 
-export const createIntelBoard = (
-  arena: Arena,
-  rules: IntelRules = SHIPPED_INTEL_RULES,
-): IntelBoard => {
+export const createIntelBoard = (arena: Arena, rules: Ruleset = ORIGINAL_RULES): IntelBoard => {
   const cache = new Map<string, unknown>();
   const remember = <Field>(key: string, compute: () => Field): Field => {
     const known = cache.get(key);

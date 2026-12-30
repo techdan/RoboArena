@@ -98,6 +98,7 @@ const coverSides = (
           Math.max(Math.abs(probe.x - tile.x), Math.abs(probe.y - tile.y)) <= 1
             ? board.tileAt(probe)
             : { terrain: "open" },
+        rules: board.rules,
       });
       return resolved.outcome === "blocked" ? "blocked" : resolved.coverClass;
     });
@@ -147,7 +148,7 @@ export const tileReport = (input: {
   const terrain = board.tileAt(tile)?.terrain;
   if (terrain === undefined) return null;
   const blocked = terrain === "wall" || terrain === "outer-wall" || terrain === "crevice";
-  const ownCover = coverByPosture((kind) => coverClassForTerrain(kind, terrain));
+  const ownCover = coverByPosture((kind) => coverClassForTerrain(kind, terrain, board.rules));
   const cover = blocked || ownCover === "blocked" ? null : ownCover;
   return {
     tile,

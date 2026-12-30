@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { Ruleset } from "../../../engine/ruleset";
 import type { MatchState, Posture, RobotCommandSegment, TurnOrders } from "../../../engine/types";
 import type { BlastHazard } from "../../../planner/intel/blastSafety";
 import { createIntelBoard, type IntelBoard } from "../../../planner/intel/board";
@@ -21,7 +22,6 @@ import {
   type IntelView,
 } from "../../../planner/intel/preferences";
 import { finalState } from "../../../planner/intel/robotTrack";
-import type { IntelRules } from "../../../planner/intel/rules";
 import { intelBoardLayers, type IntelBoardLayer } from "./boardLayers";
 import { createInspectedTile, type InspectedTile } from "./inspectedTile";
 
@@ -39,7 +39,7 @@ export interface PlannerIntelInput {
     readonly robotId: string;
     readonly segments: readonly RobotCommandSegment[];
   } | null;
-  readonly rules?: IntelRules;
+  readonly rules?: Ruleset;
 }
 
 export interface PlannerIntelViews {

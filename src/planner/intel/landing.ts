@@ -13,6 +13,7 @@ import {
   scatterGrenade,
   scatterMissile,
 } from "../../engine/originalTiming";
+import type { Ruleset } from "../../engine/ruleset";
 import type { Heading, TileCoord } from "../../engine/types";
 import { tileFromIndex, tileIndex, type IntelBoard } from "./board";
 import { CHANCE_SCALE } from "./odds";
@@ -42,10 +43,11 @@ const DRAW_VALUES = 8;
 
 const scatterOdds = (
   shot: ExplosiveShot,
+  rules: Ruleset,
 ): readonly { readonly tile: TileCoord; readonly chance: number }[] => {
   const scatter = shot.weapon === "grenade-launcher" ? scatterGrenade : scatterMissile;
   const throwWith = (draw: () => number): TileCoord =>
-    scatter({ shooter: shot.from, heading: shot.heading, target: shot.target, draw });
+    scatter({ shooter: shot.from, heading: shot.heading, target: shot.target, draw, rules });
   let draws = 0;
   throwWith(() => {
     draws += 1;
@@ -103,6 +105,7 @@ const pathOdds = (board: IntelBoard, from: TileCoord, to: TileCoord): readonly P
       to,
       // 0 always clears a Low Wall and 255 is stopped by any that can stop a shell.
       draw: () => (roll++ === stopAt ? CHANCE_SCALE - 1 : 0),
+      rules: board.rules,
     });
   };
   const outcomes: PathOutcome[] = [];
@@ -128,7 +131,7 @@ export const landingOdds = (board: IntelBoard, shot: ExplosiveShot): readonly La
       };
       // A shell that is stopped too early is thrown again at the exact aim point.
       const secondThrow = pathOdds(board, shot.from, shot.target);
-      for (const scattered of scatterOdds(shot))
+      for (const scattered of scatterOdds(shot, board.rules))
         for (const first of pathOdds(board, shot.from, scattered.tile)) {
           const chance = scattered.chance * first.chance;
           if (first.ok) land(first.landing, chance);
@@ -140,7 +143,7 @@ export const landingOdds = (board: IntelBoard, shot: ExplosiveShot): readonly La
           return {
             tile,
             chance,
-            flightTicks: explosiveFlightTicks(shot.weapon, shot.from, tile),
+            flightTicks: explosiveFlightTicks(shot.weapon, shot.from, tile, board.rules),
           };
         })
         .sort((a, b) => b.chance - a.chance);

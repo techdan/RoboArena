@@ -124,7 +124,7 @@ export const turnNotes = (input: {
       );
     }
 
-    const openCover = coverClassForTerrain(end.posture, "open");
+    const openCover = coverClassForTerrain(end.posture, "open", board.rules);
     const threats = enemies
       .filter(isSeen)
       .flatMap((enemy): { readonly label: string; readonly shot: EligibleShot }[] => {

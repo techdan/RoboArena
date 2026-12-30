@@ -3,6 +3,7 @@ import { resolveTurn } from "../../engine/resolver";
 import { ROBOT_DEFINITIONS } from "../../engine/catalog";
 import { makeMatch, makeOpenArena, makeRobot } from "../../engine/__fixtures__/match";
 import { TICKS_PER_SECOND } from "../../engine/constants";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type {
   Arena,
   ArmedBomb,
@@ -12,6 +13,7 @@ import type {
   RobotState,
   TileCoord,
 } from "../../engine/types";
+import { RULESETS } from "./__fixtures__/changedRules";
 import { blastHazards, type BlastHazard } from "./blastSafety";
 import { createIntelBoard } from "./board";
 import { knownEnemies } from "./knowledge";
@@ -55,8 +57,12 @@ const FAR_AWAY = { x: 29, y: 19 };
 
 type Plans = Readonly<Record<string, readonly RobotCommandSegment[]>>;
 
-const hazardsOf = (match: MatchState, plans: Plans): readonly BlastHazard[] => {
-  const board = createIntelBoard(match.arena);
+const hazardsOf = (
+  match: MatchState,
+  plans: Plans,
+  rules: Ruleset = ORIGINAL_RULES,
+): readonly BlastHazard[] => {
+  const board = createIntelBoard(match.arena, rules);
   const robots = match.teams[0]!.robots;
   return blastHazards({
     board,
@@ -72,14 +78,15 @@ const hazardsOf = (match: MatchState, plans: Plans): readonly BlastHazard[] => {
         }),
       ]),
     ),
-    enemies: knownEnemies(match, "team-1"),
+    enemies: knownEnemies(match, "team-1", null, rules),
     armedBombs: match.armedBombs ?? [],
     turnTicks: TURN_TICKS,
   });
 };
 
-const play = (match: MatchState, plans: Plans, seed: string) => {
+const play = (match: MatchState, plans: Plans, seed: string, rules: Ruleset = ORIGINAL_RULES) => {
   const result = resolveTurn({
+    rules,
     state: match,
     orders: {
       turnNumber: match.turnNumber,
@@ -189,49 +196,54 @@ describe("own blasts against real engine turns", () => {
     30_000,
   );
 
-  it("checks a robot on the move where it is at the moment of the blast", () => {
-    // 3 tiles away a grenade lands exactly, 35 ticks after it is thrown.
-    const thrower = sturdy(makeRobot("team-1-r1", "team-1", "rifle", { x: 5, y: 10 }));
-    const target = { x: 8, y: 10 };
-    const grenade: RobotCommandSegment = {
-      kind: "aim-and-fire",
-      target,
-      weapon: "grenade-launcher",
-      repeat: false,
-    };
-    // Straight past the target: near it early on, gone from it later.
-    const start = { x: 9, y: 10 };
-    const runner = sturdy(makeRobot("team-1-r2", "team-1", "rifle", start));
-    const match = scene({ own: [thrower, runner] });
-    for (const shotsFirst of [0, 1, 2, 3]) {
-      const plans: Plans = {
-        "team-1-r1": [
-          ...Array.from({ length: shotsFirst }, () => ({
-            kind: "aim-and-fire" as const,
-            target: { x: 6, y: 10 },
-            weapon: "rifle" as const,
-            repeat: false,
-          })),
-          grenade,
-        ],
-        "team-1-r2": [walk(start, 1, 0, 6)],
+  it.each(RULESETS)(
+    "checks a robot on the move where it is at the moment of the blast, under %s",
+    (_, rules) => {
+      // 3 tiles away a grenade lands exactly where it was aimed.
+      const thrower = sturdy(makeRobot("team-1-r1", "team-1", "rifle", { x: 5, y: 10 }));
+      const target = { x: 8, y: 10 };
+      const grenade: RobotCommandSegment = {
+        kind: "aim-and-fire",
+        target,
+        weapon: "grenade-launcher",
+        repeat: false,
       };
-      const [hazard] = hazardsOf(match, plans);
-      const { events } = play(match, plans, "runner");
-      const impact = events.find(
-        (event) => event.kind === "projectile-impacted" && event.outcome === "blast",
-      )!;
-      expect(hazard!.firstTick).toBe(impact.tick);
-      expect(hazard!.lastTick).toBe(impact.tick);
-      const damage = blastDamage(events, runner.id);
-      const exposure = hazard!.exposures.find((entry) => entry.robotId === runner.id);
-      expect(exposure !== undefined, `${shotsFirst} shots first`).toBe(damage.length > 0);
-      if (exposure !== undefined) {
-        expect(exposure.anyDamageChance).toBe(1);
-        expect(exposure.tick).toBe(impact.tick);
+      // Straight past the target: near it early on, gone from it later.
+      const start = { x: 9, y: 10 };
+      const runner = sturdy(makeRobot("team-1-r2", "team-1", "rifle", start));
+      const match = scene({ own: [thrower, runner] });
+      for (const shotsFirst of [0, 1, 2, 3]) {
+        const plans: Plans = {
+          "team-1-r1": [
+            ...Array.from({ length: shotsFirst }, () => ({
+              kind: "aim-and-fire" as const,
+              target: { x: 6, y: 10 },
+              weapon: "rifle" as const,
+              repeat: false,
+            })),
+            grenade,
+          ],
+          "team-1-r2": [walk(start, 1, 0, 6)],
+        };
+        const [hazard] = hazardsOf(match, plans, rules);
+        const { events } = play(match, plans, "runner", rules);
+        const impact = events.find(
+          (event) => event.kind === "projectile-impacted" && event.outcome === "blast",
+        )!;
+        expect(hazard!.firstTick).toBe(impact.tick);
+        expect(hazard!.lastTick).toBe(impact.tick);
+        const damage = blastDamage(events, runner.id);
+        const exposure = hazard!.exposures.find((entry) => entry.robotId === runner.id);
+        expect(exposure !== undefined, `${shotsFirst} shots first`).toBe(damage.length > 0);
+        if (exposure !== undefined) {
+          expect(exposure.anyDamageChance).toBe(1);
+          expect(exposure.tick).toBe(impact.tick);
+          expect(damage[0]!.damage).toBeGreaterThanOrEqual(exposure.damage.minimum);
+          expect(damage[0]!.damage).toBeLessThanOrEqual(exposure.damage.maximum);
+        }
       }
-    }
-  });
+    },
+  );
 
   it("warns about a blocked shell that comes down on the shooter", () => {
     const arena = makeOpenArena(30, 20);
@@ -291,14 +303,16 @@ describe("bombs", () => {
   const carrier = sturdy(makeRobot("team-1-r1", "team-1", "rifle", { x: 10, y: 10 }));
   const friend = sturdy(makeRobot("team-1-r2", "team-1", "rifle", { x: 12, y: 10 }));
 
-  it.each([0, 1, 3, 4])("times a %i s fuse like the engine", (fuseSeconds) => {
+  it.each(
+    RULESETS.flatMap(([name, rules]) => [0, 1, 3, 4].map((fuse) => [fuse, name, rules] as const)),
+  )("times a %i s fuse like the engine under %s", (fuseSeconds, _, rules) => {
     const match = scene({ own: [carrier, friend] });
     const plans: Plans = {
       "team-1-r1": [{ kind: "place-bomb", fuseSeconds }, walk({ x: 10, y: 10 }, -1, 0, 4)],
       "team-1-r2": [walk({ x: 12, y: 10 }, 1, 0, 3)],
     };
-    const [hazard] = hazardsOf(match, plans);
-    const { events } = play(match, plans, "bomb");
+    const [hazard] = hazardsOf(match, plans, rules);
+    const { events } = play(match, plans, "bomb", rules);
     const blast = events.find((event) => event.kind === "bomb-exploded")!;
     expect(hazard).toMatchObject({ source: "time-bomb", turnsAhead: 0, firstTick: blast.tick });
     for (const robot of [carrier, friend])

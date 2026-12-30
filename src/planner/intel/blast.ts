@@ -2,11 +2,12 @@
 
 import { resolveCover } from "../../engine/cover";
 import { floorEuclideanDistance } from "../../engine/geometry";
-import type { Posture, TileCoord } from "../../engine/types";
+import type { Posture, TileCoord, WeaponDefinition } from "../../engine/types";
 import type { IntelBoard } from "./board";
 import { blastRollDamage, mixDamage, type DamageOdds } from "./damage";
 import { landingOdds, type ExplosiveShot } from "./landing";
-import type { BlastProfile } from "./rules";
+
+export type BlastProfile = NonNullable<WeaponDefinition["blast"]>;
 
 /** Null when the blast cannot hurt the robot: too far away, or a Wall in between. */
 export const blastDamageAt = (
@@ -24,8 +25,9 @@ export const blastDamageAt = (
     to: robotAt,
     targetPosture: posture,
     arenaTileAt: board.tileAt,
+    rules: board.rules,
   });
-  return cover.outcome === "blocked" ? null : blastRollDamage(roll, cover.coverClass);
+  return cover.outcome === "blocked" ? null : blastRollDamage(roll, cover.coverClass, board.rules);
 };
 
 const NO_DAMAGE: DamageOdds = new Map([[0, 1]]);

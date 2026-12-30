@@ -3,15 +3,21 @@ import { canTraverse } from "../../engine/traversal";
 import type { Posture } from "../../engine/types";
 import { loadArena } from "../../lib/arenas";
 import { planMovement } from "../segments";
+import { RULESETS } from "./__fixtures__/changedRules";
 import { createIntelBoard, tileFromIndex, tileIndex } from "./board";
 import { UNREACHABLE } from "./travel";
 
-const board = createIntelBoard(await loadArena("rubble-two"));
+const arena = await loadArena("rubble-two");
 
 describe("travel times", () => {
-  it.each(["upright", "crouching"] as const)(
-    "equal the cost of the route the planner would order, %s",
-    (posture: Posture) => {
+  it.each(
+    RULESETS.flatMap(([name, rules]) =>
+      (["upright", "crouching"] as const).map((posture) => [posture, name, rules] as const),
+    ),
+  )(
+    "equal the cost of the route the planner would order, %s, under %s",
+    (posture: Posture, _, rules) => {
+      const board = createIntelBoard(arena, rules);
       const starts = Array.from({ length: board.tileCount }, (_, index) =>
         tileFromIndex(board.arena, index),
       )
@@ -23,7 +29,7 @@ describe("travel times", () => {
         const field = board.travelFrom(from, posture);
         for (let index = 0; index < board.tileCount; index += 7) {
           const to = tileFromIndex(board.arena, index);
-          const plan = planMovement(board.arena, from, to, posture);
+          const plan = planMovement(board.arena, from, to, posture, rules);
           const cost =
             plan.kind === "error"
               ? UNREACHABLE

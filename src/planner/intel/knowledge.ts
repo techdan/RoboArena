@@ -8,7 +8,8 @@
  * formation, which both sides agreed on at setup.
  */
 
-import { FORMATION_SETUPS, isSupportedFormation } from "../../engine/formations";
+import { isSupportedFormation } from "../../engine/formations";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type {
   AccuracyTier,
   Heading,
@@ -22,7 +23,6 @@ import type {
 } from "../../engine/types";
 import { participantRobotDisplayName } from "../presentation";
 import { sightingAt, type SightingMemory } from "./memory";
-import { SHIPPED_INTEL_RULES, type IntelRules } from "./rules";
 
 export type LastSeen =
   | { readonly kind: "now" }
@@ -71,11 +71,11 @@ export type KnownEnemy = SeenEnemy | RememberedEnemy;
 const enemyClass = (
   match: Pick<MatchState, "config">,
   robotClass: RobotClass,
-  rules: Pick<IntelRules, "robots">,
+  rules: Ruleset,
 ): EnemyClass => {
   const definition = rules.robots[robotClass];
   const { formation } = match.config;
-  const grenades = isSupportedFormation(formation) && FORMATION_SETUPS[formation].grenades > 0;
+  const grenades = isSupportedFormation(formation) && rules.formations[formation].grenades > 0;
   return {
     robotClass,
     accuracy: definition.accuracy,
@@ -89,11 +89,15 @@ const enemyClass = (
 };
 
 /** Every Team starts with the formation's roster, so a roster slot gives away the class. */
-const classFromRoster = (match: Pick<MatchState, "config">, robotId: string): RobotClass | null => {
+const classFromRoster = (
+  match: Pick<MatchState, "config">,
+  robotId: string,
+  rules: Ruleset,
+): RobotClass | null => {
   const { formation, length } = match.config;
   const slot = /-r([1-9]\d*)$/.exec(robotId)?.[1];
   if (slot === undefined || !isSupportedFormation(formation)) return null;
-  return FORMATION_SETUPS[formation].rosters[length][Number(slot) - 1] ?? null;
+  return rules.formations[formation].rosters[length][Number(slot) - 1] ?? null;
 };
 
 const teamOfRobot = (teams: readonly TeamState[], robotId: string): TeamState | undefined =>
@@ -103,7 +107,7 @@ export const knownEnemies = (
   match: MatchState,
   playerId: string,
   memory: SightingMemory | null = null,
-  rules: Pick<IntelRules, "robots"> = SHIPPED_INTEL_RULES,
+  rules: Ruleset = ORIGINAL_RULES,
 ): readonly KnownEnemy[] => {
   const own = match.teams.find((team) => team.id === playerId);
   if (own === undefined) return [];
@@ -144,7 +148,7 @@ export const knownEnemies = (
     const team = teamOfRobot(rivals, marker.enemyId);
     if (team === undefined || accountedFor.has(marker.enemyId)) return [];
     const sighting = memory === null ? null : sightingAt(memory, marker);
-    const robotClass = sighting?.robotClass ?? classFromRoster(match, marker.enemyId);
+    const robotClass = sighting?.robotClass ?? classFromRoster(match, marker.enemyId, rules);
     return [
       {
         certainty: "remembered",

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { resolveFire, type FireResolution } from "../../engine/firing";
 import { floorEuclideanDistance, scanSightStrength } from "../../engine/geometry";
-import { WEAPONS } from "../../engine/catalog";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { Rng } from "../../engine/rng";
 import type { AccuracyTier, Heading, Posture, TileCoord, WeaponId } from "../../engine/types";
 import { loadArena } from "../../lib/arenas";
+import { RULESETS } from "./__fixtures__/changedRules";
 import { createIntelBoard, tileFromIndex } from "./board";
 import { damageAfterEachShot, directShotDamage } from "./damage";
 import { bestShotOdds, shotOdds, type FireMode } from "./odds";
@@ -16,7 +17,8 @@ const scripted = (values: readonly number[]): Rng => {
   return { nextUint32: () => values[index++] ?? 0 } as Rng;
 };
 
-const board = createIntelBoard(await loadArena("rubble-five"));
+const arena = await loadArena("rubble-five");
+const board = createIntelBoard(arena);
 
 interface Shot {
   readonly from: TileCoord;
@@ -55,14 +57,20 @@ const shots: readonly Shot[] = Array.from({ length: 480 }, (_, index) => {
 });
 
 /** Fires the real engine once with a chosen hit roll and damage roll. */
-const fire = (shot: Shot, hitRoll: number, damageRoll: number): FireResolution =>
+const fire = (
+  shot: Shot,
+  hitRoll: number,
+  damageRoll: number,
+  rules: Ruleset = ORIGINAL_RULES,
+): FireResolution =>
   resolveFire({
     shooterTile: shot.from,
     shooterHeading: shot.heading,
     shooterAccuracy: shot.accuracy,
     targetTile: shot.to,
     targetPosture: shot.posture,
-    weapon: WEAPONS[shot.weapon],
+    weapon: rules.weapons[shot.weapon],
+    rules,
     arenaTileAt: board.tileAt,
     rng: scripted([hitRoll, damageRoll]),
     fireMode: shot.mode.fireMode,
@@ -74,8 +82,8 @@ const fire = (shot: Shot, hitRoll: number, damageRoll: number): FireResolution =
       : {}),
   });
 
-const oddsOf = (shot: Shot) =>
-  shotOdds({ ...shot, board, weapon: WEAPONS[shot.weapon] }, shot.mode);
+const oddsOf = (shot: Shot, on = board) =>
+  shotOdds({ ...shot, board: on, weapon: on.rules.weapons[shot.weapon] }, shot.mode);
 
 // An open 6-tile lane somewhere on the map, found rather than assumed.
 const lane = Array.from({ length: board.tileCount }, (_, index) =>
@@ -87,28 +95,29 @@ const lane = Array.from({ length: board.tileCount }, (_, index) =>
 )!;
 
 describe("shot odds against every roll the engine can make", () => {
-  it("matches the engine's hits and damage exactly", () => {
+  it.each(RULESETS)("matches the engine's hits and damage exactly under %s", (_, rules) => {
+    const ruled = createIntelBoard(arena, rules);
     let eligible = 0;
     for (const shot of shots) {
-      const odds = oddsOf(shot);
+      const odds = oddsOf(shot, ruled);
       if (odds.status !== "eligible") {
-        const refused = fire(shot, 0, 0).outcome;
+        const refused = fire(shot, 0, 0, rules).outcome;
         // Scan & Fire also refuses targets past its own Maximum Distance.
         if (odds.status !== "out-of-range") expect(refused).toBe(odds.status);
         continue;
       }
       eligible += 1;
-      const mask = WEAPONS[shot.weapon].damageRoll!.mask;
+      const mask = rules.weapons[shot.weapon].damageRoll!.mask;
       const actual = new Map<number, number>();
       const count = (damage: number, weight: number) =>
         actual.set(damage, (actual.get(damage) ?? 0) + weight);
       let hits = 0;
       for (let hitRoll = 0; hitRoll < 256; hitRoll += 1)
-        if (fire(shot, hitRoll, 0).outcome === "hit") hits += 1;
+        if (fire(shot, hitRoll, 0, rules).outcome === "hit") hits += 1;
       count(0, (256 - hits) * (mask + 1));
       // The damage roll is a separate draw, so any hit shows the whole spread.
       for (let damageRoll = 0; hits > 0 && damageRoll <= mask; damageRoll += 1) {
-        const result = fire(shot, 0, damageRoll);
+        const result = fire(shot, 0, damageRoll, rules);
         if (result.outcome !== "hit") throw new Error("The lowest hit roll must hit.");
         count(result.damage, hits);
       }
@@ -119,7 +128,7 @@ describe("shot odds against every roll the engine can make", () => {
       for (const [damage, chance] of expected)
         if (chance > 0) expect(actual.get(damage) ?? 0).toBeGreaterThan(0);
     }
-    expect(eligible).toBeGreaterThan(40);
+    expect(eligible).toBeGreaterThan(30);
   });
 
   it("names the same reason as the engine when there is no shot", () => {
@@ -132,24 +141,29 @@ describe("shot odds against every roll the engine can make", () => {
     ]);
   });
 
-  it("takes the better of Aim & Fire and every Scan & Fire setting", () => {
-    for (const shot of shots.slice(0, 200)) {
-      const input = { ...shot, board, weapon: WEAPONS[shot.weapon] };
-      const best = bestShotOdds(input);
-      const modes: readonly FireMode[] = [
-        { fireMode: "aim" },
-        ...Array.from({ length: 18 }, (_, index) => ({
-          fireMode: "scan" as const,
-          maxDistance: index + 1,
-        })),
-      ];
-      const thresholds = modes.flatMap((mode) => {
-        const odds = shotOdds(input, mode);
-        return odds.status === "eligible" ? [odds.threshold] : [];
-      });
-      expect(best.status === "eligible" ? best.threshold : -1).toBe(Math.max(-1, ...thresholds));
-    }
-  });
+  it.each(RULESETS)(
+    "takes the better of Aim & Fire and every Scan & Fire setting under %s",
+    (_, rules) => {
+      const ruled = createIntelBoard(arena, rules);
+      for (const shot of shots.slice(0, 200)) {
+        const input = { ...shot, board: ruled, weapon: rules.weapons[shot.weapon] };
+        const best = bestShotOdds(input);
+        const modes: readonly FireMode[] = [
+          { fireMode: "aim" },
+          // The engine refuses a Maximum Distance beyond the weapon's range.
+          ...Array.from({ length: input.weapon.maxRange }, (_, index) => ({
+            fireMode: "scan" as const,
+            maxDistance: index + 1,
+          })),
+        ];
+        const thresholds = modes.flatMap((mode) => {
+          const odds = shotOdds(input, mode);
+          return odds.status === "eligible" ? [odds.threshold] : [];
+        });
+        expect(best.status === "eligible" ? best.threshold : -1).toBe(Math.max(-1, ...thresholds));
+      }
+    },
+  );
 
   it("treats an unknown facing as turned towards the target", () => {
     for (const heading of HEADINGS) {
@@ -159,7 +173,7 @@ describe("shot odds against every roll the engine can make", () => {
         to: { x: lane.x + 5, y: lane.y },
         posture: "upright",
         accuracy: 1,
-        weapon: WEAPONS.rifle,
+        weapon: ORIGINAL_RULES.weapons.rifle,
       } as const;
       const known = shotOdds({ ...base, heading }, { fireMode: "aim" });
       const unknown = shotOdds({ ...base, heading: null }, { fireMode: "aim" });

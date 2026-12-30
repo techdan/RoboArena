@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveTurn } from "../../engine/resolver";
 import { makeMatch, makeOpenArena, makeRobot } from "../../engine/__fixtures__/match";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import type { Arena, MatchState, Posture, RobotState, TileCoord } from "../../engine/types";
 import { loadArena } from "../../lib/arenas";
 import { previewAim } from "../firingHelpers";
@@ -9,7 +10,6 @@ import { coverageAt } from "./coverage";
 import { dangerField, enemyFireOn, possibleWhereabouts } from "./danger";
 import { knownEnemies, ticksSinceSeen, type KnownEnemy } from "./knowledge";
 import { robotTrack } from "./robotTrack";
-import { SHIPPED_INTEL_RULES } from "./rules";
 
 const standard = (match: MatchState): MatchState => ({
   ...match,
@@ -213,7 +213,7 @@ describe("what the squad watches", () => {
       robot: watcher,
       segments: [],
       turnTicks: 900,
-      rules: SHIPPED_INTEL_RULES,
+      rules: ORIGINAL_RULES,
     });
     const { watchers } = coverageAt(board, [track], 0);
     for (const at of [
@@ -266,7 +266,7 @@ describe("what the squad watches", () => {
         { kind: "scan-and-fire", weapon: "rifle", maxDistance: 6, seconds: 2 },
       ],
       turnTicks: 900,
-      rules: SHIPPED_INTEL_RULES,
+      rules: ORIGINAL_RULES,
     });
     const near = tileIndex(arena, { x: 11, y: 6 });
     const far = tileIndex(arena, { x: 12, y: 6 });

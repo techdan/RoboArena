@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { resolveTurn } from "../../engine/resolver";
 import { TICKS_PER_SECOND } from "../../engine/constants";
+import { makeMatch, makeOpenArena, makeRobot } from "../../engine/__fixtures__/match";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type { ResolutionEvent, RobotCommandSegment, RobotState } from "../../engine/types";
 import { loadArena } from "../../lib/arenas";
 import { buildAutoplayState, combineTeamOrders, planTeamOrders } from "../../sim/autoplay";
+import { RULESETS } from "./__fixtures__/changedRules";
 import { robotTrack, stateAtTick, statesBetween } from "./robotTrack";
-import { SHIPPED_INTEL_RULES } from "./rules";
 
 const arena = await loadArena("rubble-two");
 
-const track = (robot: RobotState, segments: readonly RobotCommandSegment[], turnTicks: number) =>
-  robotTrack({ robot, segments, turnTicks, rules: SHIPPED_INTEL_RULES });
+const track = (
+  robot: RobotState,
+  segments: readonly RobotCommandSegment[],
+  turnTicks: number,
+  rules: Ruleset = ORIGINAL_RULES,
+) => robotTrack({ robot, segments, turnTicks, rules });
 
 /** What the engine reported for one robot, in the same terms as a track. */
 const engineChanges = (events: readonly ResolutionEvent[], robotId: string, before: number) =>
@@ -192,6 +198,59 @@ describe("orders the bots rarely give", () => {
       }
     },
   );
+});
+
+describe("tracks under other rules", () => {
+  it.each(RULESETS)("match every change the engine makes under %s", (_, rules) => {
+    const robot = makeRobot("team-1-r1", "team-1", "rifle", { x: 3, y: 5 }, { scanHeading: "N" });
+    const segments: readonly RobotCommandSegment[] = [
+      {
+        kind: "move",
+        posture: "upright",
+        path: [
+          { to: { x: 4, y: 5 } },
+          { via: { x: 5, y: 6 }, to: { x: 6, y: 6 } },
+          { to: { x: 6, y: 7 } },
+        ],
+      },
+      { kind: "set-scan-direction", heading: "E" },
+      { kind: "set-posture", posture: "crouching" },
+      { kind: "aim-and-fire", target: { x: 9, y: 7 }, weapon: "rifle", repeat: false },
+      { kind: "aim-and-fire", target: { x: 9, y: 7 }, weapon: "rifle", repeat: false },
+      { kind: "place-bomb", fuseSeconds: 1 },
+      { kind: "set-scan-direction", heading: "S" },
+    ];
+    const base = makeMatch({
+      arena: makeOpenArena(20, 12),
+      teamOneRobots: [{ ...robot, timeBombs: 1 }],
+      teamTwoRobots: [makeRobot("team-2-r1", "team-2", "rifle", { x: 19, y: 0 })],
+      turnLengthSeconds: 15,
+    });
+    const state = {
+      ...base,
+      config: { ...base.config, formation: "standard" as const, rulesRevision: 5 as const },
+    };
+    const result = resolveTurn({
+      state,
+      orders: { turnNumber: 1, timelines: [{ robotId: robot.id, segments }] },
+      seed: "rules",
+      rules,
+    });
+    if (result.outcome !== "resolved") throw new Error(result.message);
+    const own = track({ ...robot, timeBombs: 1 }, segments, 15 * TICKS_PER_SECOND, rules);
+    const actual = engineChanges(result.events, robot.id, Number.POSITIVE_INFINITY);
+    expect(trackChanges(own, Number.POSITIVE_INFINITY)).toEqual(
+      actual.filter((line) => !line.includes("bomb")),
+    );
+    expect(own.bombs.map((bomb) => `bomb 6,7 for ${bomb.detonatesAt}`)).toEqual(
+      actual.filter((line) => line.includes("bomb")).map((line) => line.replace(/^\d+ /, "")),
+    );
+    expect(own.shots.map((shot) => shot.tick)).toEqual(
+      result.events.flatMap((event) =>
+        event.kind === "fired" && event.shooterId === robot.id ? [event.tick] : [],
+      ),
+    );
+  });
 });
 
 describe("reading a track", () => {

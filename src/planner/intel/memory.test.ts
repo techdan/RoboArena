@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { projectMatchState, projectTurnResult } from "../../../server/view";
 import { FORMATION_SETUPS } from "../../engine/formations";
+import { ORIGINAL_RULES } from "../../engine/ruleset";
 import type { MatchState } from "../../engine/types";
 import { loadArena } from "../../lib/arenas";
 import { runAutoplayMatch } from "../../sim/autoplay";
@@ -14,7 +15,6 @@ import {
   saveSightings,
   sightingsKey,
 } from "./memory";
-import { SHIPPED_INTEL_RULES } from "./rules";
 
 const PLAYER = "p1";
 /** The squad the server gives every team in a Standard battle. */
@@ -143,7 +143,7 @@ describe("remembering where enemies were last seen", () => {
     const memory = rememberSnapshot(EMPTY_SIGHTINGS, withMarker(5), PLAYER);
     expect(memory.sightings["p2-r3"]).toMatchObject({ turn: null });
     const enemies = knownEnemies(withMarker(5), PLAYER, memory);
-    const [card] = enemyCards(enemies, withMarker(5), 900, SHIPPED_INTEL_RULES);
+    const [card] = enemyCards(enemies, withMarker(5), 900, ORIGINAL_RULES);
     expect(card).toMatchObject({
       certainty: "remembered",
       lastSeen: "Last seen in an earlier turn",
