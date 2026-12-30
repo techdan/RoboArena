@@ -1,6 +1,7 @@
 /** Participant-specific state and event projection. Hidden enemy state never crosses this boundary. */
 
 import { createHash } from "node:crypto";
+import { WEAPON_CATALOG_DATA } from "../src/engine/catalogData.js";
 import { computeVisibility, robotCanSeeTile } from "../src/engine/visibility.js";
 import type { MatchState, ResolutionEvent, RobotState, TileCoord } from "../src/engine/types.js";
 import {
@@ -52,8 +53,13 @@ export const projectMatchState = (state: MatchState, playerId: string): MatchSta
   };
 };
 
-/** Nothing, everything, or observed damage with its unseen source removed. */
-type EventAccess = "none" | "full" | "source-hidden";
+/** Nothing, everything, or the part that does not involve a robot out of sight. */
+type EventAccess = "none" | "full" | "partial";
+
+/** Stands in for the id of a robot the reader cannot see. */
+const UNSEEN_ROBOT_ID = "unseen-robot";
+
+const sameTile = (a: TileCoord, b: TileCoord): boolean => a.x === b.x && a.y === b.y;
 
 const updateRobotState = (robots: Map<string, RobotState>, event: ResolutionEvent): void => {
   const replace = (robotId: string, update: (robot: RobotState) => RobotState) => {
@@ -110,8 +116,15 @@ class TurnLens {
   /** Robots this participant can currently see, their own included. */
   readonly visibleRobotIds: Set<string>;
   readonly #ownRobotIds: ReadonlySet<string>;
-  readonly #authorizedProjectileIds = new Set<string>();
-  readonly #ownProjectileIds = new Set<string>();
+  /** Shots this participant was shown leaving, by projectile. */
+  readonly #shots = new Map<
+    string,
+    Extract<ResolutionEvent, { readonly kind: "projectile-launched" }>
+  >();
+  /** The shot, as "shooter#index", whose real result was just withheld. */
+  #withheldShot: string | undefined;
+  /** When each destroyed robot fell. It stands until that tick is over. */
+  readonly #fellAt = new Map<string, number>();
   readonly #hiddenMoveBoundaries: ReadonlySet<string>;
   readonly #arena: MatchState["arena"];
   readonly #playerId: string;
@@ -135,6 +148,7 @@ class TurnLens {
           : [],
       ),
     );
+    for (const { id, hp } of robots.values()) if (hp <= 0) this.#fellAt.set(id, -1);
     this.#arena = turn.initialState.arena;
     this.#playerId = playerId;
     this.#robots = robots;
@@ -149,6 +163,7 @@ class TurnLens {
     if (event.kind === "enemy-lost" && event.teamId === this.#playerId) {
       this.visibleRobotIds.delete(event.enemyId);
     }
+    if (event.kind === "destroyed") this.#fellAt.set(event.robotId, event.tick);
     return access;
   }
 
@@ -165,13 +180,71 @@ class TurnLens {
     });
   }
 
-  #access(event: ResolutionEvent): EventAccess {
-    if (event.kind !== "damaged") return this.#allows(event) ? "full" : "none";
-    if (!this.#sees(event.targetId)) return "none";
-    return this.#sees(event.sourceId) ? "full" : "source-hidden";
+  #seesSomebodyOn(tile: TileCoord, tick: number): boolean {
+    return [...this.visibleRobotIds].some((id) => {
+      const position = this.#robots.get(id)?.position;
+      return (
+        position !== undefined &&
+        position !== "dock" &&
+        sameTile(position, tile) &&
+        (this.#fellAt.get(id) ?? tick) >= tick
+      );
+    });
   }
 
-  #allows(event: Exclude<ResolutionEvent, { readonly kind: "damaged" }>): boolean {
+  #access(event: ResolutionEvent): EventAccess {
+    const full = (known: boolean): EventAccess => (known ? "full" : "partial");
+    switch (event.kind) {
+      case "damaged":
+        return this.#sees(event.targetId) ? full(this.#sees(event.sourceId)) : "none";
+      case "projectile-impacted":
+        return this.#impactAccess(event);
+      case "shot-missed":
+        return this.#withheldShot !== `${event.shooterId}#${event.shotIndex}` && this.#allows(event)
+          ? "full"
+          : "none";
+      case "bomb-exploded":
+      case "self-destructed": {
+        const robotId = event.kind === "bomb-exploded" ? event.ownerId : event.robotId;
+        return this.#ownRobotIds.has(robotId) || this.#targetIsVisible(event.at)
+          ? full(this.#sees(robotId))
+          : "none";
+      }
+      default:
+        return this.#allows(event) ? "full" : "none";
+    }
+  }
+
+  /**
+   * A bullet follows the robot it was fired at, and the engine reports a hit, a
+   * failed roll or a wall in the way only when somebody stands there. So unless
+   * this participant can see a robot on the tile, they get what an empty tile
+   * would give: the shot came down where it was aimed and met nobody.
+   */
+  #impactAccess(
+    event: Extract<ResolutionEvent, { readonly kind: "projectile-impacted" }>,
+  ): EventAccess {
+    this.#withheldShot = undefined;
+    const shot = this.#shots.get(event.projectileId);
+    if (shot === undefined) return "none";
+    // Shells burst on a tile, whoever is there.
+    const known =
+      WEAPON_CATALOG_DATA[event.weapon].blast !== undefined ||
+      this.#seesSomebodyOn(event.target, event.tick);
+    const target = known ? event.target : shot.target;
+    if (!known) this.#withheldShot = `${shot.shooterId}#${shot.shotIndex}`;
+    if (!this.#ownRobotIds.has(shot.shooterId) && !this.#targetIsVisible(target)) return "none";
+    return known ? "full" : "partial";
+  }
+
+  #allows(
+    event: Exclude<
+      ResolutionEvent,
+      {
+        readonly kind: "damaged" | "projectile-impacted" | "bomb-exploded" | "self-destructed";
+      }
+    >,
+  ): boolean {
     const own = (robotId: string) => this.#ownRobotIds.has(robotId);
     switch (event.kind) {
       case "turn-start":
@@ -217,22 +290,12 @@ class TurnLens {
           (!own(event.shooterId) && !this.#targetIsVisible(event.target))
         )
           return false;
-        this.#authorizedProjectileIds.add(event.projectileId);
-        if (own(event.shooterId)) this.#ownProjectileIds.add(event.projectileId);
+        this.#shots.set(event.projectileId, event);
         return true;
-      case "projectile-impacted":
-        return (
-          this.#authorizedProjectileIds.has(event.projectileId) &&
-          (this.#ownProjectileIds.has(event.projectileId) || this.#targetIsVisible(event.target))
-        );
       case "zapped":
         return this.#sees(event.shooterId);
       case "bomb-placed":
         return own(event.robotId);
-      case "bomb-exploded":
-        return own(event.ownerId) || this.#targetIsVisible(event.at);
-      case "self-destructed":
-        return own(event.robotId) || this.#targetIsVisible(event.at);
     }
   }
 }
@@ -248,33 +311,65 @@ const withoutScore = <T extends object>(event: T): Omit<T, "score"> => {
 
 /**
  * Strip what an authorized event still says about somebody else's robot. The
- * command index counts commands we never saw, and projectile ids contain it. A
- * hit score is halved while its shooter is staggered, which nobody can see.
+ * command index counts commands we never saw, and projectile and bomb ids
+ * contain it. A hit score is halved while its shooter is staggered, which
+ * nobody can see.
  */
 const createEventRedactor = (ownRobotIds: ReadonlySet<string>) => {
-  const projectileAliases = new Map<string, string>();
-  const alias = (projectileId: string): string =>
-    projectileAliases.get(projectileId) ?? projectileId;
-  return (event: ResolutionEvent, access: EventAccess): ParticipantResolutionEvent => {
+  const shots = new Map<
+    string,
+    Extract<ResolutionEvent, { readonly kind: "projectile-launched" }>
+  >();
+  const aliases = new Map<string, string>();
+  const alias = (id: string): string => {
+    const known = aliases.get(id) ?? `seen-${aliases.size + 1}`;
+    aliases.set(id, known);
+    return known;
+  };
+  return (event: ResolutionEvent, access: EventAccess): readonly ParticipantResolutionEvent[] => {
     switch (event.kind) {
       case "damaged":
         if (access !== "full") {
           const { tick, seq, kind, damageKind, targetId, damage } = event;
-          return { tick, seq, kind, damageKind, targetId, damage };
+          return [{ tick, seq, kind, damageKind, targetId, damage }];
         }
-        return ownRobotIds.has(event.sourceId) ? event : withoutScore(event);
+        return [ownRobotIds.has(event.sourceId) ? event : withoutScore(event)];
       case "shot-missed":
-        return ownRobotIds.has(event.shooterId) ? event : withoutScore(event);
+        return [ownRobotIds.has(event.shooterId) ? event : withoutScore(event)];
       case "fired":
-        return ownRobotIds.has(event.shooterId) ? event : { ...event, commandIndex: 0 };
-      case "projectile-launched":
-        if (ownRobotIds.has(event.shooterId)) return event;
-        projectileAliases.set(event.projectileId, `seen-${projectileAliases.size + 1}`);
-        return { ...event, projectileId: alias(event.projectileId) };
-      case "projectile-impacted":
-        return { ...event, projectileId: alias(event.projectileId) };
+        return [ownRobotIds.has(event.shooterId) ? event : { ...event, commandIndex: 0 }];
+      case "projectile-launched": {
+        const told = ownRobotIds.has(event.shooterId)
+          ? event
+          : { ...event, projectileId: alias(event.projectileId) };
+        shots.set(event.projectileId, told);
+        return [told];
+      }
+      case "projectile-impacted": {
+        const shot = shots.get(event.projectileId);
+        if (shot === undefined) return [];
+        const { projectileId, shooterId, shotIndex, target } = shot;
+        if (access === "full") return [{ ...event, projectileId }];
+        // Written here for hits as well: a missing miss would give the hit away.
+        const { tick, seq } = event;
+        return [
+          { ...event, projectileId, target, outcome: "miss" },
+          { tick, seq, kind: "shot-missed", shooterId, shotIndex, target, reason: "no-target" },
+        ];
+      }
+      case "bomb-exploded":
+        if (ownRobotIds.has(event.ownerId)) return [event];
+        return [
+          {
+            ...event,
+            bombId: alias(event.bombId),
+            ...(access === "full" ? {} : { ownerId: UNSEEN_ROBOT_ID }),
+          },
+        ];
+      case "self-destructed":
+        return [access === "full" ? event : { ...event, robotId: UNSEEN_ROBOT_ID }];
       default:
-        return event;
+        return [event];
     }
   };
 };
@@ -327,7 +422,7 @@ export const projectTurnResult = (
       const contact = replay.contact(event.enemyId, event.at);
       events.push(contact === undefined ? event : { ...event, contact });
     } else {
-      events.push(redact(event, access));
+      events.push(...redact(event, access));
     }
   }
   return {
@@ -409,7 +504,7 @@ export const projectSpectatorTurn = (
     ) {
       events.push({ ...event, teamId: spectatorId });
     } else if (lenses.length > 0 && access.every((level) => level !== "none")) {
-      events.push(redact(event, access.includes("source-hidden") ? "source-hidden" : "full"));
+      events.push(...redact(event, access.includes("partial") ? "partial" : "full"));
     }
     shared = next;
   }

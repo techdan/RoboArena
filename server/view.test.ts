@@ -194,6 +194,140 @@ describe("hidden enemies", () => {
   });
 });
 
+describe("shots at robots a player cannot see", () => {
+  const aimed = { x: 7, y: 4 };
+  const shooter = makeRobot("r1", "team-1", "rifle", { x: 1, y: 4 }, { scanHeading: "E" });
+  const hidden = (at: { readonly x: number; readonly y: number }) =>
+    makeRobot("h1", "team-2", "rifle", at);
+  const board = (robot: RobotState) =>
+    makeMatch({ arena: walledArena(), teamOneRobots: [shooter], teamTwoRobots: [robot] });
+  const shot = (robot: RobotState, results: readonly Readonly<Record<string, unknown>>[]) => {
+    const events = [
+      {
+        tick: 5,
+        kind: "projectile-launched",
+        projectileId: "p",
+        shooterId: "r1",
+        shotIndex: 0,
+        weapon: "rifle",
+        from: { x: 1, y: 4 },
+        target: aimed,
+      },
+      ...results.map((result) => ({ tick: 10, ...result })),
+      { tick: 11, kind: "turn-end", turnNumber: 1 },
+    ].map((event, seq) => ({ ...event, seq })) as unknown as readonly ResolutionEvent[];
+    return record(board(robot), events, ["team-1", "team-2"]);
+  };
+  const impact = (target: { readonly x: number; readonly y: number }, outcome: "hit" | "miss") =>
+    ({
+      kind: "projectile-impacted",
+      projectileId: "p",
+      weapon: "rifle",
+      target,
+      outcome,
+    }) as const;
+  const miss = { kind: "shot-missed", shooterId: "r1", shotIndex: 0 } as const;
+  const atNobody = shot(hidden({ x: 7, y: 8 }), [
+    impact(aimed, "miss"),
+    { ...miss, target: aimed, reason: "no-target" },
+  ]);
+  const toldTo = (turn: CanonicalTurnRecord, playerId: string) =>
+    projectTurnResult(turn, playerId).events;
+
+  it("looks the same whether or not somebody hidden stands on the aimed tile", () => {
+    const movedTo = { x: 7, y: 5 };
+    const damage = {
+      kind: "damaged",
+      damageKind: "direct",
+      sourceId: "r1",
+      shotIndex: 0,
+      targetId: "h1",
+      damage: 9,
+      score: 41,
+    } as const;
+    const secrets: readonly (readonly [string, CanonicalTurnRecord])[] = [
+      ["hit", shot(hidden(aimed), [impact(aimed, "hit"), damage])],
+      ["hit after it moved on", shot(hidden(movedTo), [impact(movedTo, "hit"), damage])],
+      [
+        "missed roll",
+        shot(hidden(aimed), [
+          impact(aimed, "miss"),
+          { ...miss, target: aimed, reason: "hit-roll", score: 41 },
+        ]),
+      ],
+      [
+        "missed after it moved on",
+        shot(hidden(movedTo), [
+          impact(movedTo, "miss"),
+          { ...miss, target: movedTo, reason: "hit-roll", score: 41 },
+        ]),
+      ],
+      [
+        "wall in the way, which only a robot there makes the engine say",
+        shot(hidden(aimed), [
+          impact(aimed, "miss"),
+          { ...miss, target: aimed, reason: "sight-blocked" },
+        ]),
+      ],
+    ];
+    for (const [name, turn] of secrets)
+      expect(toldTo(turn, "team-1"), name).toEqual(toldTo(atNobody, "team-1"));
+  });
+
+  it("changes nothing in a resolved turn when a hidden enemy stands on the aimed tile", () => {
+    const orders: TurnOrders = {
+      turnNumber: 1,
+      timelines: [
+        {
+          robotId: "r1",
+          segments: [{ kind: "aim-and-fire", weapon: "rifle", target: aimed, repeat: false }],
+        },
+      ],
+    };
+    const movie = (robot: RobotState) => {
+      const match = createAuthoritativeMatch(board(robot), ["team-1", "team-2"]);
+      lockAll(match, { "team-1": orders });
+      return snapshotFor(match, "team-1");
+    };
+    const there = movie(hidden(aimed));
+    expect(there.unseenTurns[0]!.events.map((event) => event.kind)).toContain("shot-missed");
+    expect(there).toEqual(movie(hidden({ x: 7, y: 8 })));
+  });
+
+  it("still tells the whole result about a robot the player can see", () => {
+    const turn = shot(hidden({ x: 3, y: 4 }), [
+      impact({ x: 3, y: 4 }, "miss"),
+      { ...miss, target: { x: 3, y: 4 }, reason: "hit-roll", score: 41 },
+    ]);
+    const events = toldTo(turn, "team-1");
+    expect(events).toContainEqual(expect.objectContaining({ reason: "hit-roll", score: 41 }));
+    expect(events).toContainEqual(
+      expect.objectContaining({ kind: "projectile-impacted", target: { x: 3, y: 4 } }),
+    );
+  });
+
+  it("does not say whose Time Bomb went off when its owner is out of sight", () => {
+    const turn = record(
+      board(hidden(aimed)),
+      [
+        {
+          tick: 5,
+          seq: 0,
+          kind: "bomb-exploded",
+          bombId: "1:h1:0",
+          ownerId: "h1",
+          at: shooter.position,
+        },
+      ] as readonly ResolutionEvent[],
+      ["team-1", "team-2"],
+    );
+    const [seen] = toldTo(turn, "team-1");
+    expect(seen).toMatchObject({ kind: "bomb-exploded", at: shooter.position });
+    expect(JSON.stringify(seen)).not.toContain("h1");
+    expect(toldTo(turn, "team-2")[0]).toMatchObject({ ownerId: "h1", bombId: "1:h1:0" });
+  });
+});
+
 describe("other players' programs", () => {
   const state = makeMatch({
     teamOneRobots: [makeRobot("r1", "team-1", "rifle", { x: 1, y: 1 }, { scanHeading: "E" })],
