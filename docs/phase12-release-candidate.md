@@ -1,5 +1,8 @@
 # Phase 12.2 local release-candidate runbook
 
+> **2026-12-30:** the Cloudflare adapter (Phase 12.5) has since been built, ahead
+> of these gates. The automated preflight has a result; the manual gates are open.
+
 Phase 12.2 freezes the local WebSocket/SQLite game after Phase 12 resilience and
 Phase 12.1 presentation polish, before Phase 12.5 changes the production
 transport and storage. Automated Playwright execution remains disabled. Record
@@ -12,10 +15,12 @@ Run from the repository root:
 
 ```text
 npm test
+npm run test:worker
 npm run typecheck
 npm run lint
 npm run format:check
 npm run build
+node scripts/check-production-routes.mjs
 ```
 
 All commands must pass on the exact commit being tested.
@@ -97,14 +102,34 @@ larger. Complete room creation/join through results using touch alone.
 - Confirm acceptable planner/movie responsiveness and no low-resolution sprite
   substitution while zooming.
 
+## Automated coverage (not manual evidence)
+
+These tests exercise the service and engine in process. None of them replaces a
+person playing the game, so they close no manual gate. `M` is
+`server/matches.test.ts`, `R` is `server/rooms.test.ts`.
+
+| Requirement                       | Covered by                                                                     | Not covered                                  |
+| --------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------- |
+| Unique seats and corners          | R "assigns four unique Sides/Home slots…", "carries chosen nonadjacent corners…" | A four-player match played to the end        |
+| Staggered locks stay private      | M "resolves a private, staggered %i-player turn…", `server/view.test.ts`       |                                              |
+| Disconnect and rejoin             | R "recovers a staggered four-player turn across a restart, disconnect, and rejoin"; `server/push.test.ts`; `src/lib/net/roomConnection.test.ts` | What the screen says while retrying          |
+| Resignation                       | M "removes a resigned side from three-player play…", "resolves immediately when a resignation…" |                                              |
+| Independent acknowledgement       | R "recovers a partial lock, resolves once, and preserves independent acknowledgement" |                                              |
+| Observed-turn export              | The projection it exports: `server/view.test.ts`                               | The export itself                            |
+| Scores agree                      | M "publishes exact Final Ceremony scores…", "aggregates a four-player…ceremony"; `src/sim/autoplay.server.test.ts` (two players) | Three and four sessions compared             |
+| Restart after setup               | R "recovers seats, config, locked orders, and idempotency after restart"       | Names, colours and corners are not asserted  |
+| Restart after locks               | The same test; `server/sqlStorage.test.ts`                                     |                                              |
+| Restart while a turn is resolving | M resolves a pending turn exactly once, without a restart                      | A restart with a valid turn pending          |
+| Restart before acknowledgement    | R "recovers a partial lock…"                                                   |                                              |
+
 ## Sign-off record
 
 Do not mark Phase 12.2 complete until every row has evidence.
 
 | Gate | Date/device | Evidence or defect | Result |
 | --- | --- | --- | --- |
-| Automated preflight | — | — | Open |
-| Four local sessions | — | — | Open |
-| SQLite restart matrix | — | — | Open |
-| Desktop visual/accessibility | — | — | Open |
-| Physical iPad Safari | — | — | Open |
+| Automated preflight | 2026-12-30, Windows 11, Node 22.15 | Code of `ship-v1` 1b856cf: typecheck, lint, format check, build and route check pass; `npm test` 2400 passed, 1 skipped, plus 13 script tests; Worker tests 5 passed; `npm audit --omit=dev` 0. A first full run on a loaded machine had 5 timeouts; the second was clean. | Pass for 1b856cf. Repeat on the commit released. |
+| Four local sessions | — | No record of a played four-session match. | Open |
+| SQLite restart matrix | — | No manual record. See the automated coverage above. | Open |
+| Desktop visual/accessibility | 2026-12-30, desktop browser | Partial: `tasks/planner-fixes-plan.md` records planner measurements at 1440×900, 1180×820 and 1024×768. Zoom levels, colour-vision and keyboard-only passes are not recorded. | Open |
+| Physical iPad Safari | — | Not done. | Open |

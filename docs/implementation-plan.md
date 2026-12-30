@@ -4,6 +4,10 @@ This is the action-focused execution roadmap from "engine primitives exist" to "
 
 **Audience**: any agent (human or AI) picking up a phase cold. Each phase is self-contained enough to execute independently once dependencies land.
 
+> **State on 2026-12-30 (v1 release).** Phase text below records what each phase
+> planned and did at the time. Where it differs from the code, an **As built**
+> note says so, and the summary table in §17 gives today's status.
+
 **Main-game scope reminder (Phases 1-12.5)**: 2-4 humans on separate
 internet-connected devices play free-for-all Survival, with one Team and one
 unique Side per player. There is no AI. Three postures (Upright, Ducking,
@@ -17,8 +21,8 @@ create v1 implementation dependencies.
 - Internet-room Survival is the v1 finish line: 2, 3, or 4 human players,
   separate devices, one Team per player, and unique Sides (1v1, 1v1v1, or
   1v1v1v1). Hot-seat and allied/multi-Team Sides move to v2.
-- Import Rubble Two and Rubble Three from the verified row-major `.TWN` MAP
-  payloads. Generate home rectangles with the exact dimension thresholds in
+- Import the arenas from the verified row-major `.TWN` MAP payloads. As built,
+  all 24 are imported and selectable. Generate home rectangles with the exact dimension thresholds in
   `src/engine/arena.ts`; Dock is off-field state.
 - Hit/damage lock at fire time. Exact projectile travel duration is renderer
   presentation tuning and no longer blocks the deterministic gameplay engine.
@@ -29,12 +33,18 @@ create v1 implementation dependencies.
 - v1 includes durable asynchronous turns: private planning, ready/lock status,
   leave-and-return room recovery, independently watched resolved turns,
   deterministic replay, and a concise post-turn causality log. Accounts, push
-  notifications, full contextual-help corpus, deployment automation, and
-  production observability remain post-v1.
+  notifications and production observability remain post-v1. (As built, a
+  guarded release script and a Field Guide are part of v1.)
 
 ---
 
 ## 1. Architecture overview
+
+**As built (2026-12-30).** The diagrams below leave out `src/renderer3d/`
+(three.js, which draws the planner board and the movie; `src/renderer/` is the
+2D fallback), `src/audio/` and `src/planner/intel/`. A recorded turn stores its
+seed, orders, events and digests, and which rules a match uses depends on
+`config.rulesRevision`.
 
 **Current local profile through Phase 12.2**:
 
@@ -105,6 +115,12 @@ cover movement timing, wall-blocked fire, and friendly missile blast damage.
 This does not close Phase 12.2's manual browser/iPad or room lifecycle gates;
 scenario-to-UI loading and room-service automation remain separate follow-ups.
 
+**As built (2026-12-30).** The tree below is the original plan. `src/ai/`,
+`src/app/setup/` and `src/app/replay/` were never created, and replay helpers are
+in `src/lib/replays/`. Added since: `src/renderer3d/`, `src/audio/`, `src/sim/`,
+`src/scenario/`, `server/`, `worker/`, `scripts/` and `rulesets/`. The README has
+the current map.
+
 ```
 RoboArena/
 ├── src/
@@ -147,6 +163,11 @@ Some directories don't exist yet — they appear in their phase. The plan says w
 ---
 
 ## 3. Tooling & CI
+
+**As built (2026-12-30).** `.github/workflows/ci.yml` runs typecheck, lint,
+format check, tests, the room Worker tests, the OpenNext build, the production
+route check and a room Worker bundle dry run. The sketch below is the early
+version.
 
 | Concern      | Choice                                                                                               | Rationale                                                                                                                                                   |
 | ------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1054,7 +1075,11 @@ claimed by emulation.
 
 ---
 
-### Phase 11.6 — Three-/four-player online FFA hardening [🟡 IN PROGRESS]
+### Phase 11.6 — Three-/four-player online FFA hardening [🟡 IMPLEMENTED / MANUAL GATE OPEN]
+
+**As built (2026-12-30).** Three- and four-player flows are covered by
+`server/matches.test.ts` and `server/rooms.test.ts`. A played four-session match
+is still a Phase 12.2 gate.
 
 **Goal**: extend the proven two-player online loop to three and four independent
 human players. v1 supports only unique Sides: 1v1v1 and 1v1v1v1. The audited
@@ -1149,6 +1174,9 @@ substitute for the manual gates.
 
 ### Phase 11.7 — planner sprite, timeline, and heading polish [✅ DRAFT COMPLETE]
 
+**As built (2026-12-30).** The planner board is now drawn by three.js. The
+sprites described here appear only in the 2D fallback.
+
 **Goal**: make the planning board readable and its turn-budget honest before the
 v1 ship gate. Four targeted fixes on the existing Phase 11.5 planner:
 
@@ -1237,7 +1265,11 @@ validation moves to Phase 12.5.
 
 ---
 
-### Phase 11.8 — targeting analysis and strategic fire explainability [🟡 IN PROGRESS]
+### Phase 11.8 — targeting analysis and strategic fire explainability [✅ IMPLEMENTED / UI SUPERSEDED]
+
+**As built (2026-12-30).** Targeting analysis is built. The Shot Analysis rail,
+drawer and pin described below are not in the app; the 3D planner shows shot
+facts on its order cards.
 
 **Goal**: turn the provisional Phase 11.7 targeting overlay into a desktop-first
 strategic analysis tool. The board should communicate the final estimated hit
@@ -1385,7 +1417,11 @@ Playwright execution remains paused by policy.
 
 ---
 
-### Phase 11.8.1 — board-first planner commands, timeline, and full-width targeting board [🟡 IMPLEMENTED / VISUAL REVIEW]
+### Phase 11.8.1 — board-first planner commands, timeline, and full-width targeting board [✅ IMPLEMENTED / 2D FALLBACK ONLY]
+
+**As built (2026-12-30).** The 3D planner replaced this layout (`SquadRail`,
+`CommandBar`, `TurnTrack`, `ShotCard`, `ScanCard`). The components described here
+render only in the 2D fallback, used when a browser has no WebGL2.
 
 **Goal**: augment Phase 11.8 without changing its combat math or targeting
 overlay. The planner should be one stable, board-first workspace: selecting a
@@ -1713,7 +1749,9 @@ desktop/iPad screenshot review remains the final phase closure item.
 
 ---
 
-### Phase 11.8.2 — planner space efficiency, glyph timeline, and overlay placement [🟡 IMPLEMENTED / VISUAL REVIEW]
+### Phase 11.8.2 — planner space efficiency, glyph timeline, and overlay placement [✅ IMPLEMENTED / 2D FALLBACK ONLY]
+
+**As built (2026-12-30).** As for 11.8.1: this layout is now the 2D fallback.
 
 **Goal**: close the space and clarity gaps found in the 2026-07-19 desktop
 review of the Phase 11.8.1 build. The arena should genuinely reach the
@@ -1973,6 +2011,9 @@ device evidence belongs to Phases 12.1–12.2.
 
 ### Phase 12.1 — bounded v1 match-flow presentation polish [✅ IMPLEMENTED]
 
+**As built (2026-12-30).** A rematch, listed below as absent, was added in the v1
+release work.
+
 **Goal**: give the local v1 a coherent beginning, middle, and end before the
 release-candidate evidence pass. Polish only the non-planner match flow where
 the remaining Phase 13 backlog has clear v1 value: home/setup, waiting/movie,
@@ -2106,6 +2147,10 @@ candidate complete**; deployed v1 is Phase 12.5.
 
 ### Phase 12.5 — Cloudflare deployment [🟡 IMPLEMENTED / ACCEPTANCE OPEN]
 
+**As built (2026-12-30).** `worker/test/roomWorker.spec.ts` runs in CI and covers
+hibernation, presence, the play-on vote and rematch in a local workerd. The v1
+release work deployed nothing, so the deployed acceptance checks are open.
+
 **Goal**: deploy online FFA Survival using two independently deployed Workers:
 `roboarena` serves Next.js through OpenNext; `roboarena-rooms` routes WebSockets
 to one SQLite-backed `RoomObject` per room. The adapter exists; this does not
@@ -2143,7 +2188,7 @@ specific playtest defect is promoted into the v1 gate.
 - `server/handler.ts`, `server/rooms.ts` — shared protocol and authority.
 - `server/store.ts`, `server/sqlStorage.ts` — schema and DO SQLite adapter.
 - `worker/wrangler.jsonc` — room binding and SQLite class migration.
-- `wrangler.jsonc`, `scripts/deploy-site.mjs` — independent OpenNext deployment.
+- `wrangler.jsonc`, `scripts/release.mjs` — independent OpenNext deployment, released after the room service.
 
 **Remaining runtime and security acceptance**:
 
@@ -2228,8 +2273,21 @@ the turn movie as the place where a player learns the game.
 
 Still open: a check on a physical iPad, and an owner watch.
 
-**Note**: audio explicitly deferred per user direction. Existing intentional
-SVG/vector art is sufficient for the v1 gate.
+**Pulled forward (2026-12-30, v1 release, other streams)** [✅ DRAFT COMPLETE]:
+
+- A 3D planner with tactical views for danger, coverage and sight
+  (`src/renderer3d/`, `src/planner/intel/`).
+- Sound effects made in code, with mute and two volume levels (`src/audio/`).
+  The planner has no sound control yet.
+- A balance lab (`src/sim/`) and rules revision 6, the default for new rooms,
+  with the original's numbers kept as "Classic" (`docs/balance/tuned-rules.md`).
+
+Still open: Scan & Fire still starts at full weapon range, although the lab chose
+12 (`src/planner/firingHelpers.ts`).
+
+**As built (2026-12-30).** Audio was pulled into v1 (below), and the board and
+movie are three.js rather than SVG art, so the 11.7 art note above is out of
+date.
 
 **Graphics uplift — see `docs/graphics-plan.md`.** The visual half of this phase
 is planned in detail in its own document: tiered scope, standing constraints
@@ -2346,6 +2404,10 @@ deterministic replay for every configuration.
 ---
 
 ## 5. Art & animation plan
+
+**As built (2026-12-30).** The board and movie are three.js with GLB models
+(`public/assets/models/`). PixiJS draws only the 2D fallback. `/preview` is an
+atlas of all 24 maps.
 
 ### Style direction (locked: SVG vector)
 
@@ -2548,6 +2610,9 @@ For each arena (Rubble Two/Three at minimum for v1; Suburbs/Computer Town deferr
 
 ## 7. State management architecture
 
+**As built (2026-12-30).** Zustand is not used. State is React `useReducer` and
+component state, with drafts and seat tokens in `localStorage`.
+
 **Locked for v1: the durable server owns all shared room/match state. Zustand owns only
 client UI, local planner drafts, playback controls, settings, and connection
 snapshots.**
@@ -2604,6 +2669,11 @@ FirstTimeHint local key // (Phase 11.5) whether planner basics were dismissed
 
 ## 8. Routing & URL design
 
+**As built (2026-12-30).** The production routes are `/`, `/boot-camp`,
+`/preview`, `/movie/demo`, `/room/[code]` and `/match/[id]/{edit,movie,results}`.
+`/graphics-demo`, `/planner-concept` and `/movie/[id]` exist only under
+`next dev`. Other paths in the table below were not built.
+
 ### URL space
 
 | Path                      | Purpose                                          | Auth                         | Notes                                                |
@@ -2637,6 +2707,11 @@ FirstTimeHint local key // (Phase 11.5) whether planner basics were dismissed
 ---
 
 ## 9. Persistence model
+
+**As built (2026-12-30).** A room is stored as `storageFormat: 2`: one row for the
+room and one `match_turns` row per resolved turn (`server/roomCodec.ts`). The
+older service cannot read a room saved this way. Players can export an observed
+turn; there is no export of a whole replay.
 
 **v1 locked**: no accounts, but asynchronous rooms require durable storage.
 Use each room Durable Object's built-in SQLite for the deployed profile.
@@ -2840,6 +2915,10 @@ online FFA loop in place and avoid copying original scenario content or assets.
 ---
 
 ## 11. Error handling & resilience
+
+**As built (2026-12-30).** The error boundary is
+`src/components/match/MatchSectionBoundary.tsx` and reconnection lives in
+`src/lib/net/roomConnection.ts`.
 
 Scoped for friend-group internet play. Pragmatic failure handling, with room
 integrity and hidden-information boundaries treated as correctness requirements.
@@ -3141,22 +3220,24 @@ All movie durations below scale with playback speed (`speed` divides them), so
 | 3       | ✅ DRAFT COMPLETE                  | M      | Locked projectile/blast outcomes + deterministic presentation events                                                                                                 |
 | 4       | ✅ DRAFT COMPLETE                  | L      | Scan & Fire mode + ordinary visibility resolver (no Stealth)                                                                                                         |
 | 5       | ✅ DRAFT COMPLETE                  | S      | Replay format (serialize/deserialize/verify)                                                                                                                         |
-| 6       | ✅ DRAFT COMPLETE                  | M      | Next.js + PixiJS scaffold; static renderer; verified row-major Rubble import                                                                                         |
-| 7       | ✅ DRAFT COMPLETE                  | L      | Movie playback — deterministic snapshots, Pixi/GSAP effects, transport controls                                                                                      |
+| 6       | ✅ DRAFT COMPLETE                  | M      | Next.js scaffold and static renderer (PixiJS, now the 2D fallback); verified row-major arena import |
+| 7       | ✅ DRAFT COMPLETE                  | L      | Movie playback: deterministic snapshots and transport controls (Pixi/GSAP effects are now the 2D fallback) |
 | 8       | ✅ LOCALLY COMPLETE / DEPLOY MOVED | L      | Online room foundation and 2-4 player setup; former hosting work is redesigned in Phase 12.5                                                                         |
 | 9       | ✅ DRAFT COMPLETE                  | L      | Planner UI: movement / posture / scan, exact timeline, local draft recovery                                                                                          |
 | 10      | ✅ DRAFT COMPLETE                  | M      | Planner UI: firing dialogs (Aim & Fire, Scan & Fire), authorized score estimates, inclusive scan gate                                                                |
 | 11      | ✅ DRAFT COMPLETE                  | XL     | Authoritative online turn loop, private projections, reconnect/playback resume, results, canonical replay                                                            |
 | 11.5    | ✅ DRAFT COMPLETE                  | XL     | v1 Field Guide, contextual help, iPad touch input, onboarding, explanations, and replay inspection (§10, §12)                                                        |
-| 11.6    | 🟡 IN PROGRESS                     | L      | Three-/four-player online free-for-all hardening (automated coverage done; local four-session gate → Phase 12.2, deployed two-network repeat → 12.5)                 |
+| 11.6    | 🟡 IMPLEMENTED / GATE OPEN         | L      | Three-/four-player online free-for-all hardening (automated coverage done; played four-session gate → 12.2, deployed repeat → 12.5) |
 | 11.7    | ✅ DRAFT COMPLETE                  | S–M    | Planner polish: sprites, honest timeline, live coordinates, targeting heatmap, and Playback-parity pan/zoom                                                          |
-| 11.8    | 🟡 IN PROGRESS                     | M      | Targeting analysis + board-first planner shell implemented (rail, heatmap, wedge/rings, tooltip) and automated gates green; desktop visual/screenshot review remains |
-| 11.8.1  | 🟡 IMPLEMENTED / VISUAL REVIEW     | M      | Board-first icon timeline, circular scan control, conditional Missile weapon/ammo, shared 50-edit undo/redo, and full-width arena                                    |
-| 11.8.2  | 🟡 IMPLEMENTED / VISUAL REVIEW     | S–M    | Full-bleed fit-width arena, merged selector/summary band, glyph-only proportional timeline, in-place fire takeover, smart overlay label placement                    |
+| 11.8    | ✅ IMPLEMENTED / UI SUPERSEDED     | M      | Targeting analysis; the 3D planner replaced the board shell and rail |
+| 11.8.1  | ✅ 2D FALLBACK ONLY                | M      | Board-first icon timeline, circular scan control, shared 50-edit undo/redo |
+| 11.8.2  | ✅ 2D FALLBACK ONLY                | S–M    | Full-bleed arena, glyph-only proportional timeline, overlay label placement |
 | 12      | ✅ IMPLEMENTED                     | L      | Local resilience, projection validation, recovery UI, support ids, and idempotency/trust-boundary coverage                                                           |
-| 12.1    | ✅ IMPLEMENTED                     | S–M    | Bounded v1 presentation polish for home/setup, match-flow context, authorized movie handoff, and Final Ceremony/results                                              |
+| 12.1    | ✅ IMPLEMENTED                     | S–M    | Bounded v1 presentation polish for home/setup, match-flow context, authorized movie handoff, and Final Ceremony/results |
+| 12.1.1  | ✅ IMPLEMENTED / IPAD CHECK OPEN   | S      | Planner space, plain rules and starting facing |
 | 12.2    | ⬜ MANUAL GATE                     | S      | Automated preflight plus local visual, four-session, restart, desktop, and physical-iPad release-candidate evidence                                                  |
-| 12.5    | 🟡 IMPLEMENTED / ACCEPTANCE OPEN              | XL     | Cloudflare adapter implemented; runtime recovery, security, and real-network acceptance open                                                     |
+| 12.5    | 🟡 IMPLEMENTED / ACCEPTANCE OPEN   | XL     | Cloudflare adapter implemented; runtime recovery, security, and real-network acceptance open |
+| v1 push | ✅ BUILT / ACCEPTANCE OPEN         | XL     | Long matches, play-on vote, seat moves, rematch, 3D tactical planner, movie, sound, balance and release safety |
 | 13      | ⏸ POST-v1                          | L      | Core-battle polish, art refinement, usability enhancements, and expanded performance work                                                                            |
 | 13.5    | ⏸ POST-v1 CORE BATTLE              | L      | Online alliance and shared-Side modes on separate devices                                                                                                            |
 | 14      | ⏸ POST-MAIN-GAME                   | L      | Stealth class gameplay, visibility, Scan & Fire interactions, setup, and tests                                                                                       |
