@@ -56,7 +56,13 @@ export interface TurnRecap {
   readonly destroyed: readonly string[];
   readonly lost: readonly string[];
   readonly robots: readonly RobotLine[];
-  readonly newContacts: readonly { readonly name: string; readonly stillSeen: boolean }[];
+  /** Robots met for the first time this turn, by whether they were still seen at its end. */
+  readonly newContacts: {
+    readonly count: number;
+    readonly inSight: string;
+    readonly outOfSight: string;
+    readonly destroyed: string;
+  };
   readonly moments: readonly Moment[];
   readonly misses: readonly MissGroup[];
 }
@@ -223,7 +229,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
         : friendly && parts.length === 1 && itself
           ? `${by} ${killed.length > 0 ? "destroyed" : "hurt"} itself`
           : friendly && killed.length === 0
-            ? `${by} caught its own side`
+            ? `${by} caught ${lead.attackers.length > 1 ? "their" : "its"} own side`
             : killed.length > 0
               ? `${by} destroyed ${names(killed)}`
               : `${by} hit ${names(parts)}`,
@@ -381,6 +387,23 @@ const headlineFor = (input: {
   return "A quiet turn: no fighting that your robots could see.";
 };
 
+/** "Burst missed Moss Unit R3 4 of 5 times (44% chance)". */
+export const missTitle = (group: MissGroup): string => {
+  const chance =
+    group.explanation.chancePercent === undefined
+      ? ""
+      : ` (${group.explanation.chancePercent}% chance)`;
+  if (group.targetName === null)
+    return `${group.robotName}: ${plural(group.missed, "shot")} hit nobody`;
+  const times =
+    group.fired === 1
+      ? ""
+      : group.missed === group.fired
+        ? ` ${group.fired} times out of ${group.fired}`
+        : ` ${group.missed} times out of ${group.fired}`;
+  return `${group.robotName} missed ${group.targetName}${times}${chance}`;
+};
+
 export const buildRecap = (story: TurnStory): TurnRecap => {
   const { roster, timeline, viewerTeamId } = story;
   const team = story.initialState.teams.find((candidate) => candidate.id === viewerTeamId);
@@ -447,10 +470,21 @@ export const buildRecap = (story: TurnStory): TurnRecap => {
     destroyed,
     lost,
     robots,
-    newContacts: contactIds.map((id) => ({
-      name: nameOf(roster, id),
-      stillSeen: final[id] !== undefined,
-    })),
+    newContacts: {
+      count: contactIds.length,
+      inSight: sayRobots(
+        roster,
+        contactIds.filter((id) => final[id]?.destroyed === false),
+      ),
+      outOfSight: sayRobots(
+        roster,
+        contactIds.filter((id) => final[id] === undefined),
+      ),
+      destroyed: sayRobots(
+        roster,
+        contactIds.filter((id) => final[id]?.destroyed === true),
+      ),
+    },
     moments: buildMoments(story),
     misses: buildMisses(story),
   };

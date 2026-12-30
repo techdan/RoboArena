@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { shotStory } from "./__fixtures__/shots";
 import { watchedTurns, type WatchedTurn } from "./__fixtures__/turns";
-import { buildRecap } from "./recap";
+import { buildRecap, missTitle } from "./recap";
 import { buildTurnStory } from "./turnStory";
 
 let turns: readonly WatchedTurn[] = [];
@@ -104,5 +104,50 @@ describe("turn recap", () => {
       misses: [],
       headline: "A quiet turn: no fighting that your robots could see.",
     });
+  });
+
+  it("does not call a wreck a contact that is still in sight", () => {
+    let wrecks = 0;
+    for (const { label, story } of turns) {
+      const { newContacts } = buildRecap(story);
+      const final = story.timeline.snapshots.at(-1)?.robots ?? {};
+      const start = story.timeline.snapshots[0]?.robots ?? {};
+      const down = [...story.roster.values()].filter(
+        (robot) =>
+          !robot.own &&
+          start[robot.id] === undefined &&
+          final[robot.id]?.destroyed === true &&
+          story.contacts.some(
+            (contact) => contact.robotId === robot.id && contact.kind === "spotted",
+          ),
+      );
+      wrecks += down.length;
+      expect(newContacts.destroyed === "", `${label}: ${newContacts.destroyed}`).toBe(
+        down.length === 0,
+      );
+      const alive = [...story.roster.values()].filter(
+        (robot) => final[robot.id]?.destroyed === false && !robot.own,
+      );
+      if (alive.length === 0) expect(newContacts.inSight, label).toBe("");
+    }
+    expect(wrecks).toBeGreaterThan(0);
+  });
+
+  it("titles a group of misses in plain words", () => {
+    const group = {
+      robotName: "Burst",
+      targetName: "Moss Unit R3",
+      missed: 4,
+      fired: 5,
+      explanation: { chancePercent: 44 },
+    } as Parameters<typeof missTitle>[0];
+    expect(missTitle(group)).toBe("Burst missed Moss Unit R3 4 times out of 5 (44% chance)");
+    expect(missTitle({ ...group, missed: 5 })).toBe(
+      "Burst missed Moss Unit R3 5 times out of 5 (44% chance)",
+    );
+    expect(missTitle({ ...group, missed: 1, fired: 1 })).toBe(
+      "Burst missed Moss Unit R3 (44% chance)",
+    );
+    expect(missTitle({ ...group, targetName: null, missed: 1 })).toBe("Burst: 1 shot hit nobody");
   });
 });
