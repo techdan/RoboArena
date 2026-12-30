@@ -1,7 +1,7 @@
-/** For tests: an engine that only keeps notes, with a clock moved by hand. */
+/** For tests: an engine and a picture that only keep notes, on clocks moved by hand. */
 
 import type { SoundCue } from "../cues";
-import type { PlayRequest, SoundOutput } from "../soundtrack";
+import type { Picture, PlayRequest, SoundOutput, Soundtrack } from "../soundtrack";
 
 export interface Played extends PlayRequest {
   stoppedAt: number | null;
@@ -9,6 +9,7 @@ export interface Played extends PlayRequest {
 
 export const createNotebook = (length = 0.4) => {
   let time = 100;
+  let shown = 0;
   const played: Played[] = [];
   const output: SoundOutput = {
     now: () => time,
@@ -24,13 +25,29 @@ export const createNotebook = (length = 0.4) => {
       };
     },
   };
+  const picture: Picture = {
+    clock: () => shown,
+    placeOf: (tile) => ({ pan: tile.x / 10, nearness: 0.5 }),
+  };
   return {
     output,
+    picture,
     played,
-    wait: (seconds: number) => {
-      time += seconds;
-    },
     now: () => time,
+    /** Moves both clocks on; `pace` is how fast the picture's runs, 0 while it is stuck. */
+    wait: (seconds: number, pace = 1) => {
+      time += seconds;
+      shown += seconds * pace;
+    },
+    /** The same in small steps, with the soundtrack checking what is due as it does live. */
+    run: (track: Soundtrack, seconds: number, pace = 1) => {
+      const step = 0.01;
+      for (let left = seconds; left > 1e-9; left -= step) {
+        time += step;
+        shown += step * pace;
+        track.advance();
+      }
+    },
     /** Sounds that were allowed to begin. */
     heard: () =>
       played.filter(

@@ -3,6 +3,9 @@
 import type { MovieFeed } from "../renderer/movieFeed";
 import type { Soundtrack } from "./soundtrack";
 
+/** Well inside the soundtrack's look-ahead, so one late timer does no harm. */
+const CHECK_MS = 25;
+
 /**
  * Plays `track` along with `feed` until the returned function is called.
  *
@@ -11,8 +14,13 @@ import type { Soundtrack } from "./soundtrack";
  * as "time". It plays again if the viewer pauses and starts there: the picture
  * drops the robots in again too.
  */
-export const followMovie = (feed: MovieFeed, track: Soundtrack, firstTick: number): (() => void) =>
-  feed.subscribe((message) => {
+export const followMovie = (
+  feed: MovieFeed,
+  track: Soundtrack,
+  firstTick: number,
+): (() => void) => {
+  const timer = setInterval(() => track.advance(), CHECK_MS);
+  const unsubscribe = feed.subscribe((message) => {
     if (message.type !== "state") return;
     const { change, state } = message;
     switch (change) {
@@ -37,3 +45,9 @@ export const followMovie = (feed: MovieFeed, track: Soundtrack, firstTick: numbe
         break;
     }
   });
+  return () => {
+    clearInterval(timer);
+    unsubscribe();
+    track.cut();
+  };
+};

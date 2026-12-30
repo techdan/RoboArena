@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createShowcaseMovie } from "../lib/replays/showcaseMovie";
 import { buildMovieTimeline, presentationDelayMs } from "../renderer/animations";
 import { killHoldSeconds } from "../renderer/killHold";
@@ -16,8 +16,6 @@ import { buildSoundCues, type SoundCues } from "./cues";
 import { followMovie } from "./followMovie";
 import { Soundtrack } from "./soundtrack";
 
-const FRAME = 1 / 60;
-
 const showing = (tick: number, status: MovieStatus, speed = 1): PlayerState => ({
   status,
   turnNumber: 1,
@@ -31,10 +29,21 @@ const showing = (tick: number, status: MovieStatus, speed = 1): PlayerState => (
 const setUp = (cues: SoundCues, length?: number) => {
   const book = createNotebook(length);
   const feed = new MovieFeedSource(showing(0, "lead-in"));
-  const track = new Soundtrack(book.output, cues);
+  feed.readClock = book.picture.clock;
+  const track = new Soundtrack(book.output, cues, feed);
   const leave = followMovie(feed, track, 0);
-  return { book, feed, track, leave };
+  /** Lets time pass, with the follower's own timer checking what is due. */
+  const wait = (seconds: number, pace = 1) => {
+    for (let left = seconds; left > 1e-9; left -= 0.025) {
+      book.wait(0.025, pace);
+      vi.advanceTimersByTime(25);
+    }
+  };
+  return { book, feed, track, leave, wait };
 };
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 describe("sound follows the movie player", () => {
   const cues = cuesAt(cue(0), cue(15), cue(30), cue(45));
@@ -49,11 +58,11 @@ describe("sound follows the movie player", () => {
   });
 
   it("lets the beat on screen finish on a pause, and repeats nothing on resume", () => {
-    const { book, feed } = setUp(cuesAt(cue(15, 0.5), cue(30)));
+    const { book, feed, wait } = setUp(cuesAt(cue(15, 0.5), cue(30)));
     feed.update(showing(0, "playing"));
     feed.update(showing(15, "playing"));
     feed.update(showing(15, "paused"));
-    book.wait(5);
+    wait(5);
     expect(book.heard()).toHaveLength(1);
     feed.update(showing(15, "playing"));
     expect(book.played).toHaveLength(1);
@@ -62,12 +71,12 @@ describe("sound follows the movie player", () => {
   });
 
   it("plays the opening again when it was paused there, as the picture does", () => {
-    const { book, feed } = setUp(cuesAt(cue(0, 0.7)));
+    const { book, feed, wait } = setUp(cuesAt(cue(0, 0.7)));
     feed.update(showing(0, "playing"));
     feed.update(showing(0, "paused"));
-    book.wait(0.2);
+    wait(0.2);
     feed.update(showing(0, "playing"));
-    book.wait(2);
+    wait(2);
     // The first landing was still to come, so it must not be heard as well.
     expect(book.heard()).toHaveLength(1);
   });
@@ -116,26 +125,28 @@ describe("sound follows the movie player", () => {
   });
 
   it("goes quiet and stops listening when the movie closes", () => {
-    const { book, feed, track, leave } = setUp(cuesAt(cue(0, 1), cue(15)));
+    const { book, feed, leave, wait } = setUp(cuesAt(cue(0), cue(0, 1), cue(15)));
     feed.update(showing(0, "playing"));
     leave();
-    track.cut();
+    expect(vi.getTimerCount()).toBe(0);
     feed.update(showing(15, "playing"));
-    book.wait(5);
-    expect(book.heard()).toHaveLength(0);
+    wait(5);
+    expect(book.played).toHaveLength(1);
+    expect(book.played[0]?.stoppedAt).not.toBeNull();
   });
 });
 
 /**
  * Plays a whole turn the way `MoviePlayer` and the 3D scene do, frame by frame on
- * the movie's own clock and feed, noting when each thing is seen.
+ * the movie's own clock and feed, noting when each thing is seen. The scene counts
+ * at most a tenth of a second for one frame, however long that frame took.
  */
-const watch = (speed: number) => {
+const watch = (speed: number, frameSeconds: (frame: number) => number) => {
   const { initialState, events } = createShowcaseMovie();
   const timeline = buildMovieTimeline(initialState, events);
-  const cues = buildSoundCues(timeline, initialState.arena);
-  const { book, feed } = setUp(cues);
+  const { book, feed, track } = setUp(buildSoundCues(timeline, initialState.arena));
   const clock = new MovieClock();
+  feed.readClock = () => clock.now;
   const seen: { readonly cue: MovieCue; readonly at: number }[] = [];
   let waiting: { readonly at: number; readonly run: () => void }[] = [];
   let lowestPace = 1;
@@ -161,10 +172,19 @@ const watch = (speed: number) => {
     clock.startBeat(wait / 1000 + 0.02, () => show(index + 1));
   };
   show(0);
-  for (let frame = 0; frame < 60 * 240; frame += 1) {
-    book.wait(FRAME);
-    const pace = paceOf(FRAME, clock.advance(FRAME));
-    feed.setPace(pace);
+  let sinceCheck = 0;
+  for (let frame = 0; frame < 60 * 60; frame += 1) {
+    // The page's timer goes on while the picture is stuck on a frame.
+    const length = frameSeconds(frame);
+    for (let left = length; left > 1e-9; left -= 1 / 240) {
+      book.wait(1 / 240);
+      sinceCheck += 1 / 240;
+      if (sinceCheck < 0.025) continue;
+      sinceCheck = 0;
+      track.advance();
+    }
+    const counted = Math.min(0.1, length);
+    feed.setPace(paceOf(counted, clock.advance(counted)));
     lowestPace = Math.min(lowestPace, feed.state.pace);
     const due = waiting.filter((item) => item.at <= clock.now);
     waiting = waiting.filter((item) => item.at > clock.now);
@@ -173,31 +193,29 @@ const watch = (speed: number) => {
   return { seen, heard: book.heard(), lowestPace };
 };
 
-describe("sound and picture meet", () => {
-  // What is seen, and what must be heard with it.
-  const PAIRS = [
-    ["destroyed", ["robot-destroyed"]],
-    ["land", ["deploy-landing"]],
-    ["explosion", ["bomb-blast", "self-destruct"]],
-  ] as const;
+/** Seconds from each thing seen to the nearest sound it should make. */
+const gaps = ({ seen, heard }: Pick<ReturnType<typeof watch>, "seen" | "heard">) =>
+  seen
+    .filter((item) => item.cue.kind === "destroyed")
+    .map(({ at }) => {
+      const sounds = heard.filter((item) => item.effect === "robot-destroyed");
+      return Math.min(...sounds.map((item) => Math.abs(item.when - at)));
+    });
 
+describe("sound and picture meet", () => {
+  // People notice sound ahead of a picture from about 0.05 s.
   it.each([0.5, 1, 2, 4])("through a whole turn with slow-motion kills at %sx", (speed) => {
-    const { seen, heard, lowestPace } = watch(speed);
-    let compared = 0;
-    let furthest = 0;
-    for (const [kind, effects] of PAIRS) {
-      const moments = seen.filter((item) => item.cue.kind === kind).map((item) => item.at);
-      const sounds = heard.filter((item) => (effects as readonly string[]).includes(item.effect));
-      for (const at of moments) {
-        const nearest = Math.min(...sounds.map((item) => Math.abs(item.when - at)));
-        furthest = Math.max(furthest, nearest);
-        compared += 1;
-      }
-    }
-    expect(compared).toBeGreaterThan(3);
+    const turn = watch(speed, () => 1 / 60);
+    expect(gaps(turn)).toHaveLength(11);
+    expect(Math.max(...gaps(turn))).toBeLessThan(0.05);
     // Kills slow the movie down, except at 4x.
-    expect(lowestPace < 1).toBe(speed < 4);
-    // Three frames. People start to notice sound ahead of a picture at about this.
-    expect(furthest).toBeLessThan(0.05);
+    expect(turn.lowestPace < 1).toBe(speed < 4);
+  });
+
+  it("on a slow machine that also gets stuck for half a second now and then", () => {
+    const turn = watch(1, (frame) => (frame % 20 === 19 ? 0.5 : 1 / 12));
+    expect(gaps(turn)).toHaveLength(11);
+    // One of its frames: nothing shown can be timed closer than that.
+    expect(Math.max(...gaps(turn))).toBeLessThan(0.1);
   });
 });

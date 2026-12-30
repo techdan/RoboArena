@@ -63,11 +63,7 @@ export const useMovieSound = (feed: MovieFeed, timeline: MovieTimeline, arena: A
   useSoundReady();
   const cues = useMemo(() => buildSoundCues(timeline, arena), [timeline, arena]);
   useEffect(() => {
-    const track = new Soundtrack(soundEngine(), cues, (tile) => feed.placeOf(tile));
-    const stopFollowing = followMovie(feed, track, timeline.ticks[0] ?? 0);
-    return () => {
-      stopFollowing();
-      track.cut();
-    };
+    const track = new Soundtrack(soundEngine(), cues, feed);
+    return followMovie(feed, track, timeline.ticks[0] ?? 0);
   }, [cues, feed, timeline]);
 };
