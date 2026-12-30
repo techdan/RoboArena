@@ -7,14 +7,9 @@
  * path stop and flight time.
  */
 
-import {
-  EXPLOSIVE_LOW_WALL_PASS_THRESHOLDS,
-  EXPLOSIVE_PATH_MINIMUM,
-  EXPLOSIVE_SCATTER_JITTER,
-  GRENADE_FLIGHT,
-  MISSILE_FLIGHT,
-} from "./constants.js";
+import { EXPLOSIVE_PATH_MINIMUM } from "./constants.js";
 import { floorEuclideanDistance, isWithinFrontArc } from "./geometry.js";
+import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset.js";
 import type { Arena, Heading, TileCoord } from "./types.js";
 
 /** One draw from the game RNG stream; only the low bits are used. */
@@ -54,7 +49,10 @@ export const takeDueImpacts = <Impact extends QueuedImpact>(
   return queue.splice(0, count);
 };
 
-const jitter = (index: number): number => EXPLOSIVE_SCATTER_JITTER[index]!;
+const jitterFrom =
+  (rules: Ruleset) =>
+  (index: number): number =>
+    rules.explosives.scatterJitter[index]!;
 
 /** Shared scatter inputs: the shooter, its heading and the point it throws at. */
 export interface ScatterInput {
@@ -63,6 +61,7 @@ export interface ScatterInput {
   /** The aim tile (Aim & Fire) or the acquired robot's occupied tile (Scan & Fire). */
   readonly target: TileCoord;
   readonly draw: DrawRandom;
+  readonly rules?: Ruleset;
 }
 
 /**
@@ -73,18 +72,26 @@ export interface ScatterInput {
  * the jitter moves the point by up to 2 tiles; the division truncates toward
  * zero like the original `idiv`.
  */
-export const scatterGrenade = ({ shooter, heading, target, draw }: ScatterInput): TileCoord => {
+export const scatterGrenade = ({
+  shooter,
+  heading,
+  target,
+  draw,
+  rules = ORIGINAL_RULES,
+}: ScatterInput): TileCoord => {
+  const jitter = jitterFrom(rules);
+  const { exactDistance, nearDistance, midDistance } = rules.explosives.grenade;
   const d = floorEuclideanDistance(shooter, target);
   const inArc = isWithinFrontArc(shooter, heading, target);
   let factor = 16;
   let ox = 0;
   let oy = 0;
-  if (inArc && d <= 4) {
+  if (inArc && d <= exactDistance) {
     // No draws: the shell goes exactly where it was aimed.
-  } else if (inArc && d <= 8) {
+  } else if (inArc && d <= nearDistance) {
     ox = jitter(draw() & 3);
     oy = jitter(draw() & 3);
-  } else if (d <= 12) {
+  } else if (d <= midDistance) {
     factor = 13 + (draw() & 7);
     const mask = inArc ? 7 : 3;
     ox = jitter(draw() & mask);
@@ -103,11 +110,19 @@ export const scatterGrenade = ({ shooter, heading, target, draw }: ScatterInput)
 };
 
 /** Missile scatter, seg6:0x3BA6: a jitter around the target point, no range factor. */
-export const scatterMissile = ({ shooter, heading, target, draw }: ScatterInput): TileCoord => {
+export const scatterMissile = ({
+  shooter,
+  heading,
+  target,
+  draw,
+  rules = ORIGINAL_RULES,
+}: ScatterInput): TileCoord => {
+  const jitter = jitterFrom(rules);
+  const { exactDistance, offArcNearDistance } = rules.explosives.missile;
   const d = floorEuclideanDistance(shooter, target);
   const inArc = isWithinFrontArc(shooter, heading, target);
-  if (inArc && d <= 12) return target;
-  const mask = inArc || d <= 8 ? 3 : 7;
+  if (inArc && d <= exactDistance) return target;
+  const mask = inArc || d <= offArcNearDistance ? 3 : 7;
   const ox = jitter(draw() & mask);
   const oy = jitter(draw() & mask);
   return { x: target.x + ox, y: target.y + oy };
@@ -144,9 +159,6 @@ export const explosivePathTiles = (from: TileCoord, to: TileCoord): TileCoord[] 
   return tiles;
 };
 
-const lowWallPassThreshold = (pathIndex: number): number =>
-  EXPLOSIVE_LOW_WALL_PASS_THRESHOLDS.find((row) => pathIndex <= row.maxPathIndex)!.threshold;
-
 /**
  * One path-stop attempt, seg87:0x2B77. The target is clamped into the arena,
  * the path is cut before its first Wall (seg87:0x2901 mode 2), and each Low
@@ -158,8 +170,10 @@ export const explosivePathAttempt = (input: {
   readonly from: TileCoord;
   readonly to: TileCoord;
   readonly draw: DrawRandom;
+  readonly rules?: Ruleset;
 }): { readonly ok: boolean; readonly landing: TileCoord } => {
   const { arena, from, draw } = input;
+  const { lowWallPass } = (input.rules ?? ORIGINAL_RULES).explosives;
   const to = {
     x: Math.max(0, Math.min(arena.width - 1, input.to.x)),
     y: Math.max(0, Math.min(arena.height - 1, input.to.y)),
@@ -170,7 +184,7 @@ export const explosivePathAttempt = (input: {
   for (const [index, tile] of explosivePathTiles(from, to).entries()) {
     const terrain = arena.tiles[tile.y]?.[tile.x]?.terrain;
     if (terrain === undefined || terrain === "wall" || terrain === "outer-wall") break;
-    if (terrain === "low-wall" && (draw() & 0xff) >= lowWallPassThreshold(index)) break;
+    if (terrain === "low-wall" && (draw() & 0xff) >= tableAt(lowWallPass, index)) break;
     landing = tile;
     passed += 1;
   }
@@ -192,6 +206,7 @@ export const explosiveLanding = (input: {
   readonly scattered: TileCoord;
   readonly aim: TileCoord;
   readonly draw: DrawRandom;
+  readonly rules?: Ruleset;
 }): TileCoord => {
   const first = explosivePathAttempt({ ...input, to: input.scattered });
   if (first.ok) return first.landing;
@@ -203,9 +218,11 @@ export const explosiveFlightTicks = (
   weapon: "grenade-launcher" | "missile-launcher",
   from: TileCoord,
   landing: TileCoord,
+  rules: Ruleset = ORIGINAL_RULES,
 ): number => {
   const d = floorEuclideanDistance(from, landing);
+  const { grenade, missile } = rules.explosives;
   return weapon === "grenade-launcher"
-    ? GRENADE_FLIGHT.ticksPerTile * d + GRENADE_FLIGHT.baseTicks
-    : MISSILE_FLIGHT.ticksPerTwoTiles * (d >> 1) + MISSILE_FLIGHT.baseTicks;
+    ? grenade.flightTicksPerTile * d + grenade.flightBaseTicks
+    : missile.flightTicksPerTwoTiles * (d >> 1) + missile.flightBaseTicks;
 };

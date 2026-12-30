@@ -5,9 +5,11 @@
  * are binary-confirmed (RE §5/§7/§19).
  */
 
-import { WEAPON_MAX_RANGE, WEAPON_TIMING } from "./constants.js";
+// No `.js` on runtime imports: `ruleset.ts` brings this module into the browser
+// bundle, where Next.js cannot resolve them.
+import { WEAPON_MAX_RANGE, WEAPON_TIMING } from "./constants";
 import type { RobotClass, RobotDefinition, WeaponDefinition, WeaponId } from "./types.js";
-import { ROBOT_CATALOG_DATA, WEAPON_CATALOG_DATA } from "./catalogData.js";
+import { ROBOT_CATALOG_DATA, WEAPON_CATALOG_DATA } from "./catalogData";
 
 export const WEAPONS: Readonly<Record<WeaponId, WeaponDefinition>> = {
   rifle: {
