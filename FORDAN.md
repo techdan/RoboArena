@@ -213,6 +213,7 @@ The full evidence is in [`docs/balance/tuned-rules.md`](docs/balance/tuned-rules
 | Windows called a port free while something was using it              | One bind on "all addresses" succeeds beside a server on `127.0.0.1`   | Ask the exact question you mean.                       |
 | A deploy would have uploaded local art review images                 | The build copies all of `public/`, including files git ignores        | What git ignores, a deploy may not.                    |
 | The home page announced "Turn 4" when the unwatched movie was Turn 3 | A room's status reported the turn being planned                       | Name the thing the player will actually open.          |
+| After a restart mid-turn, the home page said "locked" for good       | Only the match page finished a turn left half done                    | Test a real kill: a thrown error still tidies up.      |
 
 ## Pitfalls, so future you does not step in them
 
