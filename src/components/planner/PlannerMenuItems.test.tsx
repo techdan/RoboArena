@@ -48,6 +48,25 @@ describe("the planner menu", () => {
     }
   });
 
+  it("sets the status lines apart from what can be pressed", () => {
+    const html = markup({ extras: extra, onReplayCoach: vi.fn(), onResign: vi.fn() });
+    const status = /<div class="planner-menu-status".*?<\/div>/s.exec(html)?.[0] ?? "";
+    for (const line of ["Room ABC123", "RoboArena rules", "Seat verified", "Saved locally"])
+      expect(status).toContain(line);
+    expect(status).not.toMatch(/<(a|button)\b/);
+    expect(html).not.toMatch(/<a\b/);
+  });
+
+  it("keeps every action together, with Resign last", () => {
+    const html = markup({ extras: extra, onReplayCoach: vi.fn(), onResign: vi.fn() });
+    const actions = html.slice(html.indexOf("planner-menu-actions"));
+    const order = ["Field Guide", "First turn guide", "Use on another device", "Resign"].map(
+      (label) => actions.indexOf(label),
+    );
+    expect(order.every((at) => at > -1)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
   it("offers the 3D-only items only where the 3D board asks for them", () => {
     expect(markup()).not.toContain("First turn guide");
     expect(markup({ onReplayCoach: vi.fn() })).toContain("First turn guide");

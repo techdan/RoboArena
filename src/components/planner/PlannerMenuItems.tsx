@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { type ReactNode } from "react";
 import { CloudOff, GraduationCap, Save, Scale, ShieldCheck } from "lucide-react";
 import { RULES_DETAILS } from "../../lib/setup/rulesChoice";
@@ -33,36 +32,39 @@ export function PlannerMenuItems({
 }: PlannerMenuItemsProps) {
   return (
     <>
+      {/* What this match is, as plain text: nothing here can be pressed. */}
+      <div className="planner-menu-status" role="group" aria-label="This match">
+        <span>Room {roomCode}</span>
+        <span>
+          <Scale size={14} aria-hidden="true" /> {RULES_DETAILS[rules].name} rules
+        </span>
+        <span>
+          <ShieldCheck size={14} aria-hidden="true" /> Seat verified
+        </span>
+        <span role="status" aria-live="polite" data-alert={savedLocally ? undefined : "true"}>
+          {savedLocally ? (
+            <Save size={14} aria-hidden="true" />
+          ) : (
+            <CloudOff size={14} aria-hidden="true" />
+          )}
+          {savedLocally ? "Saved locally" : "Memory only — storage unavailable"}
+        </span>
+      </div>
       {onReplayCoach === undefined ? null : <GraphicsQualityControl />}
       <div className="sound-row">
         <span>Sound</span>
         <SoundControl />
       </div>
-      <FieldGuideButton />
-      {onReplayCoach === undefined ? null : (
-        <button type="button" className="planner-menu-item cursor-pointer" onClick={onReplayCoach}>
-          <GraduationCap size={14} aria-hidden="true" /> First turn guide
-        </button>
-      )}
-      <Link className="planner-menu-item" href={`/room/${roomCode}`}>
-        Room {roomCode}
-      </Link>
-      <span className="planner-menu-item">
-        <Scale size={14} aria-hidden="true" /> {RULES_DETAILS[rules].name} rules
-      </span>
-      <span className="planner-menu-item">
-        <ShieldCheck size={14} aria-hidden="true" /> Seat verified
-      </span>
-      <span className="planner-menu-item" role="status" aria-live="polite">
-        {savedLocally ? (
-          <Save size={14} aria-hidden="true" />
-        ) : (
-          <CloudOff size={14} aria-hidden="true" />
+      <div className="planner-menu-actions">
+        <FieldGuideButton />
+        {onReplayCoach === undefined ? null : (
+          <button type="button" className="site-button" onClick={onReplayCoach}>
+            <GraduationCap size={15} aria-hidden="true" /> First turn guide
+          </button>
         )}
-        {savedLocally ? "Saved locally" : "Memory only — storage unavailable"}
-      </span>
-      {extras}
-      {onResign === undefined ? null : <ResignControl onResign={onResign} disabled={syncing} />}
+        {extras}
+        {onResign === undefined ? null : <ResignControl onResign={onResign} disabled={syncing} />}
+      </div>
     </>
   );
 }

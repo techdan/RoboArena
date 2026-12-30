@@ -439,33 +439,52 @@ canvas {
   background: var(--site-deck);
   box-shadow: 0 18px 50px rgb(0 0 0 / 55%);
 }
-.planner-menu-dropdown > * {
-  justify-content: flex-start;
+/* What this match is: plain text, set apart from what can be pressed. */
+.planner-menu-status {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 0.4rem 1rem;
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  padding: 0.2rem 0.35rem 0.65rem;
+  color: var(--site-ink-2);
+  font-size: 0.8125rem;
 }
-.planner-menu-item {
+.planner-menu-status span {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  border: 1px solid rgb(255 255 255 / 8%);
-  border-radius: 0.55rem;
-  padding: 0.5rem 0.65rem;
-  color: rgb(255 255 255 / 58%);
-  background: rgb(255 255 255 / 3%);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  text-decoration: none;
 }
-a.planner-menu-item,
-button.planner-menu-item {
+.planner-menu-status [data-alert="true"] {
+  grid-column: 1 / -1;
+  color: var(--site-danger-ink);
+}
+/* One look for every action, whichever part of the game it comes from. */
+.planner-menu-actions {
+  display: grid;
+  gap: 0.45rem;
+}
+.planner-menu-actions > :is(.site-button, .planner-menu-item) {
+  display: flex;
   min-height: 44px;
-  cursor: pointer;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 1px solid rgb(255 255 255 / 11%);
+  border-radius: 10px;
+  padding: 0 0.8rem;
   color: var(--site-ink);
+  background: rgb(255 255 255 / 3%);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1;
 }
-a.planner-menu-item:hover,
-a.planner-menu-item:focus-visible,
-button.planner-menu-item:hover,
-button.planner-menu-item:focus-visible {
-  border-color: rgb(238 242 248 / 45%);
+.planner-menu-actions > :is(.site-button, .planner-menu-item):hover {
+  border-color: rgb(255 255 255 / 24%);
+}
+.planner-menu-actions > .site-button[data-variant="danger"] {
+  border-color: rgb(255 138 122 / 35%);
+  color: var(--site-danger-ink);
+  background: rgb(255 138 122 / 7%);
 }
 .planner-timeline {
   position: relative;
@@ -2499,7 +2518,7 @@ button.planner-menu-item:focus-visible {
   letter-spacing: 0.1em;
 }
 /* Buttons over the board need a ground of their own to stay readable. */
-.tactical-bar .site-button:not([data-variant="go"]) {
+.tactical-bar .site-button:not([data-variant="go"], .planner-menu-dropdown *) {
   background: rgb(11 17 28 / 82%);
 }
 .tactical-bar-actions {
