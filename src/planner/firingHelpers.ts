@@ -1,14 +1,6 @@
 /** Phase 10 authorized firing previews. These helpers never consume RNG or full enemy state. */
 
-import {
-  COVER_CLASS_BULLET_DAMAGE_ADJUST,
-  COVER_CLASS_HIT_SCORE,
-  fireControlAccuracyAdjustment,
-  LIVE_FIRE_HIT_THRESHOLDS,
-  WEAPON_MAX_RANGE,
-  WEAPON_TIMING,
-} from "../engine/constants";
-import { WEAPON_CATALOG_DATA } from "../engine/catalogData";
+import { WEAPON_MAX_RANGE, WEAPON_TIMING } from "../engine/constants";
 import {
   floorEuclideanDistance as floorDistance,
   isWithinFrontArc,
@@ -20,10 +12,10 @@ import {
 import {
   calculateDirectDamageRangeFromFactors,
   calculateLiveFireBreakdownFromFactors,
-  distanceScoreAdjustment,
   type DirectDamageRange,
   type LiveFireScoreBreakdown,
 } from "../engine/liveFireMath";
+import { ORIGINAL_RULES, tableAt, type Ruleset } from "../engine/ruleset";
 import type {
   AccuracyTier,
   Arena,
@@ -169,6 +161,7 @@ const coverAt = (
   from: TileCoord,
   to: TileCoord,
   posture: Posture,
+  rules: Ruleset,
 ): Pick<HitEstimate, "coverClass" | "coverSource"> => {
   if (from.x === to.x && from.y === to.y) return { coverClass: 4, coverSource: "none" };
   const samples = targetCoverSamples(from, to);
@@ -186,22 +179,13 @@ const coverAt = (
           : adjacentTerrains.includes("bush")
             ? "adjacent-bush"
             : "none";
-  const coverClass =
+  const coverKind =
     coverSource === "target-low-wall" || coverSource === "adjacent-low-wall"
-      ? posture === "upright"
-        ? 3
-        : posture === "ducking"
-          ? 2
-          : 1
-      : coverSource === "target-bush" || coverSource === "adjacent-bush"
-        ? posture === "upright"
-          ? 4
-          : posture === "ducking"
-            ? 3
-            : 2
-        : posture === "crouching"
-          ? 3
-          : 4;
+      ? "lowWall"
+      : coverSource === "none"
+        ? "open"
+        : "bush";
+  const coverClass = rules.cover[coverKind][posture];
   return { coverClass, coverSource };
 };
 
@@ -216,26 +200,25 @@ const estimate = (
   fireMode: "aim" | "scan",
   scanStrength: number,
   maxDistance: number,
+  rules: Ruleset,
 ): HitEstimate => {
+  const { directFire } = rules;
   const distance = floorDistance(from, target);
-  const { coverClass, coverSource } = coverAt(arena, from, target, posture);
-  const weaponDefinition = {
-    id: weapon,
-    ...WEAPON_CATALOG_DATA[weapon],
-    ...WEAPON_TIMING[weapon],
-    maxRange: WEAPON_MAX_RANGE,
-  } as const;
+  const { coverClass, coverSource } = coverAt(arena, from, target, posture, rules);
+  const weaponDefinition = rules.weapons[weapon];
   const targetTerrain = terrainAt(arena, target) ?? "open";
   const breakdown = calculateLiveFireBreakdownFromFactors({
     fireMode,
-    coverAdjustment: COVER_CLASS_HIT_SCORE[coverClass],
-    distanceAccuracyAdjustment: distanceScoreAdjustment(distance, accuracy + 4),
-    fireControlAdjustment: fireControlAccuracyAdjustment(fireMode, maxDistance),
+    coverAdjustment: directFire.coverScore[coverClass],
+    distanceAccuracyAdjustment: tableAt(directFire.distanceScore[accuracy], distance),
+    fireControlAdjustment: tableAt(directFire.fireControlAdd, fireMode === "aim" ? 0 : maxDistance),
     scanStrength: fireMode === "scan" ? scanStrength : 16,
     // Damage stagger never reaches a shot in the original (RE §15).
     damageStaggered: false,
     targetInFrontArc: isWithinFrontArc(from, heading, target),
-    hitThresholds: LIVE_FIRE_HIT_THRESHOLDS,
+    hitThresholds: directFire.hitThresholds,
+    scanPenalty: tableAt(directFire.scanPenaltyBySight, fireMode === "scan" ? scanStrength : 16),
+    offArcScoreDivisor: directFire.offArcScoreDivisor,
   });
   const damageRoll = weaponDefinition.damageRoll;
   const damageRange =
@@ -244,8 +227,8 @@ const estimate = (
       : calculateDirectDamageRangeFromFactors({
           rawMinimum: damageRoll.base,
           rawMaximum: damageRoll.base + damageRoll.mask,
-          coverAdjustment: COVER_CLASS_BULLET_DAMAGE_ADJUST[coverClass],
-          distanceAdjustment: distance > 12 ? -4 : distance < 5 ? 4 : 0,
+          coverAdjustment: directFire.coverDamage[coverClass],
+          distanceAdjustment: tableAt(directFire.distanceDamage, distance),
           bulletsPerClick: weaponDefinition.bulletsPerClick,
         });
   return {
@@ -261,16 +244,19 @@ const estimate = (
   };
 };
 
-export const previewAim = (input: {
-  readonly arena: Arena;
-  readonly shooter: RobotState;
-  readonly target: TileCoord;
-  readonly weapon: WeaponId;
-  readonly authorizedContacts: readonly AuthorizedContact[];
-  readonly fireMode?: "aim" | "scan";
-  readonly maxDistance?: number;
-  readonly assumedPostures?: readonly Posture[];
-}): AimPreview => {
+export const previewAim = (
+  input: {
+    readonly arena: Arena;
+    readonly shooter: RobotState;
+    readonly target: TileCoord;
+    readonly weapon: WeaponId;
+    readonly authorizedContacts: readonly AuthorizedContact[];
+    readonly fireMode?: "aim" | "scan";
+    readonly maxDistance?: number;
+    readonly assumedPostures?: readonly Posture[];
+  },
+  rules: Ruleset = ORIGINAL_RULES,
+): AimPreview => {
   const resolution = WEAPON_RESOLUTION[input.weapon];
   const fireMode = input.fireMode ?? "aim";
   const position = input.shooter.position;
@@ -289,8 +275,8 @@ export const previewAim = (input: {
     };
   const distance = floorDistance(position, input.target);
   const maxDistance = Math.min(
-    PLANNER_WEAPON_RANGE[input.weapon],
-    input.maxDistance ?? PLANNER_WEAPON_RANGE[input.weapon],
+    rules.weapons[input.weapon].maxRange,
+    input.maxDistance ?? rules.weapons[input.weapon].maxRange,
   );
   const scanRankPenalized =
     scanRankPenalty(position, input.shooter.scanHeading, input.target) === 2;
@@ -375,6 +361,7 @@ export const previewAim = (input: {
               fireMode,
               scanStrength,
               maxDistance,
+              rules,
             ),
           ),
   };

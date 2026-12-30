@@ -8,6 +8,7 @@
 
 import { TICKS_PER_SECOND } from "./constants.js";
 import { resolveTurn } from "./resolver.js";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
 import type {
   LastKnownMarker,
   MatchState,
@@ -534,12 +535,19 @@ const firstEventDivergenceTick = (
   return expected[sharedLength]?.tick ?? actual[sharedLength]?.tick ?? turnEndTick;
 };
 
-export const createReplayLog = (input: CreateReplayInput): ReplayLog => {
+/**
+ * A log does not record which rules produced it: under any ruleset but the
+ * default, the caller must pass the same `rules` again to verify it.
+ */
+export const createReplayLog = (
+  input: CreateReplayInput,
+  rules: Ruleset = ORIGINAL_RULES,
+): ReplayLog => {
   let state = input.initialState;
   const turns: ReplayTurn[] = [];
 
   for (const turn of input.turns) {
-    const result = resolveTurn({ state, orders: turn.orders, seed: turn.seed });
+    const result = resolveTurn({ state, orders: turn.orders, seed: turn.seed, rules });
     if (result.outcome !== "resolved") {
       throw new Error(
         `Cannot record replay turn ${turn.orders.turnNumber}: ${result.code}: ${result.message}`,
@@ -596,7 +604,10 @@ export const deserializeReplay = (json: string): ReplayLog => {
   };
 };
 
-export const verifyReplay = (log: ReplayLog): ReplayVerification => {
+export const verifyReplay = (
+  log: ReplayLog,
+  rules: Ruleset = ORIGINAL_RULES,
+): ReplayVerification => {
   try {
     let state = log.initialState;
     let replayTickOffset = 0;
@@ -604,7 +615,7 @@ export const verifyReplay = (log: ReplayLog): ReplayVerification => {
     for (const turn of log.turns) {
       try {
         const turnEndTick = state.config.turnLengthSeconds * TICKS_PER_SECOND;
-        const result = resolveTurn({ state, orders: turn.orders, seed: turn.seed });
+        const result = resolveTurn({ state, orders: turn.orders, seed: turn.seed, rules });
         if (result.outcome !== "resolved") {
           return { ok: false, firstDivergenceTick: replayTickOffset };
         }
