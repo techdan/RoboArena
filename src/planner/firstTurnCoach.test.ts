@@ -22,6 +22,7 @@ const aim: RobotCommandSegment = {
 const facts = (overrides: Partial<CoachFacts> = {}): CoachFacts => ({
   timelines: [[], []],
   ordersOpened: false,
+  facingChosen: false,
   rehearsed: false,
   skipped: new Set<CoachStepId>(),
   ...overrides,
@@ -82,6 +83,35 @@ describe("first-turn coach", () => {
       "aim",
       "squad",
     ]);
+  });
+
+  it("counts picking the direction a robot already faces as facing it", () => {
+    const facing = facts({ timelines: [[deploy, move], []], ordersOpened: true });
+    expect(currentCoachStep({ ...facing, facingChosen: true }).id).toBe("aim");
+  });
+
+  it("introduces Scan & Fire beside Aim & Fire, and either one finishes the step", () => {
+    const step = COACH_STEPS.find((candidate) => candidate.id === "aim")!;
+    expect(step.body).toContain("Scan & fire");
+    expect(step.body).toContain("Aim & fire");
+    const scan: RobotCommandSegment = {
+      kind: "scan-and-fire",
+      weapon: "rifle",
+      maxDistance: 18,
+      seconds: 5,
+    };
+    for (const fire of [aim, scan])
+      expect(
+        currentCoachStep(facts({ timelines: [[deploy, move, face, fire], []], ordersOpened: true }))
+          .id,
+      ).toBe("squad");
+  });
+
+  it("uses plain words", () => {
+    for (const step of COACH_STEPS)
+      expect(`${step.title} ${step.body}`).not.toMatch(
+        /selector|segment|heading|cone|acquire|playhead|rail|program/i,
+      );
   });
 
   it("remembers that the guide is finished and tolerates blocked storage", () => {

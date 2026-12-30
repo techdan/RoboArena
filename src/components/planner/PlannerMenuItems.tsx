@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { type ReactNode } from "react";
+import { CloudOff, GraduationCap, Save, ShieldCheck } from "lucide-react";
+import { FieldGuideButton } from "../help/HelpProvider";
+import { ResignControl } from "../match/ResignControl";
+import { GraphicsQualityControl } from "../GraphicsQualityControl";
+
+export interface PlannerMenuItemsProps {
+  readonly roomCode: string;
+  readonly savedLocally: boolean;
+  readonly syncing: boolean;
+  /** Set on the 3D board, which has the guide and graphics settings. */
+  readonly onReplayCoach?: (() => void) | undefined;
+  /** Items the match page adds, such as moving the seat to another device. */
+  readonly extras?: ReactNode;
+  readonly onResign?: (() => void) | undefined;
+}
+
+/** What the planner menu holds, shared by the 3D and 2D boards. */
+export function PlannerMenuItems({
+  roomCode,
+  savedLocally,
+  syncing,
+  onReplayCoach,
+  extras,
+  onResign,
+}: PlannerMenuItemsProps) {
+  return (
+    <>
+      {onReplayCoach === undefined ? null : <GraphicsQualityControl />}
+      <FieldGuideButton />
+      {onReplayCoach === undefined ? null : (
+        <button type="button" className="planner-menu-item cursor-pointer" onClick={onReplayCoach}>
+          <GraduationCap size={14} aria-hidden="true" /> First turn guide
+        </button>
+      )}
+      <Link className="planner-menu-item" href={`/room/${roomCode}`}>
+        Room {roomCode}
+      </Link>
+      <span className="planner-menu-item">
+        <ShieldCheck size={14} aria-hidden="true" /> Seat verified
+      </span>
+      <span className="planner-menu-item" role="status" aria-live="polite">
+        {savedLocally ? (
+          <Save size={14} aria-hidden="true" />
+        ) : (
+          <CloudOff size={14} aria-hidden="true" />
+        )}
+        {savedLocally ? "Saved locally" : "Memory only — storage unavailable"}
+      </span>
+      {extras}
+      {onResign === undefined ? null : <ResignControl onResign={onResign} disabled={syncing} />}
+    </>
+  );
+}

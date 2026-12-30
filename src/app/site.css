@@ -2226,25 +2226,14 @@
   list-style: none;
 }
 
+/* One accent for all four: colour belongs to teams, never to robot classes. */
 .site-squad-card {
+  --site-team: var(--site-flood);
   display: grid;
   overflow: hidden;
   border: 1px solid var(--site-line-2);
   border-radius: 16px;
   background: var(--site-deck);
-}
-
-.site-squad-card[data-class="rifle"] {
-  --site-team: var(--site-team-red);
-}
-.site-squad-card[data-class="burst"] {
-  --site-team: var(--site-team-blue);
-}
-.site-squad-card[data-class="auto"] {
-  --site-team: var(--site-team-green);
-}
-.site-squad-card[data-class="missile"] {
-  --site-team: var(--site-team-yellow);
 }
 
 .site-squad-portrait {

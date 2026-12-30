@@ -7,17 +7,25 @@ import { COACH_STEPS, type CoachStep } from "../../planner/firstTurnCoach";
 export interface FirstTurnCoachProps {
   readonly step: CoachStep;
   readonly turnSeconds: number;
+  /** Only the title line, while an order card needs the space below it. */
+  readonly compact?: boolean;
   readonly onSkipStep: () => void;
   readonly onFinish: () => void;
 }
 
 /**
- * The coach card for a player's first planning turn. It sits where the board
- * hint normally sits, says one thing to do, and moves on when the player does it.
+ * The coach card for a player's first planning turn. It sits in the right-hand
+ * column, says one thing to do, and moves on when the player does it.
  * Back (or a tap on an earlier progress segment) rereads a finished step without
  * undoing it; the card returns to the live step when the player catches up.
  */
-export function FirstTurnCoach({ step, turnSeconds, onSkipStep, onFinish }: FirstTurnCoachProps) {
+export function FirstTurnCoach({
+  step,
+  turnSeconds,
+  compact = false,
+  onSkipStep,
+  onFinish,
+}: FirstTurnCoachProps) {
   const liveIndex = COACH_STEPS.findIndex((candidate) => candidate.id === step.id);
   const [review, setReview] = useState<{ readonly live: string; readonly index: number } | null>(
     null,
@@ -30,11 +38,33 @@ export function FirstTurnCoach({ step, turnSeconds, onSkipStep, onFinish }: Firs
   const goTo = (target: number) =>
     setReview(target >= liveIndex ? null : { live: step.id, index: Math.max(0, target) });
 
+  if (compact)
+    return (
+      <aside
+        className="first-turn-coach"
+        data-compact="true"
+        data-panel="coach"
+        aria-label="First turn guide"
+      >
+        <p className="first-turn-coach-line">
+          <GraduationCap size={14} aria-hidden="true" />
+          <span>
+            Step {liveIndex + 1}: <strong>{step.title}</strong>
+          </span>
+        </p>
+      </aside>
+    );
+
   return (
-    <aside className="first-turn-coach" aria-label="First turn guide" aria-live="polite">
+    <aside
+      className="first-turn-coach"
+      data-panel="coach"
+      aria-label="First turn guide"
+      aria-live="polite"
+    >
       <header>
         <p className="eyebrow">
-          <GraduationCap size={13} aria-hidden="true" /> First turn · Step {index + 1} of{" "}
+          <GraduationCap size={13} aria-hidden="true" /> First turn · {index + 1} of{" "}
           {COACH_STEPS.length}
           {reviewing ? <span className="first-turn-coach-done">Done</span> : null}
         </p>
