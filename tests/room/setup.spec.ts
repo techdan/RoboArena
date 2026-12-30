@@ -80,7 +80,7 @@ test("four touch browsers complete an authoritative planned turn and reconnect",
     const guide = planner.getByRole("dialog", { name: "Field Guide" });
     await expect(guide).toBeVisible();
     await guide.getByRole("tab", { name: "Actions" }).tap();
-    await expect(guide.getByRole("heading", { name: "Movement", exact: true })).toBeVisible();
+    await expect(guide.getByRole("button", { name: /^Movement/ })).toBeVisible();
     await guide.getByRole("button", { name: "Close Field Guide" }).tap();
     const board = planner.getByRole("application", { name: /planning board/ });
     const timelines = planner.getByRole("region", { name: "Command timelines" });

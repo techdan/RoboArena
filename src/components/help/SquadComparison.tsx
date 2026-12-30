@@ -1,118 +1,109 @@
-import { TriangleAlert, Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import {
-  CLASS_BRIEFING,
   formatRange,
   formatSeconds,
   SQUAD_STATS,
+  squadPrimer,
   squadStatBars,
   type ClassStats,
 } from "../../lib/help/bootCamp";
-import { RobotPortrait } from "./RobotPortrait";
 
 const BARS = squadStatBars();
+const PRIMER = new Map(squadPrimer().map((card) => [card.robotClass, card]));
 
 const ammoLabel = (stats: ClassStats): string =>
   stats.ammo === "unlimited" ? "Unlimited" : `${stats.ammo} per match`;
 
 /**
- * Side-by-side v1 class comparison. Every number comes from the engine
- * catalog through `lib/help/bootCamp`; bars are normalized across classes.
- * Used by Boot Camp (full) and the Field Guide Robots tab (compact).
+ * Field Guide Robots tab: the four v1 classes as Boot Camp shows them (arena
+ * portrait, job, three ratings), with the full catalog numbers one tap away.
+ * Every number comes from the engine catalog through `lib/help/bootCamp`.
  */
-export function SquadComparison({
-  variant = "full",
-  headingLevel = 3,
-}: {
-  readonly variant?: "full" | "compact";
-  readonly headingLevel?: 3 | 4;
-}) {
-  const Heading = headingLevel === 3 ? "h3" : "h4";
+export function SquadComparison() {
   return (
-    <div className="squad-grid" data-variant={variant}>
+    <ul className="guide-squad" aria-label="The four robots">
       {SQUAD_STATS.map((stats) => {
-        const briefing = CLASS_BRIEFING[stats.robotClass];
+        const card = PRIMER.get(stats.robotClass);
         const bars = BARS.get(stats.robotClass) ?? [];
+        if (card === undefined) return null;
         return (
-          <article
-            key={stats.robotClass}
-            className="squad-card"
-            data-class={stats.robotClass}
-            aria-labelledby={`squad-${variant}-${stats.robotClass}`}
-          >
-            <header>
-              <RobotPortrait robotClass={stats.robotClass} size={variant === "full" ? 84 : 60} />
-              <div>
-                <Heading id={`squad-${variant}-${stats.robotClass}`}>{stats.label}</Heading>
-                <p className="squad-role">{briefing.role}</p>
-                <p className="squad-weapon">
-                  {stats.weaponName}
-                  {stats.secondaryWeaponNames.length > 0
-                    ? ` + ${stats.secondaryWeaponNames.join(", ")}`
-                    : ""}
-                </p>
-              </div>
-            </header>
-            <ul className="squad-bars" aria-label={`${stats.label} stats compared with the squad`}>
-              {bars.map((bar) => (
-                <li key={bar.id}>
-                  <span className="squad-bar-label">{bar.label}</span>
-                  <span className="squad-bar-track" aria-hidden="true">
-                    <span style={{ width: `${Math.round(bar.fill * 100)}%` }} />
-                  </span>
-                  <strong>{bar.value}</strong>
-                </li>
-              ))}
-            </ul>
-            <dl className="squad-facts">
-              <div>
-                <dt>Per hit</dt>
-                <dd>
-                  {formatRange(stats.damagePerHit)}
-                  {stats.kind === "explosive" ? " blast" : ""}
-                </dd>
-              </div>
-              <div>
-                <dt>Per trigger</dt>
-                <dd>
-                  {stats.shotsPerTrigger} {stats.kind === "explosive" ? "missile" : "bullet"}
-                  {stats.shotsPerTrigger === 1 ? "" : "s"}
-                </dd>
-              </div>
-              <div>
-                <dt>Interval</dt>
-                <dd>
-                  {formatSeconds(stats.aimIntervalTicks)} aim ·{" "}
-                  {formatSeconds(stats.scanIntervalTicks)} scan
-                </dd>
-              </div>
-              <div>
-                <dt>Range · ammo</dt>
-                <dd>
-                  {stats.range} tiles · {ammoLabel(stats)}
-                </dd>
-              </div>
-            </dl>
-            <div className="squad-notes">
-              <ul aria-label="Best at">
-                {briefing.bestAt.map((line) => (
-                  <li key={line} data-tone="good">
-                    <Plus size={13} aria-hidden="true" />
-                    {line}
-                  </li>
+          <li key={stats.robotClass} className="guide-robot" data-class={stats.robotClass}>
+            <img
+              className="guide-robot-portrait"
+              src={`/assets/site/robots/${stats.robotClass}.jpg`}
+              alt={`${stats.label} robot in the arena`}
+              width={150}
+              height={150}
+            />
+            <div className="guide-robot-body">
+              <p className="guide-robot-role">{card.role}</p>
+              <h3 className="guide-robot-name">{stats.label}</h3>
+              <p className="guide-robot-job">{card.job}</p>
+              <dl className="site-squad-ratings">
+                {card.ratings.map((rating) => (
+                  <div key={rating.label}>
+                    <dt>{rating.label}</dt>
+                    <dd aria-label={`${rating.label} ${rating.dots} of 5`}>
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <span key={index} data-on={index < rating.dots} aria-hidden="true" />
+                      ))}
+                    </dd>
+                  </div>
                 ))}
-              </ul>
-              <ul aria-label="Watch out for">
-                {briefing.watchOut.map((line) => (
-                  <li key={line} data-tone="warn">
-                    <TriangleAlert size={13} aria-hidden="true" />
-                    {line}
-                  </li>
-                ))}
-              </ul>
+              </dl>
+              <span className="site-squad-weapon">{card.weapon}</span>
             </div>
-          </article>
+            <details className="guide-robot-numbers">
+              <summary>
+                Full numbers <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <ul
+                className="guide-robot-bars"
+                aria-label={`${stats.label} stats compared with the squad`}
+              >
+                {bars.map((bar) => (
+                  <li key={bar.id}>
+                    <span>{bar.label}</span>
+                    <span className="guide-robot-track" aria-hidden="true">
+                      <span style={{ width: `${Math.round(bar.fill * 100)}%` }} />
+                    </span>
+                    <strong>{bar.value}</strong>
+                  </li>
+                ))}
+              </ul>
+              <dl className="guide-robot-facts">
+                <div>
+                  <dt>Per hit</dt>
+                  <dd>
+                    {formatRange(stats.damagePerHit)}
+                    {stats.kind === "explosive" ? " blast" : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Per trigger</dt>
+                  <dd>
+                    {stats.shotsPerTrigger} {stats.kind === "explosive" ? "missile" : "bullet"}
+                    {stats.shotsPerTrigger === 1 ? "" : "s"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Interval</dt>
+                  <dd>
+                    {formatSeconds(stats.aimIntervalTicks)} aim ·{" "}
+                    {formatSeconds(stats.scanIntervalTicks)} scan
+                  </dd>
+                </div>
+                <div>
+                  <dt>Range · ammo</dt>
+                  <dd>
+                    {stats.range} tiles · {ammoLabel(stats)}
+                  </dd>
+                </div>
+              </dl>
+            </details>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

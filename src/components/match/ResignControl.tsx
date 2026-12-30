@@ -18,15 +18,12 @@ export function ResignControl({
 
   if (confirming) {
     return (
-      <span
-        className="inline-flex items-center gap-2 text-xs"
-        role="group"
-        aria-label="Confirm resignation"
-      >
-        <span className="font-bold text-red-200">Resign for good?</span>
+      <span className="resign-confirm-group" role="group" aria-label="Confirm resignation">
+        <span className="resign-question">Resign for good? Your team forfeits this match.</span>
         <button
           type="button"
-          className="resign-confirm inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-400/60 bg-red-500/20 px-3 py-1.5 font-bold text-red-100 transition hover:bg-red-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+          className="site-button resign-confirm"
+          data-variant="danger"
           disabled={disabled}
           onClick={() => {
             setConfirming(false);
@@ -37,7 +34,8 @@ export function ResignControl({
         </button>
         <button
           type="button"
-          className="resign-cancel cursor-pointer rounded-lg border border-white/15 px-3 py-1.5 font-bold text-white/60 transition hover:border-white/30 hover:text-white/80"
+          className="site-button resign-cancel"
+          data-variant="ghost"
           onClick={() => setConfirming(false)}
         >
           Cancel
@@ -49,7 +47,8 @@ export function ResignControl({
   return (
     <button
       type="button"
-      className="resign-control inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-1.5 text-xs font-bold text-red-200 transition hover:border-red-400/60 disabled:cursor-not-allowed disabled:opacity-40"
+      className="site-button resign-control"
+      data-variant="danger"
       disabled={disabled}
       onClick={() => setConfirming(true)}
     >

@@ -20,10 +20,10 @@ test("Field Guide exposes Robots, Terrain, and Actions on an iPad touch viewport
   await expect(guide).toBeVisible();
   await expect(guide.getByRole("tab", { name: "Robots" })).toHaveAttribute("aria-selected", "true");
   await guide.getByRole("tab", { name: "Terrain" }).tap();
-  await expect(guide.getByRole("heading", { name: "Open", exact: true })).toBeVisible();
+  await expect(guide.getByRole("button", { name: /^Open/ })).toBeVisible();
   await guide.getByRole("tab", { name: "Actions" }).tap();
-  await expect(guide.getByRole("heading", { name: "Aim & Fire" })).toBeVisible();
-  const movementDetails = guide.getByRole("button", { name: "Details" }).first();
+  await expect(guide.getByRole("button", { name: /^Aim & Fire/ })).toBeVisible();
+  const movementDetails = guide.getByRole("button", { name: /^Movement/ });
   await movementDetails.tap();
   const details = page.getByRole("dialog", { name: "Movement" });
   await expect(details).toBeVisible();

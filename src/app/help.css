@@ -1,0 +1,714 @@
+/*
+ * Help surfaces in the site design system (tokens in site.css): the Field
+ * Guide, topic popovers, "?" buttons, tooltips, the planner's first-time hint,
+ * the Boot Camp invitation and the header Field Guide / Boot Camp buttons.
+ * They open over every page, planner and movie included, so they read the
+ * same everywhere: night-navy surfaces, mono labels, lime only for actions.
+ */
+
+/* ── Header buttons ─────────────────────────────────────────────────────── */
+
+.header-help-button {
+  min-height: 40px;
+  padding: 0 13px;
+  font-size: 13px;
+}
+
+.header-action-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* ── "?" help buttons and tooltips ──────────────────────────────────────── */
+
+.help-button {
+  display: inline-grid;
+  width: 1.75rem;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  min-height: 1.75rem;
+  cursor: pointer;
+  place-items: center;
+  border: 1px solid var(--site-line-2);
+  border-radius: 999px;
+  padding: 0;
+  color: var(--site-ink-2);
+  background: var(--site-deck-2);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.help-button:hover,
+.help-button:focus-visible {
+  border-color: var(--site-ink-3);
+  color: var(--site-ink);
+}
+
+.help-button:focus-visible,
+.guide-close:focus-visible,
+.guide-topic:focus-visible,
+.guide-robot-numbers summary:focus-visible,
+.boot-camp-prompt-close:focus-visible,
+.first-time-hint button:focus-visible {
+  outline: 2px solid var(--site-go);
+  outline-offset: 2px;
+}
+
+.help-tooltip {
+  position: relative;
+  display: inline-flex;
+}
+
+@media (hover: hover) {
+  .help-tooltip:hover::after,
+  .help-tooltip:focus-within::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    z-index: 140;
+    top: calc(100% + 6px);
+    right: 0;
+    width: max-content;
+    max-width: 14rem;
+    border: 1px solid var(--site-line-2);
+    border-radius: 7px;
+    padding: 6px 9px;
+    color: var(--site-ink);
+    background: var(--site-deck-2);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
+    font:
+      600 11.5px/1.3 system-ui,
+      sans-serif;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .help-button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+/* ── Field Guide window ─────────────────────────────────────────────────── */
+
+.help-backdrop {
+  position: fixed;
+  z-index: 130;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  color: var(--site-ink-2);
+  background: rgb(5 7 13 / 78%);
+  backdrop-filter: blur(10px);
+  font: 700 11px/1 var(--site-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.field-guide {
+  width: min(58rem, calc(100vw - 2rem));
+  max-height: min(48rem, calc(100vh - 2rem));
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 1px solid var(--site-line-2);
+  border-radius: 18px;
+  margin: auto;
+  padding: 0;
+  color: var(--site-ink);
+  background: linear-gradient(180deg, var(--site-deck-2), var(--site-deck) 22rem);
+  box-shadow: 0 30px 100px rgb(0 0 0 / 65%);
+}
+
+.field-guide[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.field-guide::backdrop {
+  background: rgb(5 7 13 / 78%);
+  backdrop-filter: blur(10px);
+}
+
+.field-guide-header {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 20px 22px 16px;
+}
+
+/* The stand-rail line under the title, as on every site header. */
+.field-guide-header::after {
+  content: "";
+  position: absolute;
+  right: 22px;
+  bottom: 0;
+  left: 22px;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--site-rail) 18%,
+    var(--site-rail) 82%,
+    transparent
+  );
+  box-shadow: 0 0 14px var(--site-rail);
+  opacity: 0.35;
+}
+
+.field-guide-header h2 {
+  margin-top: 6px;
+  font-size: 40px;
+}
+
+.field-guide-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.guide-close,
+.info-popover-close,
+.boot-camp-prompt-close,
+.first-time-hint button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  cursor: pointer;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 11%);
+  border-radius: 999px;
+  color: var(--site-ink-2);
+  background: rgb(255 255 255 / 3%);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.guide-close:hover,
+.info-popover-close:hover,
+.boot-camp-prompt-close:hover,
+.first-time-hint button:hover {
+  border-color: rgb(255 255 255 / 24%);
+  color: var(--site-ink);
+}
+
+.field-guide-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 16px 22px 14px;
+}
+
+.field-guide-tabs .site-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.field-guide-list {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 22px 22px;
+}
+
+/* ── Robots tab ─────────────────────────────────────────────────────────── */
+
+.guide-squad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-robot {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-content: start;
+  overflow: hidden;
+  border: 1px solid var(--site-line-2);
+  border-radius: 14px;
+  background: var(--site-deck);
+}
+
+.guide-robot[data-class="rifle"] {
+  --site-team: var(--site-team-red);
+}
+.guide-robot[data-class="burst"] {
+  --site-team: var(--site-team-blue);
+}
+.guide-robot[data-class="auto"] {
+  --site-team: var(--site-team-green);
+}
+.guide-robot[data-class="missile"] {
+  --site-team: var(--site-team-yellow);
+}
+
+.guide-robot-portrait {
+  display: block;
+  width: 116px;
+  height: 100%;
+  min-height: 150px;
+  object-fit: cover;
+  -webkit-mask-image: linear-gradient(90deg, black 60%, transparent 100%);
+  mask-image: linear-gradient(90deg, black 60%, transparent 100%);
+}
+
+.guide-robot-body {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px 16px 14px 4px;
+}
+
+.guide-robot-role {
+  margin: 0;
+  color: var(--site-team);
+  font: 700 10.5px/1 var(--site-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.guide-robot-name {
+  margin: 0;
+  font: 900 28px/0.9 var(--site-display);
+  text-transform: uppercase;
+}
+
+.guide-robot-job {
+  margin: 0;
+  color: var(--site-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.guide-robot-numbers {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--site-line);
+}
+
+.guide-robot-numbers summary {
+  display: flex;
+  min-height: 44px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  color: var(--site-ink-2);
+  font: 700 11px/1 var(--site-mono);
+  letter-spacing: 0.14em;
+  list-style: none;
+  text-transform: uppercase;
+}
+
+.guide-robot-numbers summary::-webkit-details-marker {
+  display: none;
+}
+
+.guide-robot-numbers summary:hover {
+  color: var(--site-ink);
+}
+
+.guide-robot-numbers summary svg {
+  transition: transform 150ms ease;
+}
+
+.guide-robot-numbers[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.guide-robot-bars {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 2px 16px 12px;
+  list-style: none;
+}
+
+.guide-robot-bars li {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(1.5rem, 1fr) 3.8rem;
+  align-items: center;
+  gap: 8px;
+  color: var(--site-ink-3);
+  font-size: 12px;
+}
+
+.guide-robot-track {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 8%);
+}
+
+.guide-robot-track > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--site-team);
+}
+
+.guide-robot-bars strong {
+  color: var(--site-ink);
+  font: 700 11.5px/1 var(--site-mono);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.guide-robot-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0 16px 16px;
+}
+
+.guide-robot-facts div {
+  border: 1px solid var(--site-line);
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: var(--site-night);
+}
+
+.guide-robot-facts dt {
+  color: var(--site-ink-3);
+  font: 700 9.5px/1.2 var(--site-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.guide-robot-facts dd {
+  margin: 4px 0 0;
+  color: var(--site-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ── Terrain, Actions and Formations rows ───────────────────────────────── */
+
+.guide-topics {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.field-guide-list[data-tab="terrain"] .guide-topics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.guide-topic {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  cursor: pointer;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--site-line-2);
+  border-radius: 12px;
+  padding: 10px 12px 10px 10px;
+  color: var(--site-ink);
+  background: var(--site-deck);
+  font: inherit;
+  text-align: left;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.guide-topic:hover {
+  border-color: var(--site-ink-3);
+  background: var(--site-deck-2);
+}
+
+.guide-topic-tile {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
+}
+
+.guide-topic-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--site-line-2);
+  border-radius: 10px;
+  color: var(--site-flood);
+  background: var(--site-night);
+}
+
+.guide-topic-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.guide-topic-copy strong {
+  font: 800 19px/1 var(--site-display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.guide-topic-copy span {
+  color: var(--site-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.guide-topic-more {
+  color: var(--site-ink-3);
+}
+
+.guide-topic:hover .guide-topic-more {
+  color: var(--site-ink);
+}
+
+@media (max-width: 760px) {
+  .guide-squad,
+  .field-guide-list[data-tab="terrain"] .guide-topics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-guide-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── Topic popover ("?" and Field Guide rows) ───────────────────────────── */
+
+.info-popover {
+  position: fixed;
+  z-index: 140;
+  width: min(25rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--site-line-2);
+  border-radius: 14px;
+  margin: 0;
+  padding: 18px;
+  color: var(--site-ink);
+  background: var(--site-deck);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 65%);
+}
+
+.info-popover::backdrop {
+  background: rgb(5 7 13 / 35%);
+}
+
+.info-popover > header {
+  padding-right: 3rem;
+}
+
+.info-popover h2 {
+  margin-top: 6px;
+  font-size: 30px;
+}
+
+.info-popover-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.info-popover > p,
+.info-popover li {
+  color: var(--site-ink-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.info-popover > p {
+  margin: 12px 0 0;
+}
+
+.info-popover dl {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+}
+
+.info-popover dl div {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 10px;
+  border: 1px solid var(--site-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--site-night);
+}
+
+.info-popover dt {
+  color: var(--site-ink-3);
+  font: 700 9.5px/1.4 var(--site-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.info-popover dd {
+  margin: 0;
+  color: var(--site-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.info-popover ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* ── Planner first-time hint ────────────────────────────────────────────── */
+
+.first-time-hint {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 0.8rem;
+  border: 1px solid var(--site-line-2);
+  border-left: 3px solid var(--site-flood);
+  border-radius: 12px;
+  padding: 10px 10px 10px 14px;
+  color: var(--site-flood);
+  background: rgb(11 17 28 / 92%);
+  backdrop-filter: blur(8px);
+}
+
+.first-time-hint strong {
+  color: var(--site-ink);
+  font: 800 17px/1 var(--site-display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.first-time-hint p {
+  margin: 5px 0 0;
+  color: var(--site-ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* ── Boot Camp invitation (home and room) ───────────────────────────────── */
+
+.boot-camp-prompt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid var(--site-line-2);
+  border-radius: 16px;
+  padding: 12px 14px 12px 14px;
+  background: linear-gradient(90deg, var(--site-deck-2), var(--site-deck));
+}
+
+.boot-camp-prompt-art {
+  display: flex;
+}
+
+.boot-camp-prompt-art span {
+  width: 54px;
+  height: 54px;
+  overflow: hidden;
+  border: 2px solid var(--site-deck);
+  border-radius: 999px;
+  background: var(--site-night);
+  box-shadow: 0 0 0 1px var(--site-line-2);
+}
+
+.boot-camp-prompt-art span + span {
+  margin-left: -12px;
+}
+
+/* The portraits frame the whole robot; zoom in so it fills the badge. */
+.boot-camp-prompt-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.45) translateY(4%);
+}
+
+.boot-camp-prompt-copy .site-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.boot-camp-prompt-copy p:last-child {
+  margin: 6px 0 0;
+  color: var(--site-ink-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.boot-camp-prompt-copy strong {
+  color: var(--site-ink);
+}
+
+@media (max-width: 720px) {
+  .boot-camp-prompt {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .boot-camp-prompt-art {
+    display: none;
+  }
+
+  .boot-camp-prompt > .site-button {
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+
+/* ── Movie event filters (EventInspector) ───────────────────────────────── */
+
+.event-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0.65rem 0;
+}
+
+.event-filters button {
+  display: inline-flex;
+  min-height: 32px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--site-line-2);
+  border-radius: 7px;
+  padding: 0 9px;
+  color: var(--site-ink-3);
+  background: var(--site-night);
+  font: 700 10px/1 var(--site-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.event-filters button[data-active="true"] {
+  border-color: var(--site-ink-3);
+  color: var(--site-ink);
+  background: var(--site-deck-2);
+}

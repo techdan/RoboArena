@@ -273,8 +273,6 @@ export const squadStatBars = (
 
 export interface ClassBriefing {
   readonly role: string;
-  readonly bestAt: readonly string[];
-  readonly watchOut: readonly string[];
 }
 
 const stat = (robotClass: V1RobotClass): ClassStats => {
@@ -283,47 +281,79 @@ const stat = (robotClass: V1RobotClass): ClassStats => {
   return found;
 };
 
-/** Hand-written role copy with every number pulled from the catalog. */
+/** Hand-written one-line role for each class. */
 export const CLASS_BRIEFING: Readonly<Record<V1RobotClass, ClassBriefing>> = {
-  rifle: {
-    role: "Tough sharpshooter",
-    bestAt: [
-      `Most armor on the team (${stat("rifle").armor} HP)`,
-      "Most accurate Scan & Fire ambusher",
-    ],
-    watchOut: [
-      `One bullet per trigger (${formatRange(stat("rifle").damagePerHit)} dmg)`,
-      "Lowest damage output",
-    ],
-  },
-  burst: {
-    role: "Hard-hitting brawler",
-    bestAt: [
-      `Widest damage roll (${formatRange(stat("burst").damagePerHit)} per hit)`,
-      `Quick ${formatSeconds(stat("burst").aimIntervalTicks)} trigger`,
-    ],
-    watchOut: [`${stat("burst").armor} HP armor`, "Less accurate than the Rifle in Scan & Fire"],
-  },
-  auto: {
-    role: "Rapid suppressor",
-    bestAt: [
-      `Fastest trigger (${formatSeconds(stat("auto").aimIntervalTicks)} between shots)`,
-      "Shredding exposed, upright targets",
-    ],
-    watchOut: ["Lowest accuracy: struggles vs cover and long range", `${stat("auto").armor} HP`],
-  },
-  missile: {
-    role: "Blast artillery",
-    bestAt: [
-      `Blasts never roll to hit (${formatRange(stat("missile").damagePerHit)} direct)`,
-      "Punishing clusters and robots in cover",
-    ],
-    watchOut: [
-      `Only ${String(stat("missile").ammo)} missiles per match`,
-      "Blasts hurt your own robots too",
-    ],
-  },
+  rifle: { role: "Tough sharpshooter" },
+  burst: { role: "Hard-hitting brawler" },
+  auto: { role: "Rapid suppressor" },
+  missile: { role: "Blast artillery" },
 };
+
+// ──────────────────────────────────────────────────────────────────────────
+// One-screen primer ("Meet your squad")
+
+export interface PrimerRating {
+  readonly label: "Armour" | "Accuracy" | "Firepower";
+  /** 1..5, from the same normalized bars the stat comparison uses. */
+  readonly dots: number;
+}
+
+export interface SquadPrimerCard {
+  readonly robotClass: V1RobotClass;
+  readonly name: string;
+  readonly role: string;
+  readonly job: string;
+  readonly weapon: string;
+  readonly ratings: readonly PrimerRating[];
+}
+
+/** A 0..1 bar as one to five dots; every class shows at least one. */
+export const ratingDots = (fill: number): number => Math.max(1, Math.min(5, Math.round(fill * 5)));
+
+const PRIMER_JOB: Readonly<Record<V1RobotClass, () => string>> = {
+  rifle: () => "Toughest and most accurate. Picks robots off from cover.",
+  burst: () => "Hard-hitting bursts at medium range. Leads the push.",
+  auto: () => "A spinning machine gun. Shreds robots caught in the open.",
+  missile: () =>
+    `${String(stat("missile").ammo)} missiles a match that never roll to hit. Blasts hurt your own robots too.`,
+};
+
+/** The four robot cards for Boot Camp, with ratings derived from the catalog. */
+export const squadPrimer = (): readonly SquadPrimerCard[] => {
+  const bars = squadStatBars();
+  return SQUAD_STATS.map((entry) => {
+    const fill = (id: StatBarId) =>
+      bars.get(entry.robotClass)?.find((bar) => bar.id === id)?.fill ?? 0;
+    return {
+      robotClass: entry.robotClass,
+      name: entry.label,
+      role: CLASS_BRIEFING[entry.robotClass].role,
+      job: PRIMER_JOB[entry.robotClass](),
+      weapon: [entry.weaponName, ...entry.secondaryWeaponNames].join(" + "),
+      ratings: [
+        { label: "Armour", dots: ratingDots(fill("armor")) },
+        { label: "Accuracy", dots: ratingDots(fill("accuracy")) },
+        { label: "Firepower", dots: ratingDots(fill("output")) },
+      ],
+    };
+  });
+};
+
+/** The three rules new players most often get wrong, with the turn length from the engine. */
+export const PRIMER_RULES: readonly { readonly title: string; readonly body: string }[] = [
+  {
+    title: "Everything costs time",
+    body: `Each robot gets ${ticksToSeconds(TURN_DURATION_TICKS_DEFAULT)} seconds a turn. Moving, turning, ducking and firing all use some of it.`,
+  },
+  {
+    title: "Cover beats armour",
+    body: "Duck behind a low wall or in a bush and you are far harder to hit. Walls block shots completely.",
+  },
+  {
+    title: "Scan & fire first",
+    body: "Face a likely enemy approach and add Scan & fire: the robot shoots the first enemy that enters its view and range. Save Aim & fire for when you expect an enemy on a particular tile.",
+  },
+];
 
 // ──────────────────────────────────────────────────────────────────────────
 // Rosters by game length

@@ -1,3 +1,40 @@
+# Planner command bar + one-screen Boot Camp (approved 2026-10-18)
+
+Concepts: artifact D5w5r5FnjNzAzSrkZLpzBM. Manheim chose option A (bar docked
+above the timeline, labelled Undo/Redo in the top bar) and a one-screen
+"Meet your squad" Boot Camp with the numbers left to the Field Guide.
+
+- [x] Auto rotary cannon spins on its own axis (`RobotRig`, test first)
+- [x] Merge local main (ring placement, arena art) onto the site redesign
+- [x] `describeOrdersChange` for Undo/Redo labels + tests
+- [x] `CommandBar` replaces `RadialOrders`; Move (M), Aim, Scan, posture,
+      Face picker, Zap, Bomb, Self destruct; selecting a robot no longer opens
+      anything on the board
+- [x] Undo/Redo move to the top bar with labels; the notice offers Undo
+- [x] First-turn coach copy points at the bar instead of the ring
+- [x] Boot Camp becomes one "Meet your squad" screen with 3D portraits
+- [x] Checks, screenshots at 1440x900 and 1024x768, local commits
+
+# Site UX redesign — Floodlit broadcast (started 2026-10-17)
+
+Concepts approved by Manheim 2026-10-17 (artifact JCQ9rdf4htFKCkZJtAP7Vp) with
+two corrections: lobby copy must respect the async flow (players join any time;
+the host starts once everyone seated is ready), and the map schematic must look
+less blocky than a terrain-lab grid. Out of scope: 3D planner, the movie itself,
+Boot Camp, first-turn coach, in-arena 3D graphics. Manheim chose one PR (#22)
+with one commit per page group instead of four PRs; /preview is named "Arena Lab".
+
+- [x] PR 1 — Foundation + Home: site tokens/fonts (`site.css`, `layout.tsx`),
+      per-route tab titles, `SiteHeader`, `RoomCode`, `CodeInput`, `TeamColorPicker`,
+      static Coliseum hero + `scripts/capture-site-hero.mjs`, recent-room summary
+      helper + tests, `HomeSetup` rebuild
+- [x] PR 2 — Lobby: `RoomSetup`, `TeamRow`, claim seat, rejoin loader, shared
+      illustrated `ArenaSchematic`, fixed ready dock with async copy
+- [x] PR 3 — Match shell: `MatchGate` wait/movie/results/denied, `FinalCeremony`,
+      reset-data confirmation, section boundary panel, dynamic tab titles
+- [x] PR 4 — Atlas + extras: `/preview` → Arena atlas, dev-page shell for
+      `/movie/*`, `/graphics-demo`, `/planner-concept`, squeezed sidebar fix
+
 # Phase 11.6 — 3-/4-player FFA hardening + corner selection
 
 Scope decided 2026-07-17: build corner selection UI (real feature); defer

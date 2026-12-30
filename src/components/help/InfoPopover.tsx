@@ -85,8 +85,12 @@ export function InfoPopover({
       </button>
       <header>
         <div>
-          <p className="eyebrow">{topic.tab}</p>
-          <h2 id="info-popover-title">{topic.title}</h2>
+          <p className="site-label" data-tone="rail">
+            {topic.tab}
+          </p>
+          <h2 id="info-popover-title" className="site-display">
+            {topic.title}
+          </h2>
         </div>
       </header>
       <p>{topic.summary}</p>
