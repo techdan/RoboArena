@@ -237,6 +237,8 @@ function Lobby({
   const self = room.players.find((player) => player.id === selfPlayerId)!;
   const isHost = self.isHost;
   const readyCount = room.players.filter((player) => player.ready).length;
+  const full = room.players.length === 4;
+  const stillOpen = full ? "" : " Players can still join.";
   const allReady = room.players.length >= 2 && readyCount === room.players.length;
   const openSeats = Math.max(0, SEAT_COUNT - room.players.length);
   const otherNames = room.players
@@ -278,13 +280,15 @@ function Lobby({
       ? "Next: share the link. A match needs at least two teams, and players can join any time before the start."
       : allReady
         ? isHost
-          ? "Everyone seated is ready. Start now, or leave the room open for more players."
+          ? full
+            ? "Everyone is ready. You can start the match."
+            : "Everyone seated is ready. Start now, or leave the room open for more players."
           : "Everyone seated is ready. The match opens here by itself when the host starts it."
         : self.ready
           ? isHost
-            ? "You can start once everyone seated is ready. Players can still join."
+            ? `You can start once everyone seated is ready.${stillOpen}`
             : "You are set. The match opens here by itself when the host starts it, and you can close this page until then."
-          : "Next: check your team and corner, then ready up. Players can still join.";
+          : `Next: check your team and corner, then ready up.${stillOpen}`;
 
   return (
     <main className="site-page site-lobby">
@@ -337,9 +341,11 @@ function Lobby({
         </div>
         <div className="site-lobby-share">
           <p>
-            {room.rematch === true
-              ? "Everyone from the last match sees an invitation on its results page. Others can join with the link."
-              : "Anyone with the link can join until the host starts."}
+            {full
+              ? "Every seat is taken. If one frees up, anyone with the link can take it."
+              : room.rematch === true
+                ? "Everyone from the last match sees an invitation on its results page. Others can join with the link."
+                : "Anyone with the link can join until the host starts."}
           </p>
           <div className="site-lobby-share-actions">
             <button
