@@ -1,9 +1,10 @@
 "use client";
 
-import { Crown, Pencil } from "lucide-react";
-import type { ReactNode } from "react";
+import { Crown, Pencil, UserMinus } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { PublicPlayer } from "../../lib/net/protocol";
 import { HOME_CORNER_LABELS } from "../../lib/setup/validate";
+import { ConfirmPanel } from "../match/ConfirmPanel";
 
 /** One claimed seat in the lobby lineup, lit in the team's colour. */
 export function TeamRow({
@@ -11,6 +12,7 @@ export function TeamRow({
   isSelf,
   editing = false,
   onEdit,
+  onRemove,
   children,
 }: {
   readonly player: PublicPlayer;
@@ -18,9 +20,12 @@ export function TeamRow({
   readonly editing?: boolean;
   /** Offered on the player's own seat; disabled while they are marked ready. */
   readonly onEdit?: () => void;
+  /** Offered to the host on every other seat. */
+  readonly onRemove?: () => void;
   /** The inline team editor, shown instead of the seat details while editing. */
   readonly children?: ReactNode;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const corner =
     player.homeSlot === undefined
       ? "No corner yet"
@@ -36,6 +41,21 @@ export function TeamRow({
       </div>
       {editing ? (
         children
+      ) : confirming && onRemove !== undefined ? (
+        <ConfirmPanel
+          title={`Remove ${player.name}?`}
+          points={[
+            "Their team name, colour and corner are given up, and the seat opens.",
+            "They can join again with the room link.",
+          ]}
+          confirmLabel="Remove team"
+          tone="danger"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            onRemove();
+          }}
+        />
       ) : (
         <>
           <div className="site-seat-row">
@@ -49,6 +69,10 @@ export function TeamRow({
                 title={player.ready ? "Click Ready to make changes" : undefined}
               >
                 <Pencil size={12} aria-hidden="true" /> Edit
+              </button>
+            ) : onRemove !== undefined ? (
+              <button type="button" className="site-seat-edit" onClick={() => setConfirming(true)}>
+                <UserMinus size={12} aria-hidden="true" /> Remove…
               </button>
             ) : null}
           </div>
