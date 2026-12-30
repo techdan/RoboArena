@@ -2,10 +2,10 @@
   "name": "roboarena",
   "version": "0.0.1",
   "private": true,
-  "description": "RoboArena — a deterministic online robot tactics game built with Next.js and PixiJS.",
+  "description": "RoboArena — a deterministic online robot tactics game for two to four players, built with Next.js and three.js.",
   "type": "module",
   "engines": {
-    "node": ">=22.5"
+    "node": "^22.13.0 || >=24"
   },
   "scripts": {
     "dev": "next dev",

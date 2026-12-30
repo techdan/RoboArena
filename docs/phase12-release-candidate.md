@@ -119,7 +119,7 @@ person playing the game, so they close no manual gate. `M` is
 | Scores agree                      | M "publishes exact Final Ceremony scores…", "aggregates a four-player…ceremony"; `src/sim/autoplay.server.test.ts` (two players) | Three and four sessions compared             |
 | Restart after setup               | R "recovers seats, config, locked orders, and idempotency after restart"       | Names, colours and corners are not asserted  |
 | Restart after locks               | The same test; `server/sqlStorage.test.ts`                                     |                                              |
-| Restart while a turn is resolving | M resolves a pending turn exactly once, without a restart                      | A restart with a valid turn pending          |
+| Restart while a turn is resolving | `server/restart.test.ts` kills the Node service at three writes; `worker/test/roomWorker.spec.ts` resets the room object and fails its writes | A restart of a deployed room |
 | Restart before acknowledgement    | R "recovers a partial lock…"                                                   |                                              |
 
 ## Sign-off record
@@ -129,7 +129,7 @@ Do not mark Phase 12.2 complete until every row has evidence.
 | Gate | Date/device | Evidence or defect | Result |
 | --- | --- | --- | --- |
 | Automated preflight | 2026-12-30, Windows 11, Node 22.15 | Code of `ship-v1` 1b856cf: typecheck, lint, format check, build and route check pass; `npm test` 2400 passed, 1 skipped, plus 13 script tests; Worker tests 5 passed; `npm audit --omit=dev` 0. A first full run on a loaded machine had 5 timeouts; the second was clean. | Pass for 1b856cf. Repeat on the commit released. |
-| Four local sessions | — | No record of a played four-session match. | Open |
+| Four local sessions | 2026-12-30, room service | Reported by the release coordinator: six whole matches through the real room service on 1b856cf, two each with 2, 3 and 4 players (four under RoboArena rules, two Classic), every one to a winner, no refused order, 19 forced reconnections. To be repeated on the final build, locally and on the Worker. | Open |
 | SQLite restart matrix | — | No manual record. See the automated coverage above. | Open |
 | Desktop visual/accessibility | 2026-12-30, desktop browser | Partial: `tasks/planner-fixes-plan.md` records planner measurements at 1440×900, 1180×820 and 1024×768. Zoom levels, colour-vision and keyboard-only passes are not recorded. | Open |
 | Physical iPad Safari | — | Not done. | Open |
