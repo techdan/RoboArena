@@ -94,6 +94,19 @@ describe("tactical panels in the planner", () => {
     expect(panels(null).orderFacts).toBeNull();
   });
 
+  it("go by the numbers the match was created under", () => {
+    const classic = matchWith({ x: 1, y: 13 });
+    const tuned: MatchState = { ...classic, config: { ...classic.config, rulesRevision: 6 } };
+    // The Rifle rolls 10-17 in the original and 22-29 in RoboArena's own balance.
+    const perHit = (match: MatchState) =>
+      text(panels(rifle, match).orderFacts)
+        .match(/(\d+).(\d+) per hit/)
+        ?.slice(1)
+        .map(Number);
+    const [low, high] = perHit(classic)!;
+    expect(perHit(tuned)).toEqual([low! + 12, high! + 12]);
+  });
+
   it("warn inside the card when a shell or a bomb would reach the player's own robots", () => {
     const near = panels(grenade({ x: 7, y: 7 }));
     expect(text(near.orderFacts)).toMatch(/Rifle 2: \d+.\d+ damage/);

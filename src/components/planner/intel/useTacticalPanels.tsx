@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { rulesFor } from "../../../engine/tunedRules";
 import type {
   MatchState,
   RobotCommandSegment,
@@ -118,7 +119,7 @@ export const useTacticalPanels = (input: TacticalPanelsInput): TacticalPanels =>
   // The planner builds this object anew on every redraw; keep one until it changes.
   const orderText = JSON.stringify(input.order);
   const order = useMemo(() => JSON.parse(orderText) as OrderInHand | null, [orderText]);
-  const board = useIntelBoard(match, matchId);
+  const board = useIntelBoard(match, matchId, rulesFor(match.config));
   const aim = useMemo(() => {
     if (order?.kind !== "aim" || order.target === null || robot.position === "dock") return null;
     const { accuracy } = robot.definition;
