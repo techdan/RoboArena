@@ -12,12 +12,7 @@
 
 import { TICKS_PER_SECOND } from "../../engine/constants";
 import { resolveCover } from "../../engine/cover";
-import {
-  floorEuclideanDistance,
-  isWithinFrontArc,
-  isWithinScanCone,
-  scanSightStrength,
-} from "../../engine/geometry";
+import { floorEuclideanDistance, isWithinFrontArc, scanSightStrength } from "../../engine/geometry";
 import { chunkMovementPath } from "../../engine/movementChunking";
 import { explosiveFlightTicks, explosivePathTiles } from "../../engine/originalTiming";
 import { createRng, type Rng } from "../../engine/rng";
@@ -208,9 +203,9 @@ class LabBot implements Bot {
     const contacts = this.contacts(view, team);
     this.quietTurns = contacts.some((contact) => contact.seen) ? 0 : this.quietTurns + 1;
     const search = this.searchPoint(view, team);
-    // Launcher robots plan last, when they know where their teammates will be.
+    // Launcher robots lead: planning last, they would always have a teammate in front.
     const own = team.robots.filter((robot) => robot.hp > 0);
-    const order = own.filter((robot) => robot.definition.primaryWeapon !== "missile-launcher");
+    const order = own.filter((robot) => robot.definition.primaryWeapon === "missile-launcher");
     order.push(...own.filter((robot) => !order.includes(robot)));
     const planned: TileCoord[] = [];
 
@@ -556,7 +551,8 @@ class LabBot implements Bot {
 
   /**
    * A launcher to scan with instead of the gun, and how far: only if it should
-   * do more damage, and no farther than keeps its blast away from teammates.
+   * do more damage, and no farther than keeps its blast away from teammates in
+   * the line of fire.
    */
   private launcherScan(
     context: RobotContext,
@@ -578,8 +574,9 @@ class LabBot implements Bot {
         .flatMap((robot) => (onArena(robot) ? [robot.position] : [])),
       ...planned,
     ];
+    // A teammate off to the side is only hit when an enemy stands right next to it.
     const maxDistance = teammates
-      .filter((tile) => isWithinScanCone(from, program.heading, tile))
+      .filter((tile) => isWithinFrontArc(from, program.heading, tile))
       .reduce(
         (limit, tile) => Math.min(limit, floorEuclideanDistance(from, tile) - radius - 1),
         this.scanDistance(context, target),

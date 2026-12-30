@@ -47,7 +47,7 @@ import {
 } from "./situationReport";
 import { tellTurn } from "./story";
 import { COMPETENT_STYLES, STYLES, parseStyle } from "./styles";
-import { cellsFor, judgeTargets, loadTargets, targetSection } from "./targets";
+import { cellsFor, judgeTargets, loadTargets, matchesCell, targetSection } from "./targets";
 
 const HELP = `RoboArena balance lab
 
@@ -71,6 +71,7 @@ Rules
 
 Common options
   --suite <a,b>    ${SUITE_NAMES.join(", ")}
+  --cell <pattern> Only these cells, like "rosters/*-vs-standard/*"
   --blocks <n>     Matches per cell / 12 (default 20)      --seed <text>    (default "lab")
   --rules <file>   Rules for baseline, check, duel, match  --map <map>      (default ${DEFAULT_ARENA})
   --styles <a,b>   (default ${COMPETENT_STYLES.join(",")})        --workers <n>    (default ${defaultWorkers()} here)
@@ -145,13 +146,20 @@ for (const style of styles) parseStyle(style);
 
 const chosenSuites = (fallback: readonly SuiteName[]): readonly SuiteName[] =>
   options.suite === undefined
-    ? fallback
+    ? options.cell === undefined
+      ? fallback
+      : SUITE_NAMES
     : options.suite === "all"
       ? SUITE_NAMES
       : list(options.suite).map((suite) => oneOf("suite", suite, SUITE_NAMES));
 
-const cellsOf = (suites: readonly SuiteName[], rules = ORIGINAL_RULES): readonly Cell[] =>
-  suites.flatMap((suite) => suiteCells(suite, { arena, styles, rules }));
+const cellsOf = (suites: readonly SuiteName[], rules = ORIGINAL_RULES): readonly Cell[] => {
+  const cells = suites.flatMap((suite) => suiteCells(suite, { arena, styles, rules }));
+  if (options.cell === undefined) return cells;
+  const chosen = cells.filter((cell) => matchesCell(options.cell!, cell));
+  if (chosen.length === 0) throw new Error(`No cell matches "${options.cell}".`);
+  return chosen;
+};
 
 let lastShown = 0;
 const started = Date.now();
@@ -280,10 +288,8 @@ const sweep = async (): Promise<number> => {
   const rulesets = values.map((value) =>
     changeRules(base, `${path} ${JSON.stringify(value)}`, { [path]: value }),
   );
-  const cellsFrom = (rules: typeof base): readonly Cell[] =>
-    cellsFor(cellsOf(SUITE_NAMES, rules), [{ cells: options.cell!, metric: options.metric }]);
+  const cellsFrom = (rules: typeof base): readonly Cell[] => cellsOf(SUITE_NAMES, rules);
   const cells = cellsFrom(base);
-  if (cells.length === 0) throw new Error(`No cell matches "${options.cell}".`);
   if (planOnly(cells, rulesets.length)) return 0;
   const results = await runCells({
     cells: rulesets.map(cellsFrom),

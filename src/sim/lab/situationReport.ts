@@ -128,7 +128,7 @@ export interface Duel {
 }
 
 const gunOf = (robotClass: RobotClass): WeaponId =>
-  robotClass === "missile" ? "missile-launcher" : ORIGINAL_RULES.robots[robotClass].primaryWeapon;
+  robotClass === "missile" ? "rifle" : ORIGINAL_RULES.robots[robotClass].primaryWeapon;
 
 /** Every pairing, half the trials with each class in the corner that acts first. */
 export const planDuels = (options: DuelOptions): readonly Duel[] =>
@@ -138,20 +138,25 @@ export const planDuels = (options: DuelOptions): readonly Duel[] =>
         options.postures.flatMap((posture) =>
           options.covers.flatMap((cover) =>
             [false, true].map((swapped): Duel => {
+              const scan = (weapon: WeaponId, seconds: number) => ({
+                kind: "scan-and-fire",
+                weapon,
+                maxDistance: Math.min(18, distance + options.scanMargin),
+                seconds,
+              });
               const robot = (robotClass: RobotClass, id: string, west: boolean) => ({
                 id,
                 class: robotClass,
                 at: [west ? 4 : 4 + distance, 8],
                 heading: west ? "E" : "W",
                 posture,
-                orders: Array.from({ length: 3 }, () => [
-                  {
-                    kind: "scan-and-fire",
-                    weapon: gunOf(robotClass),
-                    maxDistance: Math.min(18, distance + options.scanMargin),
-                    seconds: 15,
-                  },
-                ]),
+                orders: [
+                  [
+                    // Missiles until they run out, then the Missile robot's rifle.
+                    ...(robotClass === "missile" ? [scan("missile-launcher", 4)] : []),
+                    scan(gunOf(robotClass), robotClass === "missile" ? 36 : 40),
+                  ],
+                ],
               });
               const [situation] = situationCases(
                 {
@@ -161,7 +166,7 @@ export const planDuels = (options: DuelOptions): readonly Duel[] =>
                     // Cover stands on the tile in front of each robot.
                     tiles: cover === "open" ? {} : { "5,8": cover, [`${3 + distance},8`]: cover },
                   },
-                  turns: 3,
+                  turnLengthSeconds: 40,
                   trials: Math.ceil(options.trials / 2),
                   ...(options.rules === undefined ? {} : { rules: options.rules }),
                   teams: swapped

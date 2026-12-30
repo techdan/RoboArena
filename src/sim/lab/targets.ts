@@ -45,16 +45,17 @@ export interface Verdict {
   readonly status: Status;
 }
 
-const matcher = (pattern: string): RegExp =>
+/** `*` in a pattern stands for any text. */
+export const matchesCell = (pattern: string, cell: Cell): boolean =>
   new RegExp(
     `^${pattern
       .split("*")
       .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
       .join(".*")}$`,
-  );
+  ).test(cell.id);
 
 export const cellsFor = (cells: readonly Cell[], targets: readonly Target[]): readonly Cell[] =>
-  cells.filter((cell) => targets.some((target) => matcher(target.cells).test(cell.id)));
+  cells.filter((cell) => targets.some((target) => matchesCell(target.cells, cell)));
 
 export const loadTargets = (file: string): readonly Target[] => {
   const parsed = targetsFileSchema.safeParse(readJson(file));
@@ -69,7 +70,7 @@ export const judgeTargets = (
   samples: Samples,
 ): readonly Verdict[] =>
   targets.flatMap((target) => {
-    const matching = cells.filter((cell) => matcher(target.cells).test(cell.id));
+    const matching = cells.filter((cell) => matchesCell(target.cells, cell));
     if (matching.length === 0) throw new Error(`No cell matches the target "${target.cells}".`);
     const metric = metricById(target.metric);
     return matching.map((cell) => {
