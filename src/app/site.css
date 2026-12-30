@@ -2022,6 +2022,17 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+/* Five boxes are narrow: fit the longest label, and line the numbers up under a two-line one. */
+.site-stats[data-columns="5"] div {
+  display: grid;
+  align-content: space-between;
+  padding-inline: 7px;
+}
+
+.site-stats[data-columns="5"] dt {
+  letter-spacing: 0;
+}
+
 .site-stats[data-columns="5"] dd {
   font-size: 20px;
 }
@@ -2333,6 +2344,7 @@
 
 .site-primer li {
   display: grid;
+  align-content: start;
   gap: 6px;
   border-top: 2px solid var(--site-rail);
   padding-top: 14px;
