@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ORIGINAL_RULES } from "../engine/ruleset";
 import { makeOpenArena, makeRobot } from "../engine/__fixtures__/match";
 import type { Heading } from "../engine/types";
 import { previewTargetingTiles } from "./firingHelpers";
@@ -161,15 +162,18 @@ describe("drawn geometry matches the targeting preview truth", () => {
       const arena = makeOpenArena(24, 24);
       const origin = { x: 12, y: 12 };
       const shooter = makeRobot("r1", "t1", "rifle", origin, { scanHeading: heading });
-      const tiles = previewTargetingTiles({
-        arena,
-        shooter,
-        weapon: "rifle",
-        authorizedContacts: [],
-        fireMode: "scan",
-        maxDistance,
-        assumedPosture: "upright",
-      });
+      const tiles = previewTargetingTiles(
+        {
+          arena,
+          shooter,
+          weapon: "rifle",
+          authorizedContacts: [],
+          fireMode: "scan",
+          maxDistance,
+          assumedPosture: "upright",
+        },
+        ORIGINAL_RULES,
+      );
       const [headingX, headingY] = HEADING_VECTORS[heading];
       const center = tileCenterPx(origin, tileSize);
       const circleRadius = ringRadiusPx(maxDistance, tileSize);

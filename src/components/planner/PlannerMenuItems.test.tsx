@@ -6,7 +6,7 @@ import { PlannerMenuItems, type PlannerMenuItemsProps } from "./PlannerMenuItems
 const markup = (props: Partial<PlannerMenuItemsProps> = {}) =>
   renderToStaticMarkup(
     <HelpProvider>
-      <PlannerMenuItems roomCode="ABC123" savedLocally syncing={false} {...props} />
+      <PlannerMenuItems roomCode="ABC123" rules="tuned" savedLocally syncing={false} {...props} />
     </HelpProvider>,
   );
 
@@ -38,6 +38,13 @@ describe("the planner menu", () => {
       const html = markup({ ...props, onResign: vi.fn() });
       expect(html.match(/aria-label="Mute sound"/g)).toHaveLength(1);
       expect(html.indexOf('aria-label="Volume"')).toBeLessThan(html.search(/resign/i));
+    }
+  });
+
+  it("names the match's rules on both boards", () => {
+    for (const props of [{}, { onReplayCoach: vi.fn() }]) {
+      expect(markup(props)).toContain("RoboArena rules");
+      expect(markup({ ...props, rules: "classic" })).toContain("Classic rules");
     }
   });
 

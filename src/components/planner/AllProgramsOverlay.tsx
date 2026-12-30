@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useMemo } from "react";
+import type { Ruleset } from "../../engine/ruleset";
 import type { RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
 import { timelineForRobot, timelineTiming } from "../../planner/segments";
@@ -13,6 +14,8 @@ export interface AllProgramsOverlayProps {
   readonly orders: TurnOrders;
   readonly selectedRobotId: string;
   readonly budgetTicks: number;
+  /** The match's own rules. */
+  readonly rules: Ruleset;
   readonly previewTick: number;
   readonly onPreviewTick: (tick: number) => void;
   readonly onSelectRobot: (robotId: string) => void;
@@ -35,6 +38,7 @@ export function AllProgramsOverlay({
   orders,
   selectedRobotId,
   budgetTicks,
+  rules,
   previewTick,
   onPreviewTick,
   onSelectRobot,
@@ -59,11 +63,15 @@ export function AllProgramsOverlay({
         budgetTicks,
         ...robots.map(
           (robot) =>
-            timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks).at(-1)
-              ?.endTick ?? 0,
+            timelineTiming(
+              robot,
+              timelineForRobot(orders, robot.id).segments,
+              budgetTicks,
+              rules,
+            ).at(-1)?.endTick ?? 0,
         ),
       ),
-    [budgetTicks, orders, robots],
+    [budgetTicks, orders, robots, rules],
   );
   const axisTicks = Math.ceil(programEndTick / 60) * 60;
   const rulerSeconds = axisTicks / 60;
@@ -114,6 +122,7 @@ export function AllProgramsOverlay({
               {robots.map((robot) => (
                 <div className="all-programs-row" key={robot.id}>
                   <TimelineLane
+                    rules={rules}
                     robot={robot}
                     orders={orders}
                     longestTick={axisTicks}

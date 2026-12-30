@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ORIGINAL_RULES } from "../engine/ruleset";
 import { makeOpenArena, makeRobot } from "../engine/__fixtures__/match";
 import type { Arena, TurnOrders } from "../engine/types";
 import {
@@ -20,8 +21,8 @@ import {
 describe("planner segments", () => {
   it("compresses straight and diagonal open routes into exact double selectors", () => {
     const arena = makeOpenArena(6, 6);
-    const straight = planMovement(arena, { x: 0, y: 0 }, { x: 4, y: 0 }, "upright");
-    const diagonal = planMovement(arena, { x: 0, y: 0 }, { x: 4, y: 4 }, "upright");
+    const straight = planMovement(arena, { x: 0, y: 0 }, { x: 4, y: 0 }, "upright", ORIGINAL_RULES);
+    const diagonal = planMovement(arena, { x: 0, y: 0 }, { x: 4, y: 4 }, "upright", ORIGINAL_RULES);
     expect(straight.kind).toBe("move");
     expect(diagonal.kind).toBe("move");
     if (straight.kind === "move")
@@ -46,11 +47,11 @@ describe("planner segments", () => {
         ],
       ],
     };
-    const plan = planMovement(arena, { x: 0, y: 0 }, { x: 4, y: 0 }, "upright");
+    const plan = planMovement(arena, { x: 0, y: 0 }, { x: 4, y: 0 }, "upright", ORIGINAL_RULES);
     expect(plan.kind).toBe("move");
     if (plan.kind !== "move") return;
     const robot = makeRobot("r1", "t1", "rifle", { x: 0, y: 0 });
-    expect(timelineTiming(robot, [plan.segment], 900)[0]).toMatchObject({
+    expect(timelineTiming(robot, [plan.segment], 900, ORIGINAL_RULES)[0]).toMatchObject({
       startTick: 0,
       endTick: 100,
       durationTicks: 100,
@@ -65,16 +66,22 @@ describe("planner segments", () => {
     orders = appendSegment(orders, robot.id, { kind: "set-scan-direction", heading: "S" });
     const segments = timelineForRobot(orders, robot.id).segments;
     // Deploy lands the robot as it starts; the next command still waits 120 ticks.
-    expect(projectRobotAtTick(robot, segments, 0).position).toEqual({ x: 1, y: 1 });
-    expect(projectRobotAtTick(robot, segments, 119).position).toEqual({ x: 1, y: 1 });
-    expect(projectRobotAtTick(robot, segments, 119).tick).toBe(0);
-    expect(projectRobotAtTick(robot, segments, 120).position).toEqual({ x: 1, y: 1 });
-    expect(projectRobotAtTick(robot, segments, 130).posture).toBe("ducking");
-    expect(projectRobotAtTick(robot, segments, 135).scanHeading).not.toBe("S");
+    expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 0).position).toEqual({ x: 1, y: 1 });
+    expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 119).position).toEqual({
+      x: 1,
+      y: 1,
+    });
+    expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 119).tick).toBe(0);
+    expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 120).position).toEqual({
+      x: 1,
+      y: 1,
+    });
+    expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 130).posture).toBe("ducking");
+    expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 135).scanHeading).not.toBe("S");
     // E→S is two octants, so 10 ticks (seg80:0x0422).
-    expect(projectRobotAtTick(robot, segments, 140).scanHeading).toBe("S");
+    expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 140).scanHeading).toBe("S");
     expect(
-      timelineTiming(robot, segments, 130).map((entry) => [
+      timelineTiming(robot, segments, 130, ORIGINAL_RULES).map((entry) => [
         entry.startTick,
         entry.endTick,
         entry.overBudget,
@@ -101,10 +108,22 @@ describe("planner segments", () => {
         { via: { x: 3, y: 0 }, to: { x: 4, y: 0 } },
       ],
     } as const;
-    expect(projectRobotAtTick(robot, [segment], 39).position).toEqual({ x: 0, y: 0 });
-    expect(projectRobotAtTick(robot, [segment], 40).position).toEqual({ x: 2, y: 0 });
-    expect(projectRobotAtTick(robot, [segment], 79).position).toEqual({ x: 2, y: 0 });
-    expect(projectRobotAtTick(robot, [segment], 80).position).toEqual({ x: 4, y: 0 });
+    expect(projectRobotAtTick(robot, [segment], ORIGINAL_RULES, 39).position).toEqual({
+      x: 0,
+      y: 0,
+    });
+    expect(projectRobotAtTick(robot, [segment], ORIGINAL_RULES, 40).position).toEqual({
+      x: 2,
+      y: 0,
+    });
+    expect(projectRobotAtTick(robot, [segment], ORIGINAL_RULES, 79).position).toEqual({
+      x: 2,
+      y: 0,
+    });
+    expect(projectRobotAtTick(robot, [segment], ORIGINAL_RULES, 80).position).toEqual({
+      x: 4,
+      y: 0,
+    });
   });
 
   it("truncates commands made illegal by direct replacement or deletion", () => {
@@ -144,11 +163,11 @@ describe("planner segments", () => {
       repeat: false,
     } as const;
     const scan = { kind: "scan-and-fire", weapon: "rifle", maxDistance: 18, seconds: 3 } as const;
-    expect(timelineTiming(robot, [aim, scan], 900).map((entry) => entry.durationTicks)).toEqual([
-      30, 180,
-    ]);
+    expect(
+      timelineTiming(robot, [aim, scan], 900, ORIGINAL_RULES).map((entry) => entry.durationTicks),
+    ).toEqual([30, 180]);
     const repeat = { ...aim, repeat: true } as const;
-    expect(timelineTiming(robot, [repeat], 900)[0]).toMatchObject({
+    expect(timelineTiming(robot, [repeat], 900, ORIGINAL_RULES)[0]).toMatchObject({
       startTick: 0,
       endTick: 900,
       durationTicks: 900,
@@ -171,9 +190,9 @@ describe("planner segments", () => {
       { kind: "set-scan-direction", heading: "S" },
       { kind: "scan-and-fire", weapon: "rifle", maxDistance: 12, seconds: 2 },
     ] as const;
-    expect(previewParkingTick(robot, [], 900)).toBe(0);
-    expect(previewParkingTick(robot, segments, 900)).toBe(140);
-    expect(previewParkingTick(robot, segments, 900, 1)).toBe(20);
+    expect(previewParkingTick(robot, [], 900, ORIGINAL_RULES)).toBe(0);
+    expect(previewParkingTick(robot, segments, 900, ORIGINAL_RULES)).toBe(140);
+    expect(previewParkingTick(robot, segments, 900, ORIGINAL_RULES, 1)).toBe(20);
     expect(
       previewParkingTick(
         robot,
@@ -186,6 +205,7 @@ describe("planner segments", () => {
           },
         ],
         900,
+        ORIGINAL_RULES,
       ),
     ).toBe(900);
   });
@@ -228,6 +248,7 @@ describe("planner segments", () => {
           { kind: "place-bomb", fuseSeconds: 3 },
         ],
         900,
+        ORIGINAL_RULES,
       ).map((entry) => [entry.startTick, entry.endTick, entry.createsScanOpportunity]),
     ).toEqual([
       [0, 300, false],
@@ -238,19 +259,24 @@ describe("planner segments", () => {
   it("spends carried Time Bombs in the projection", () => {
     const robot = { ...makeRobot("r1", "t1", "rifle", { x: 1, y: 1 }), timeBombs: 1 };
     const bomb = { kind: "place-bomb" as const, fuseSeconds: 5 };
-    expect(projectRobotAtTick(robot, []).timeBombs).toBe(1);
-    expect(projectRobotAtTick(robot, [bomb], 59).timeBombs).toBe(1);
-    expect(projectRobotAtTick(robot, [bomb], 60).timeBombs).toBe(0);
-    expect(canProgramPlaceBomb(projectRobotAtTick(robot, []))).toBe(true);
-    expect(canProgramPlaceBomb(projectRobotAtTick(robot, [bomb]))).toBe(false);
-    expect(projectRobotAtTick(makeRobot("r2", "t1", "rifle", { x: 1, y: 1 }), []).timeBombs).toBe(
-      0,
-    );
+    expect(projectRobotAtTick(robot, [], ORIGINAL_RULES).timeBombs).toBe(1);
+    expect(projectRobotAtTick(robot, [bomb], ORIGINAL_RULES, 59).timeBombs).toBe(1);
+    expect(projectRobotAtTick(robot, [bomb], ORIGINAL_RULES, 60).timeBombs).toBe(0);
+    expect(canProgramPlaceBomb(projectRobotAtTick(robot, [], ORIGINAL_RULES))).toBe(true);
+    expect(canProgramPlaceBomb(projectRobotAtTick(robot, [bomb], ORIGINAL_RULES))).toBe(false);
+    expect(
+      projectRobotAtTick(makeRobot("r2", "t1", "rifle", { x: 1, y: 1 }), [], ORIGINAL_RULES)
+        .timeBombs,
+    ).toBe(0);
     const docked = { ...makeRobot("r3", "t1", "rifle", "dock"), timeBombs: 1 };
-    expect(canProgramPlaceBomb(projectRobotAtTick(docked, []))).toBe(false);
-    expect(canProgramZap({ zapArmed: true }, projectRobotAtTick(docked, []))).toBe(false);
-    expect(canProgramZap({ zapArmed: true }, projectRobotAtTick(robot, []))).toBe(true);
-    expect(canProgramZap({}, projectRobotAtTick(robot, []))).toBe(false);
+    expect(canProgramPlaceBomb(projectRobotAtTick(docked, [], ORIGINAL_RULES))).toBe(false);
+    expect(canProgramZap({ zapArmed: true }, projectRobotAtTick(docked, [], ORIGINAL_RULES))).toBe(
+      false,
+    );
+    expect(canProgramZap({ zapArmed: true }, projectRobotAtTick(robot, [], ORIGINAL_RULES))).toBe(
+      true,
+    );
+    expect(canProgramZap({}, projectRobotAtTick(robot, [], ORIGINAL_RULES))).toBe(false);
   });
 
   it("keeps Zap only when armed and drops a second bomb placement", () => {
@@ -278,24 +304,30 @@ describe("planner segments", () => {
     const robot = makeRobot("r1", "t1", "rifle", { x: 1, y: 1 });
     const docked = makeRobot("r2", "t1", "rifle", "dock");
     const lastStanding = { rulesRevision: 3, liveTeamRobots: 1 } as const;
-    expect(canProgramSelfDestruct(lastStanding, projectRobotAtTick(robot, []))).toBe(true);
-    expect(canProgramSelfDestruct(lastStanding, projectRobotAtTick(docked, []))).toBe(false);
+    expect(
+      canProgramSelfDestruct(lastStanding, projectRobotAtTick(robot, [], ORIGINAL_RULES)),
+    ).toBe(true);
+    expect(
+      canProgramSelfDestruct(lastStanding, projectRobotAtTick(docked, [], ORIGINAL_RULES)),
+    ).toBe(false);
     expect(
       canProgramSelfDestruct(
         { rulesRevision: 3, liveTeamRobots: 2 },
-        projectRobotAtTick(robot, []),
+        projectRobotAtTick(robot, [], ORIGINAL_RULES),
       ),
     ).toBe(false);
     expect(
       canProgramSelfDestruct(
         { rulesRevision: 2, liveTeamRobots: 1 },
-        projectRobotAtTick(robot, []),
+        projectRobotAtTick(robot, [], ORIGINAL_RULES),
       ),
     ).toBe(false);
-    expect(canProgramSelfDestruct({ liveTeamRobots: 1 }, projectRobotAtTick(robot, []))).toBe(
+    expect(
+      canProgramSelfDestruct({ liveTeamRobots: 1 }, projectRobotAtTick(robot, [], ORIGINAL_RULES)),
+    ).toBe(false);
+    expect(canProgramSelfDestruct(undefined, projectRobotAtTick(robot, [], ORIGINAL_RULES))).toBe(
       false,
     );
-    expect(canProgramSelfDestruct(undefined, projectRobotAtTick(robot, []))).toBe(false);
   });
 
   it("times Self Destruct at 20 ticks and keeps it only while allowed", () => {
@@ -304,7 +336,7 @@ describe("planner segments", () => {
     const selfDestruct = { kind: "self-destruct" as const };
     const face = { kind: "set-scan-direction" as const, heading: "E" as const };
     const lastStanding = { rulesRevision: 3, liveTeamRobots: 1 } as const;
-    expect(timelineTiming(robot, [selfDestruct], 900)[0]).toMatchObject({
+    expect(timelineTiming(robot, [selfDestruct], 900, ORIGINAL_RULES)[0]).toMatchObject({
       startTick: 0,
       endTick: 20,
       durationTicks: 20,

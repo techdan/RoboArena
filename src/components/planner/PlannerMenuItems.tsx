@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { type ReactNode } from "react";
-import { CloudOff, GraduationCap, Save, ShieldCheck } from "lucide-react";
+import { CloudOff, GraduationCap, Save, Scale, ShieldCheck } from "lucide-react";
+import { RULES_DETAILS } from "../../lib/setup/rulesChoice";
+import type { RulesChoice } from "../../lib/setup/validate";
 import { FieldGuideButton } from "../help/HelpProvider";
 import { ResignControl } from "../match/ResignControl";
 import { GraphicsQualityControl } from "../GraphicsQualityControl";
@@ -8,6 +10,8 @@ import { SoundControl } from "../sound/SoundControl";
 
 export interface PlannerMenuItemsProps {
   readonly roomCode: string;
+  /** The rules this match was created with. */
+  readonly rules: RulesChoice;
   readonly savedLocally: boolean;
   readonly syncing: boolean;
   /** Set on the 3D board, which has the guide and graphics settings. */
@@ -20,6 +24,7 @@ export interface PlannerMenuItemsProps {
 /** What the planner menu holds, shared by the 3D and 2D boards. */
 export function PlannerMenuItems({
   roomCode,
+  rules,
   savedLocally,
   syncing,
   onReplayCoach,
@@ -42,6 +47,9 @@ export function PlannerMenuItems({
       <Link className="planner-menu-item" href={`/room/${roomCode}`}>
         Room {roomCode}
       </Link>
+      <span className="planner-menu-item">
+        <Scale size={14} aria-hidden="true" /> {RULES_DETAILS[rules].name} rules
+      </span>
       <span className="planner-menu-item">
         <ShieldCheck size={14} aria-hidden="true" /> Seat verified
       </span>

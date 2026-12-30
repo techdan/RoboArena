@@ -133,29 +133,37 @@ NW wins 74% ±7.3 before and 76% ±6.1 after.
 
 | Equal teams on Rubble Two             | Original          | Tuned             |
 | ------------------------------------- | ----------------- | ----------------- |
-| Turns to finish (rush / hold / cover) | 2.2 / 7.4 / 2.6   | 2.2 / 7.4 / 2.8   |
-| No winner within 30 turns             | 1.1 / 4.4 / 0.8%  | 0.6 / 5.0 / 1.7%  |
-| Blast damage to own side per match    | 7.5 / 19.5 / 25.6 | 6.8 / 20.3 / 24.7 |
+| Turns to finish (rush / hold / cover) | 2.2 / 7.4 / 2.6   | 2.2 / 6.8 / 2.7   |
+| No winner within 30 turns             | 1.1 / 4.4 / 0.8%  | 0.8 / 1.7 / 1.4%  |
+| Blast damage to own side per match    | 7.5 / 19.5 / 25.6 | 6.8 / 21.1 / 24.8 |
+
+Measured with the marker rule (seed `release`, 2,160 matches, commit `99a77aa`). None
+of these changes is proven after correction. Waiting matches come closest: they end
+0.6 turns ±0.5 sooner.
 
 Cover, posture and scan distance stay worth using, and the better style wins as
 often as before. One thing to watch, not proven after correction: for the patient
 style, explosives went from no effect (50%) to slightly harmful (43% ±5.1).
 
-**Three and four players.** On Rubble Two, four careful players seemed to take longer
-under the tuned rules (7.0 turns instead of 5.5). Over all 24 maps they do not (seed
-`teams`, 8 blocks on every map, 9,216 matches), original → tuned:
+## Three and four players
 
-| Equal teams  | Turns to finish       | No winner within 30 turns |
-| ------------ | --------------------- | ------------------------- |
-| Three, rush  | 3.9 ±0.5 → 4.0 ±0.5   | 1.4 ±1.1 → 0.4% ±0.4      |
-| Three, hold  | 9.7 ±0.7 → 9.5 ±0.8   | 6.4 ±1.4 → 7.3% ±2.8      |
-| Three, cover | 4.5 ±0.7 → 4.4 ±0.7   | 4.0 ±1.7 → 3.9% ±1.4      |
-| Four, rush   | 4.8 ±0.6 → 4.7 ±0.6   | 2.0 ±0.9 → 1.6% ±1.0      |
-| Four, hold   | 14.5 ±1.1 → 14.2 ±1.0 | 16.3 ±3.5 → 16.4% ±3.9    |
-| Four, cover  | 6.3 ±1.0 → 6.1 ±0.9   | 6.4 ±2.6 → 5.3% ±2.4      |
+Matches between four players end sooner under the tuned rules when they charge or wait.
+The other rows point the same way but are not proven. All 24 maps, with the marker rule
+(seed `teams`, 8 blocks on every map, 9,216 matches, commit `99a77aa`), original →
+tuned. † is proven after correction:
 
-None of these changes is proven. With either ruleset, about one in six matches between
-four players who only wait has no winner after 30 turns.
+| Equal teams  | Turns to finish         | No winner within 30 turns |
+| ------------ | ----------------------- | ------------------------- |
+| Three, rush  | 3.9 ±0.5 → 3.6 ±0.5     | 1.4 ±1.1 → 0.7% ±0.7      |
+| Three, hold  | 9.7 ±0.7 → 9.0 ±0.7     | 6.4 ±1.4 → 4.9% ±2.2      |
+| Three, cover | 4.5 ±0.7 → 3.8 ±0.6     | 4.0 ±1.7 → 2.0% ±0.9      |
+| Four, rush   | 4.8 ±0.6 → 4.3 ±0.5 †   | 2.0 ±0.9 → 1.4% ±1.0      |
+| Four, hold   | 14.5 ±1.1 → 12.5 ±1.0 † | 16.3 ±3.5 → 8.9% ±2.7 †   |
+| Four, cover  | 6.3 ±1.0 → 5.4 ±0.8     | 6.4 ±2.6 → 3.6% ±2.0      |
+
+This is the marker rule at work, not the Rifle or the armor. Without it the same seeds
+gave 14.2 turns and 16.4% for four waiting players, and none of these changes was
+proven. Bots follow the markers closely; how much people do is not known.
 
 ## How the numbers were chosen
 
@@ -216,28 +224,44 @@ values instead of two, and makes a missile weaker than a grenade (45-76 and 25-4
 
 ## The default scan distance: 12
 
-The planner now suggests 18, the least accurate setting there is. A style that
-always scans to a fixed distance does this well against the same style at 18, on all
-24 maps under the tuned rules (seed `scan`, 8 blocks per match-up on every map):
+The planner used to suggest 18, the least accurate setting there is. It now suggests
+12 for the three guns, under both rulesets. A style that always scans to a fixed
+distance does this well against the same style at 18, on all 24 maps under the tuned
+rules with the marker rule (seed `scan`, 8 blocks per match-up on every map, 27,648
+matches, commit `99a77aa`):
 
 |        | 10         | 12             | 14         |
 | ------ | ---------- | -------------- | ---------- |
-| rush   | 53.5% ±3.0 | **57.5% ±2.3** | 56.0% ±2.5 |
-| hold   | 55.7% ±3.3 | 57.9% ±2.7     | 58.9% ±2.2 |
-| cover  | 59.4% ±2.6 | 57.7% ±1.8     | 55.4% ±2.0 |
-| novice | 61.3% ±3.1 | **64.3% ±3.9** | 63.1% ±2.9 |
+| rush   | 53.7% ±3.1 | **57.5% ±2.1** | 56.1% ±2.5 |
+| hold   | 55.7% ±3.3 | 57.4% ±2.5     | 59.4% ±1.9 |
+| cover  | 59.3% ±2.6 | 57.9% ±2.3     | 55.7% ±2.1 |
+| novice | 61.0% ±3.1 | **64.1% ±4.0** | 62.7% ±3.0 |
 
 All three beat 18. The first write-up said 10, from Rubble Two alone. 12 is the safer
 default:
 
-- Averaged over the three real styles it wins at least 52% on every map. 10 falls to
+- Averaged over the three real styles it wins at least 51% on every map. 10 falls to
   48-49% on four: Computer Four, Suburb Three, Suburb Four and Suburb Seven.
-- 12 was picked out on eight maps. On the other 16, played afterwards, it was ahead
-  again: 58.7% against 56.9% for 10 and 57.1% for 14.
-- The lead over 10 is small and not proven on average (+1.5 points ±2.0).
+- 12 was picked out on eight maps. On the other 16 it is ahead again: 58.1% against
+  56.9% for 10 and 57.7% for 14.
+- The lead is small and not proven on average: +1.4 points ±1.7 over 10, and +0.6
+  ±1.8 over 14.
 
-Shorter distances are a real risk. On those first eight maps, 4 tiles won 33-38% in
-every style, because the robot ignores everything further away; on Suburb Four it won
+**Classic agrees.** The same runs with the original's numbers (seed `scan`, 27,648
+matches, commit `99a77aa`) also put 12 ahead of 18 in every style:
+
+|        | 10         | 12             | 14         |
+| ------ | ---------- | -------------- | ---------- |
+| rush   | 53.9% ±2.9 | **57.5% ±2.4** | 56.2% ±1.9 |
+| hold   | 56.6% ±3.1 | 59.5% ±2.0     | 60.9% ±2.5 |
+| cover  | 59.4% ±2.9 | 58.1% ±2.3     | 55.6% ±2.4 |
+| novice | 61.3% ±2.8 | **64.4% ±2.9** | 62.6% ±2.6 |
+
+Averaged over the three real styles, 12 wins at least 52% on every map there too; 10
+falls to 45% on Suburb Four.
+
+Shorter distances are a real risk. On those first eight maps, without the marker
+rule, 4 tiles won 33-38% in every style, because the robot ignores everything further away; on Suburb Four it won
 10%. Between 10 and 14 it matters little, so a good default takes most of the burden
 off a new player.
 

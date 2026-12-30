@@ -3,7 +3,7 @@
 import { BOMB_MAX_FUSE_SECONDS, TICKS_PER_SECOND, ZAP_MAX_SECONDS } from "../engine/constants";
 import { chunkMovementPath } from "../engine/movementChunking";
 import { headingTurnSteps, postureChangeSteps } from "../engine/orientation";
-import { ORIGINAL_RULES, type Ruleset } from "../engine/ruleset";
+import type { Ruleset } from "../engine/ruleset";
 import { canTraverse } from "../engine/traversal";
 import { rulesFor } from "../engine/tunedRules";
 import type {
@@ -143,7 +143,7 @@ export const timelineTiming = (
   robot: RobotState,
   segments: readonly RobotCommandSegment[],
   budgetTicks: number,
-  rules: Ruleset = ORIGINAL_RULES,
+  rules: Ruleset,
 ): readonly SegmentTiming[] => {
   let projected = initialProjection(robot);
   return segments.map((segment, index) => {
@@ -175,8 +175,8 @@ export const previewParkingTick = (
   robot: RobotState,
   segments: readonly RobotCommandSegment[],
   budgetTicks: number,
+  rules: Ruleset,
   segmentIndex?: number,
-  rules: Ruleset = ORIGINAL_RULES,
 ): number => {
   const timing = timelineTiming(robot, segments, budgetTicks, rules);
   if (segmentIndex === undefined) return timing.at(-1)?.endTick ?? 0;
@@ -187,8 +187,8 @@ export const previewParkingTick = (
 export const projectRobotAtTick = (
   robot: RobotState,
   segments: readonly RobotCommandSegment[],
+  rules: Ruleset,
   previewTick = Number.POSITIVE_INFINITY,
-  rules: Ruleset = ORIGINAL_RULES,
 ): ProjectedRobot => {
   let projected = initialProjection(robot);
   for (const segment of segments) {
@@ -443,7 +443,7 @@ export const planMovement = (
   from: TileCoord,
   to: TileCoord,
   posture: Posture,
-  rules: Ruleset = ORIGINAL_RULES,
+  rules: Ruleset,
 ): MovementPlanResult => {
   const route = findPath(arena, from, to, posture, rules);
   if (route.kind === "error") return route;

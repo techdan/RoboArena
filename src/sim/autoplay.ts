@@ -154,7 +154,7 @@ const projection = (
   budgetTicks: number,
   rules: Ruleset,
 ): Projection => {
-  const end = projectRobotAtTick(robot, segments, undefined, rules);
+  const end = projectRobotAtTick(robot, segments, rules);
   const timing = timelineTiming(robot, segments, budgetTicks, rules);
   return { ...end, tick: timing.at(-1)?.endTick ?? 0 };
 };

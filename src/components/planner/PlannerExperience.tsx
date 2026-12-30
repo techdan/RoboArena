@@ -11,11 +11,11 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { TICKS_PER_SECOND, WEAPON_TIMING } from "../../engine/constants";
+import { TICKS_PER_SECOND } from "../../engine/constants";
 import { canTraverse } from "../../engine/traversal";
+import { rulesFor } from "../../engine/tunedRules";
 import type {
   Heading,
-  LastKnownMarker,
   MatchState,
   Posture,
   RobotCommandSegment,
@@ -44,9 +44,9 @@ import { reachableTiles, tileAt } from "../../planner/pathfind";
 import {
   availableWeapons,
   defaultScanSettings,
-  PLANNER_WEAPON_RANGE,
   previewTargetingTiles,
   projectedWeaponAmmo,
+  scanDistanceFor,
   targetingOpportunityTicks,
   type AuthorizedContact,
 } from "../../planner/firingHelpers";
@@ -63,7 +63,6 @@ import {
   type ArenaCanvasProps,
   type PlannerBombView,
   type PlannerContactView,
-  type PlannerGhostView,
   type PlannerRobotView,
   type PlannerTargetingOverlay,
 } from "./ArenaCanvas";
@@ -91,6 +90,7 @@ import { describeOrdersChange } from "../../planner/describeChange";
 import { idleRobotsMessage } from "../../planner/lockCheck";
 import { allLanesFit } from "../../planner/trackLanes";
 import { formatGameTime } from "../../lib/formatTime";
+import { matchRulesChoice } from "../../lib/setup/rulesChoice";
 import { TurnTrack } from "./TurnTrack";
 import {
   preferredPlannerBoard,
@@ -406,6 +406,8 @@ export function PlannerExperience({
           : "Tap a tile in your home corner to deploy your first robot.",
   );
   const orders = state.history.present;
+  // Every number on this screen comes from the match's own rules.
+  const rules = rulesFor(match.config);
   const selectedRobot =
     team.robots.find((robot) => robot.id === selectedRobotId) ??
     defaultSelectableRobot(team.robots);
@@ -413,12 +415,12 @@ export function PlannerExperience({
   const robotNames = useMemo(() => robotDisplayNames(team.robots), [team.robots]);
   const selectedTimeline = timelineForRobot(orders, selectedRobot.id);
   const [previewTick, setPreviewTick] = useState(() =>
-    previewParkingTick(selectedRobot, selectedTimeline.segments, budgetTicks),
+    previewParkingTick(selectedRobot, selectedTimeline.segments, budgetTicks, rules),
   );
   const commandPrefix = selectedTimeline.segments;
   const projected = useMemo(
-    () => projectRobotAtTick(selectedRobot, commandPrefix),
-    [selectedRobot, commandPrefix],
+    () => projectRobotAtTick(selectedRobot, commandPrefix, rules),
+    [selectedRobot, commandPrefix, rules],
   );
   const projectedShooter = useMemo(
     () => ({
@@ -429,7 +431,12 @@ export function PlannerExperience({
     }),
     [projected.position, projected.posture, projected.scanHeading, selectedRobot],
   );
-  const selectedEndTick = previewParkingTick(selectedRobot, selectedTimeline.segments, budgetTicks);
+  const selectedEndTick = previewParkingTick(
+    selectedRobot,
+    selectedTimeline.segments,
+    budgetTicks,
+    rules,
+  );
   const selectedRoute = useMemo(
     () => routeTiles(selectedTimeline.segments),
     [selectedTimeline.segments],
@@ -466,7 +473,7 @@ export function PlannerExperience({
   const aimMaxShots = Math.max(
     1,
     Math.min(
-      Math.floor((budgetTicks - projected.tick) / WEAPON_TIMING[aimWeapon].firingIntervalTicks),
+      Math.floor((budgetTicks - projected.tick) / rules.weapons[aimWeapon].firingIntervalTicks),
       aimAmmo === "unlimited" ? Number.POSITIVE_INFINITY : aimAmmo,
     ),
   );
@@ -552,6 +559,7 @@ export function PlannerExperience({
           selectedRobot,
           timelineForRobot(next, selectedRobot.id).segments,
           budgetTicks,
+          rules,
         ),
     );
   };
@@ -572,7 +580,7 @@ export function PlannerExperience({
       validated.droppedCount === 0
         ? message
         : `${message} ${validated.droppedCount} order${validated.droppedCount === 1 ? "" : "s"} that no longer worked ${validated.droppedCount === 1 ? "was" : "were"} removed.`,
-      previewParkingTick(selectedRobot, validated.segments, budgetTicks),
+      previewParkingTick(selectedRobot, validated.segments, budgetTicks, rules),
     );
     playInterfaceSound(soundForAdding(orders, next));
   };
@@ -599,7 +607,7 @@ export function PlannerExperience({
       removedCount <= 1
         ? "Order removed."
         : `Removed ${removedCount} orders, from here to the end.`,
-      previewParkingTick(robot, validated.segments, budgetTicks),
+      previewParkingTick(robot, validated.segments, budgetTicks, rules),
     );
   };
   const selectRobot = (robotId: string) => {
@@ -616,7 +624,7 @@ export function PlannerExperience({
     setSpecialDialog(null);
     setHeadingPreview(null);
     setPreviewTick(
-      previewParkingTick(robot, timelineForRobot(orders, robotId).segments, budgetTicks),
+      previewParkingTick(robot, timelineForRobot(orders, robotId).segments, budgetTicks, rules),
     );
   };
   /** Tapping a robot on the board selects it; its orders live in the command bar. */
@@ -665,6 +673,7 @@ export function PlannerExperience({
         selectedRobot,
         timelineForRobot(nextOrders, selectedRobot.id).segments,
         budgetTicks,
+        rules,
       ),
     );
   };
@@ -712,7 +721,7 @@ export function PlannerExperience({
       );
       return;
     }
-    const plan = planMovement(match.arena, projected.position, tile, projected.posture);
+    const plan = planMovement(match.arena, projected.position, tile, projected.posture, rules);
     if (plan.kind === "error") {
       warn(
         plan.reason === "blocked"
@@ -735,7 +744,7 @@ export function PlannerExperience({
   /** How much of the turn one more order would take. */
   const orderTime = (order: RobotCommandSegment) =>
     formatGameTime(
-      projectRobotAtTick(selectedRobot, [...commandPrefix, order]).tick - projected.tick,
+      projectRobotAtTick(selectedRobot, [...commandPrefix, order], rules).tick - projected.tick,
     );
   const addPosture = (posture: Posture) => {
     if (posture === projected.posture) {
@@ -785,7 +794,7 @@ export function PlannerExperience({
       cancelFire("Scan canceled.");
       return;
     }
-    const defaults = defaultScanSettings(selectedWeapon, budgetTicks - selectedEndTick);
+    const defaults = defaultScanSettings(selectedWeapon, budgetTicks - selectedEndTick, rules);
     setRehearsing(false);
     setPreviewTick(selectedEndTick);
     setAimTool(false);
@@ -875,6 +884,7 @@ export function PlannerExperience({
         const view = projectRobotAtTick(
           robot,
           timelineForRobot(orders, robot.id).segments,
+          rules,
           previewTick,
         );
         return {
@@ -893,7 +903,16 @@ export function PlannerExperience({
           armor: robot.definition.armor,
         };
       }),
-    [headingPreview, orders, previewTick, robotNames, selectedRobot.id, team.color, team.robots],
+    [
+      headingPreview,
+      orders,
+      previewTick,
+      robotNames,
+      rules,
+      selectedRobot.id,
+      team.color,
+      team.robots,
+    ],
   );
   // Enemy robots the server projection currently authorizes (visible this turn).
   const contactViews = useMemo<readonly PlannerContactView[]>(
@@ -923,16 +942,6 @@ export function PlannerExperience({
       ),
     [match.teams, team.side],
   );
-  // Last-known enemy positions (ghosts) carried in the snapshot, minus any enemy
-  // that is visible again this turn so a live contact isn't shadowed by a ghost.
-  const ghostViews = useMemo<readonly PlannerGhostView[]>(() => {
-    const markers: readonly LastKnownMarker[] =
-      match.lastKnownMarkers instanceof Map ? (match.lastKnownMarkers.get(selfPlayerId) ?? []) : [];
-    const visibleIds = new Set(contactViews.map((contact) => contact.id));
-    return markers
-      .filter((marker) => !visibleIds.has(marker.enemyId))
-      .map((marker) => ({ at: marker.at, label: "Last seen" }));
-  }, [contactViews, match.lastKnownMarkers, selfPlayerId]);
   // The player's own armed Time Bombs (the server sends only this Team's),
   // labelled with the time left from the start of this turn.
   const bombViews = useMemo<readonly PlannerBombView[]>(
@@ -955,7 +964,7 @@ export function PlannerExperience({
       return null;
     const mode = previewOnly || scanDialog !== null ? "scan" : "aim";
     const weapon = scanDialog?.weapon ?? aimDialog?.weapon ?? selectedWeapon;
-    const maxDistance = scanDialog?.maxDistance ?? PLANNER_WEAPON_RANGE[weapon];
+    const maxDistance = scanDialog?.maxDistance ?? rules.weapons[weapon].maxRange;
     const overlayShooter = {
       ...selectedRobot,
       position: projected.position,
@@ -970,21 +979,24 @@ export function PlannerExperience({
       maxDistance,
       weapon,
       seconds: scanDialog?.seconds ?? null,
-      opportunityTicks: targetingOpportunityTicks(weapon, mode),
+      opportunityTicks: targetingOpportunityTicks(weapon, mode, rules),
       assumedPosture: targetingPosture,
       resolution:
         weapon === "missile-launcher" || weapon === "grenade-launcher"
           ? ("blast" as const)
           : ("direct-hit-roll" as const),
-      tiles: previewTargetingTiles({
-        arena: match.arena,
-        shooter: overlayShooter,
-        weapon,
-        authorizedContacts,
-        fireMode: mode,
-        maxDistance,
-        assumedPosture: targetingPosture,
-      }),
+      tiles: previewTargetingTiles(
+        {
+          arena: match.arena,
+          shooter: overlayShooter,
+          weapon,
+          authorizedContacts,
+          fireMode: mode,
+          maxDistance,
+          assumedPosture: targetingPosture,
+        },
+        rules,
+      ),
     };
   }, [
     aimDialog,
@@ -995,6 +1007,7 @@ export function PlannerExperience({
     projected.posture,
     projected.scanHeading,
     headingPreview,
+    rules,
     scanDialog,
     selectedRobot,
     targetingPosture,
@@ -1069,6 +1082,7 @@ export function PlannerExperience({
   const fireControls =
     scanDialog !== null ? (
       <ScanFireControls
+        rules={rules}
         weapon={scanDialog.weapon}
         maxDistance={scanDialog.maxDistance}
         seconds={scanDialog.seconds}
@@ -1097,7 +1111,7 @@ export function PlannerExperience({
         target={aimDialog?.target ?? null}
         shots={aimShots}
         maxShots={aimMaxShots}
-        firingIntervalTicks={WEAPON_TIMING[aimWeapon].firingIntervalTicks}
+        firingIntervalTicks={rules.weapons[aimWeapon].firingIntervalTicks}
         canReview={aimedPreview?.status === "eligible"}
         onShotsChange={setAimShots}
         onCancel={() => cancelFire("Aim canceled.")}
@@ -1318,7 +1332,7 @@ export function PlannerExperience({
     const limit = Math.max(
       1,
       Math.min(
-        Math.floor((budgetTicks - projected.tick) / WEAPON_TIMING[weapon].firingIntervalTicks),
+        Math.floor((budgetTicks - projected.tick) / rules.weapons[weapon].firingIntervalTicks),
         ammo === "unlimited" ? Number.POSITIVE_INFINITY : ammo,
       ),
     );
@@ -1331,7 +1345,7 @@ export function PlannerExperience({
         : {
             ...current,
             weapon,
-            maxDistance: Math.min(current.maxDistance, PLANNER_WEAPON_RANGE[weapon]),
+            maxDistance: scanDistanceFor(weapon, current, rules),
           },
     );
   };
@@ -1389,6 +1403,7 @@ export function PlannerExperience({
     <PlannerMenu alert={draftStorageStatus === "error"}>
       <PlannerMenuItems
         roomCode={roomCode}
+        rules={matchRulesChoice(match.config)}
         savedLocally={draftStorageStatus === "saved"}
         syncing={syncing}
         onReplayCoach={boardKind === "3d" ? replayCoach : undefined}
@@ -1448,8 +1463,9 @@ export function PlannerExperience({
     const plannedRobots = team.robots.filter(
       (robot) =>
         robot.hp > 0 &&
-        (timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks).at(-1)
-          ?.endTick ?? 0) > 0,
+        (timelineTiming(robot, timelineForRobot(orders, robot.id).segments, budgetTicks, rules).at(
+          -1,
+        )?.endTick ?? 0) > 0,
     ).length;
     const livingRobots = team.robots.filter((robot) => robot.hp > 0).length;
     const coachStep = coachActive
@@ -1466,6 +1482,7 @@ export function PlannerExperience({
     const orderCard =
       aimTool || aimDialog !== null ? (
         <ShotCard
+          rules={rules}
           arena={match.arena}
           shooter={projectedShooter}
           shooterName={selectedName}
@@ -1476,7 +1493,7 @@ export function PlannerExperience({
           shots={aimShots}
           maxShots={aimMaxShots}
           ammo={aimAmmo}
-          firingIntervalTicks={WEAPON_TIMING[aimWeapon].firingIntervalTicks}
+          firingIntervalTicks={rules.weapons[aimWeapon].firingIntervalTicks}
           assumedPosture={targetingPosture}
           authorizedContacts={authorizedContacts}
           facts={tactics.orderFacts}
@@ -1487,6 +1504,7 @@ export function PlannerExperience({
         />
       ) : scanDialog !== null ? (
         <ScanCard
+          rules={rules}
           shooterName={selectedName}
           robotClass={selectedRobot.definition.class}
           weapon={scanDialog.weapon}
@@ -1508,6 +1526,7 @@ export function PlannerExperience({
         />
       ) : specialDialog !== null ? (
         <SpecialCard
+          rules={rules}
           kind={specialDialog.kind}
           robotName={selectedName}
           seconds={specialDialog.seconds}
@@ -1557,7 +1576,7 @@ export function PlannerExperience({
           arena={match.arena}
           robots={robotViews}
           contacts={contactViews}
-          ghosts={ghostViews}
+          ghosts={tactics.marks}
           bombs={bombViews}
           previewProgress={Math.min(1, previewTick / Math.max(1, budgetTicks))}
           homeAreas={homeAreaOverlays}
@@ -1639,6 +1658,7 @@ export function PlannerExperience({
         </header>
         <div className="tactical-rail" ref={railRef}>
           <SquadRail
+            rules={rules}
             robots={team.robots}
             names={robotNames}
             orders={orders}
@@ -1725,6 +1745,7 @@ export function PlannerExperience({
             />
           )}
           <TurnTrack
+            rules={rules}
             robots={team.robots}
             names={robotNames}
             orders={orders}
@@ -1807,6 +1828,7 @@ export function PlannerExperience({
         }
       />
       <Timeline
+        rules={rules}
         robots={team.robots}
         orders={orders}
         selectedRobotId={selectedRobot.id}
@@ -1863,7 +1885,7 @@ export function PlannerExperience({
                 : {
                     ...current,
                     weapon,
-                    maxDistance: Math.min(current.maxDistance, PLANNER_WEAPON_RANGE[weapon]),
+                    maxDistance: scanDistanceFor(weapon, current, rules),
                   },
             );
           }}
@@ -1894,7 +1916,7 @@ export function PlannerExperience({
             arena={match.arena}
             robots={robotViews}
             contacts={contactViews}
-            ghosts={ghostViews}
+            ghosts={tactics.marks}
             bombs={bombViews}
             previewProgress={Math.min(1, previewTick / Math.max(1, budgetTicks))}
             homeAreas={homeAreaOverlays}
@@ -1919,13 +1941,14 @@ export function PlannerExperience({
           ) : null}
           {aimReviewOpen && aimDialog !== null ? (
             <AimAndFireDialog
+              rules={rules}
               arena={match.arena}
               shooter={projectedShooter}
               target={aimDialog.target}
               weapon={aimDialog.weapon}
               shots={aimShots}
               fireSeconds={
-                (aimShots * WEAPON_TIMING[aimDialog.weapon].firingIntervalTicks) / TICKS_PER_SECOND
+                (aimShots * rules.weapons[aimDialog.weapon].firingIntervalTicks) / TICKS_PER_SECOND
               }
               assumedPosture={targetingPosture}
               authorizedContacts={authorizedContacts}
@@ -1946,6 +1969,7 @@ export function PlannerExperience({
         </div>
         {showAllPrograms ? (
           <AllProgramsOverlay
+            rules={rules}
             robots={team.robots}
             names={robotNames}
             orders={orders}
