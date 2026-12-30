@@ -6,16 +6,16 @@
  * travel may delay applying the result, but it never rerolls.
  */
 
-import { resolveCover } from "./cover.js";
-import { floorEuclideanDistance, isWithinFrontArc, isWithinScanCone } from "./geometry.js";
+import { resolveCover } from "./cover";
+import { floorEuclideanDistance, isWithinFrontArc, isWithinScanCone } from "./geometry";
 import {
   calculateDirectDamageRangeFromFactors,
   calculateLiveFireBreakdownFromFactors,
   type DirectDamageRange,
   type LiveFireScoreBreakdown,
-} from "./liveFireMath.js";
-import type { Rng } from "./rng.js";
-import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset.js";
+} from "./liveFireMath";
+import type { Rng } from "./rng";
+import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset";
 import type {
   AccuracyTier,
   ArenaTile,
@@ -24,7 +24,7 @@ import type {
   Posture,
   TileCoord,
   WeaponDefinition,
-} from "./types.js";
+} from "./types";
 
 export type FireResolution =
   | { readonly outcome: "out-of-range"; readonly distance: number }
@@ -81,10 +81,10 @@ export interface LiveFireScoreInput {
 }
 
 /** Exact, presentation-safe explanation of the live-fire score lookup. */
-export { distanceScoreAdjustment } from "./liveFireMath.js";
-export type { DirectDamageRange, LiveFireScoreBreakdown } from "./liveFireMath.js";
+export { distanceScoreAdjustment } from "./liveFireMath";
+export type { DirectDamageRange, LiveFireScoreBreakdown } from "./liveFireMath";
 
-export { fireControlAccuracyAdjustment } from "./constants.js";
+export { fireControlAccuracyAdjustment } from "./constants";
 
 export const calculateLiveFireScoreBreakdown = (
   input: LiveFireScoreInput,

@@ -13,10 +13,10 @@
  * sighting happens but cone retention still applies.
  */
 
-import { resolveCover } from "./cover.js";
-import { floorEuclideanDistance, isWithinScanCone, scanSightStrength } from "./geometry.js";
-import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset.js";
-import type { Arena, CoverClass, RobotState, TileCoord } from "./types.js";
+import { resolveCover } from "./cover";
+import { floorEuclideanDistance, isWithinScanCone, scanSightStrength } from "./geometry";
+import { ORIGINAL_RULES, tableAt, type Ruleset } from "./ruleset";
+import type { Arena, CoverClass, RobotState, TileCoord } from "./types";
 
 /** Per-tick activity code, robot slot `ctx+0x29C` (seg96:0x0366). */
 export type SpottingActivity = 0 | 1 | 2 | 3;

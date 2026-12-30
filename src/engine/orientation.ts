@@ -8,7 +8,7 @@
  * usable from the client planner.
  */
 
-import type { Heading, Posture } from "./types.js";
+import type { Heading, Posture } from "./types";
 
 const HEADING_ORDER: readonly Heading[] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const POSTURE_ORDER: readonly Posture[] = ["upright", "ducking", "crouching"];
