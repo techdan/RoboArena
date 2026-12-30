@@ -1,66 +1,53 @@
 # Project status — onboarding for the next agent
 
-**Updated:** 2026-08-01. Read this first, then the doc map below.
+**Updated:** 2026-12-30. Read this first, then the doc map below.
 
 ## TL;DR — you are here
 
-RoboArena is a web clone of Maxis _RoboSport_ (1991). We reverse-engineered the
-original `ROBO.EXE` to recover the combat/gameplay model and raw tables, and
-documented it in `docs/reverse-engineering.md` (the RE doc). A reproducibility
-review is in `tasks/reverse-engineering-audit.md`: the v1 combat tables,
-formerly provisional mappings, exact slow movement, and all **2-4 Team**
-Survival business-rule gaps are confirmed. **Phase 1R is now in
-draft-complete:** the engine foundation, distance, three postures, cover table,
-live-fire scoring/damage, and blast tables have been realigned and verified.
-Phase 2 is also draft-complete: the engine now resolves immutable programmed
-turns with command validation, exact completion boundaries, stable event order,
-stacking movement, and batched immediate direct fire.
+RoboArena is a web remake of Maxis _RoboSport_ (1991): two to four players
+program robot teams in private, then watch everyone's orders play out at once.
+**The v1 game is built.** What is left needs people and hardware, not code: a
+real iPad, two real networks, and friends playing it.
 
-Use `tasks/core-build-plan.md` as the coherent execution order. Phases 3-7 and 9
-are draft-complete; Phase 8 is locally implemented with its deployed
-WSS/two-network restart gate still open.
-Visual projectile travel timing is
-renderer tuning. Stealth and all non-Survival sport logic are post-main-game
-Phases 14/15 and cannot enter the v1 critical path. v1 is now internet-first
-free-for-all: 2-4 separate devices, one Team and unique Side per player.
-Three-/four-player online integration remains Phase 11.6. Alliance
-visibility/combat/scoring and explicit Home-slot rules are traced but alliance
-and hot-seat product paths are deliberately deferred to v2.
+The release work of 2026-12-30 is described in `tasks/ship-v1-plan.md`, with the
+owner's decisions. For a plain-language tour of the whole project, read
+`FORDAN.md`.
 
-**Critical correction:** descriptor byte 0 is encoded command-record length,
-not a direct/explosive category. Named selectors, 30/40 movement, 120 deploy,
-10 posture, 5 scan-heading, the inclusive cone edge, and endpoint-cover samples
-are exact for the version-locked binary.
+What v1 contains:
 
-## Repo state
+- **Engine** (`src/engine/`): deterministic, integer, seeded. Every match keeps
+  the rules it was created with. Revisions 2-5 are the original's rules as we
+  came to understand them; 5 is what players see as "Classic". Revision 6 is our
+  own tuned set, the default ("RoboArena rules"), in `src/engine/tunedRules.ts`.
+- **Rooms** (`server/`, `worker/`): one authority with two homes. Locally it is a
+  Node WebSocket service over SQLite; deployed it is one Cloudflare Durable
+  Object per room. Private drafts, a play-on vote when somebody is away, moving a
+  seat to another device, linked rematches, and turns that survive a restart.
+- **Planner** (`src/planner/`, `src/components/planner/`): 3D board with tactical
+  views (danger, coverage, sight), odds and own-blast warnings, a shared
+  timeline, and a first-turn guide. A flat 2D board is the fallback.
+- **Movie** (`src/renderer3d/`, `src/components/replay/`), **sound effects** made
+  in code (`src/audio/`), and the **balance lab** (`src/sim/lab/`), whose
+  evidence is in `docs/balance/tuned-rules.md`.
 
-- Branch `main`; trunk-based phase checkpoints continue.
-- Phase 8 room/setup is locally verified; its Cloudflare runtime and
-  two-network acceptance gate remains open in Phase 12.5.
-- The last recorded remote CI gate passed; run local gates for each checkpoint.
+## Release state
 
-## Phase state
+- **GitHub:** the owner chose to push `main` and not to deploy. The live site
+  still runs the version from before this work.
+- **Before deploying:** `docs/room-service-deployment.md`. Once players have used
+  the new room Worker, it cannot be rolled back to the old one, because the
+  stored rooms change format.
+- **Open gates:** `docs/phase12-release-candidate.md` lists what has evidence and
+  what does not. Physical iPad Safari and a match across two networks are the
+  important ones.
 
-| Phase                                            | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 1 — engine primitives                      | ✅ original skeleton superseded by Phase 1R                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **Reverse-engineering the original**             | ✅ **complete & committed** — `docs/reverse-engineering.md` (21 sections) + `tools/re/`                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **RE implementation audit**                      | ✅ 44 claim groups verified; deferred labels/content isolated in `tasks/reverse-engineering-audit.md`                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| **Engine realignment to binary truth**           | ✅ **DRAFT COMPLETE** — RE verifier checks 44 independent claim groups, including all 77 descriptor rows                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Phase 1.5 — toolchain                            | ✅ **COMPLETE** — local checks and GitHub Actions pass                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Phase 2 — turn resolver                          | ✅ **DRAFT COMPLETE** — exact slow-terrain validation and Survival audit added                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Phase 3 — projectile/blast events                | ✅ **DRAFT COMPLETE** — named missile/grenade blast dispatch, finite ammo, stable launch/impact cues; 149 engine tests total                                                                                                                                                                                                                                                                                                                                                                                                |
-| Phase 4 — visibility / Scan & Fire               | ✅ **DRAFT COMPLETE** — per-Team contacts, last-known markers, exact scan-sight strength, deterministic acquisition/cooldown/ammo                                                                                                                                                                                                                                                                                                                                                                                           |
-| Phase 5 — replay contract                        | ✅ **DRAFT COMPLETE** — per-turn seeds, strict versioned JSON validation, deterministic recorder/verifier, state/event digests, v1 golden fixture                                                                                                                                                                                                                                                                                                                                                                           |
-| Phase 6 — arena renderer                         | ✅ **DRAFT COMPLETE** — Next.js 16/React 19/Tailwind shell, client-only PixiJS, verified 24×24 and 32×32 Rubble imports, production visual baseline; 188 tests total                                                                                                                                                                                                                                                                                                                                                        |
-| Phase 7 — movie playback                         | ✅ **DRAFT COMPLETE** — deterministic snapshots, PixiJS/GSAP robots and effects, full transport/scrub/speed/idle controls, production visual baseline; 198 tests total                                                                                                                                                                                                                                                                                                                                                      |
-| Phase 8 — authoritative rooms                    | 🟨 **LOCALLY COMPLETE / HOSTING GATE OPEN** — strict v1 protocol, hashed rejoin ownership, reconnect/idempotency recovery, SQLite local/test storage, four-browser setup/start flow; Cloudflare adapter implemented; deployed runtime and real-network acceptance remain open                                                                                                                                                                                                                                                                          |
-| Phase 9 — movement/posture/scan planner          | ✅ **DRAFT COMPLETE** — authenticated match snapshot, tick-cost A*, exact per-selector preview, versioned conflict recovery, direct legal-prefix editing, undo/redo; 224 tests total                                                                                                                                                                                                                                                                                                                                        |
-| Phase 10 — firing planner                        | ✅ **DRAFT COMPLETE** — Aim/Scan & Fire dialogs, repeat-fire shortcut, exact authorized score estimates, inclusive scan-gate overlay, terminal repeat timing; 228 tests total                                                                                                                                                                                                                                                                                                                                               |
-| Phase 11 — authoritative turn loop               | ✅ **DRAFT COMPLETE** — private durable drafts/locks, persisted resolution recovery, participant projections, independent movie resume/ack, Final Ceremony, canonical replay; 236 tests total                                                                                                                                                                                                                                                                                                                               |
-| Assets (terrain + robots + effects)              | ✅ **SHIPPED & INTEGRATED** (2026-07-16) — Foundry Plate production set: 5 classes × 3 postures + turrets (generated), 11 effects, 3 markers; movie renderer consumes them with per-team paint recolor. Contract: `docs/asset-manifest.md`; regenerate robots via `scripts/generate-robot-assets.mjs`                                                                                                                                                                                                                       |
-| Phases 11.5–13 (explainability/ship gate/polish) | 🟨 Phase 11.5 draft-complete; Phase 11.6 in progress (Home-corner selection, automated 3-/4-player lifecycle/restart/replay coverage, and replay-safe resignation landed 2026-07-17; a resign UI control landed 2026-07-18; rooms are never automatically deleted — an earlier idle-cutoff sweep was removed 2026-07-20 after it silently deleted a still-wanted room, and the real four-session/network gate remains for Phase 12); Phase 12 is the v1 production/device ship gate; Phase 13 polishes the core battle game |
-| Phases 13.5–16 post-v1 modes                     | ⏸ Phase 13.5 adds online alliances before Phase 14 Stealth and Phase 15 sports; Phase 16 hot-seat/local-device support remains last                                                                                                                                                                                                                                                                                                                                                                                         |
+## What comes after v1
+
+`docs/implementation-plan.md` has the order: online alliances (13.5), Stealth
+(14), other sports (15), hot-seat last (16). None of it may leak into v1.
+
+**Do not re-learn this the hard way:** descriptor byte 0 is the encoded
+command-record length, not a direct/explosive category.
 
 ## What the RE pass established (all in `docs/reverse-engineering.md`)
 

@@ -112,8 +112,8 @@ _hinting_ at them is hard, and this is where we kept getting caught.
 - **The X that isn't there.** When an enemy slips out of sight, an X marks where
   you last saw them. The server's mark went missing when that robot then died
   unseen, so a missing X quietly told you it was dead. The cure is to draw the mark
-  from what _you_ saw, not from what the world knows. That work was still going in
-  when this was written.
+  from what _you_ saw, not from what the world knows. Classic rules keep the
+  original's habit, on purpose; the default rules have the cure.
 
 The test that protects all of this is beautifully dumb: **move a hidden enemy
 somewhere else, and nothing you are shown may change.**
@@ -214,6 +214,7 @@ The full evidence is in [`docs/balance/tuned-rules.md`](docs/balance/tuned-rules
 | A deploy would have uploaded local art review images                 | The build copies all of `public/`, including files git ignores        | What git ignores, a deploy may not.                    |
 | The home page announced "Turn 4" when the unwatched movie was Turn 3 | A room's status reported the turn being planned                       | Name the thing the player will actually open.          |
 | After a restart mid-turn, the home page said "locked" for good       | Only the match page finished a turn left half done                    | Test a real kill: a thrown error still tidies up.      |
+| The planner's odds came from the wrong rulebook                      | The rules argument had a default, so nobody noticed it was missing    | A default can hide a forgotten question. Make it ask.  |
 
 ## Pitfalls, so future you does not step in them
 
