@@ -3,16 +3,12 @@ import { ORIGINAL_RULES } from "../engine/ruleset";
 import { makeOpenArena, makeRobot } from "../engine/__fixtures__/match";
 import type { Arena, TurnOrders } from "../engine/types";
 import {
-  appendSegment,
   canProgramPlaceBomb,
   canProgramSelfDestruct,
   canProgramZap,
-  deleteSegment,
   planMovement,
   projectRobotAtTick,
   rebaseTurnOrders,
-  replaceSegmentAt,
-  timelineForRobot,
   timelineTiming,
   previewParkingTick,
   validatedTimelinePrefix,
@@ -58,13 +54,13 @@ describe("planner segments", () => {
     });
   });
 
-  it("projects deploy/posture/scan only at completion boundaries and supports deletion", () => {
+  it("projects deploy/posture/scan only at completion boundaries", () => {
     const robot = makeRobot("r1", "t1", "rifle", "dock");
-    let orders: TurnOrders = { turnNumber: 1, timelines: [] };
-    orders = appendSegment(orders, robot.id, { kind: "deploy", to: { x: 1, y: 1 } });
-    orders = appendSegment(orders, robot.id, { kind: "set-posture", posture: "ducking" });
-    orders = appendSegment(orders, robot.id, { kind: "set-scan-direction", heading: "S" });
-    const segments = timelineForRobot(orders, robot.id).segments;
+    const segments = [
+      { kind: "deploy", to: { x: 1, y: 1 } },
+      { kind: "set-posture", posture: "ducking" },
+      { kind: "set-scan-direction", heading: "S" },
+    ] as const;
     // Deploy lands the robot as it starts; the next command still waits 120 ticks.
     expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 0).position).toEqual({ x: 1, y: 1 });
     expect(projectRobotAtTick(robot, segments, ORIGINAL_RULES, 119).position).toEqual({
@@ -91,11 +87,6 @@ describe("planner segments", () => {
       [120, 130, false],
       [130, 140, true],
     ]);
-    expect(
-      timelineForRobot(deleteSegment(orders, robot.id, 1), robot.id).segments.map(
-        (segment) => segment.kind,
-      ),
-    ).toEqual(["deploy", "set-scan-direction"]);
   });
 
   it("projects each movement selector at its own completion boundary", () => {
@@ -126,7 +117,7 @@ describe("planner segments", () => {
     });
   });
 
-  it("truncates commands made illegal by direct replacement or deletion", () => {
+  it("truncates commands made illegal by a deletion", () => {
     const arena = makeOpenArena(6, 6);
     const robot = makeRobot("r1", "t1", "rifle", "dock");
     const segments = [
@@ -145,11 +136,6 @@ describe("planner segments", () => {
     });
 
     const orders: TurnOrders = { turnNumber: 1, timelines: [{ robotId: robot.id, segments }] };
-    const replaced = replaceSegmentAt(orders, robot.id, 1, {
-      kind: "set-posture",
-      posture: "ducking",
-    });
-    expect(timelineForRobot(replaced, robot.id).segments[1]?.kind).toBe("set-posture");
     expect(rebaseTurnOrders(arena, [robot], 0, orders, 2, {}).turnNumber).toBe(2);
   });
 

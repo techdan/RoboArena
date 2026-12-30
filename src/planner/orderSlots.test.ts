@@ -3,7 +3,7 @@ import { makeRobot } from "../engine/__fixtures__/match";
 import { ORIGINAL_RULES } from "../engine/ruleset";
 import { orderSlots as slotsFor } from "./orderSlots";
 import type { RobotState } from "../engine/types";
-import { appendSegment, projectRobotAtTick, timelineForRobot, type PlannerRules } from "./segments";
+import { projectRobotAtTick, type PlannerRules } from "./segments";
 
 const orderSlots = (orders: PlannerRules, robots: readonly RobotState[]) =>
   slotsFor(orders, robots, ORIGINAL_RULES);
@@ -19,15 +19,8 @@ describe("order slots", () => {
 
   it("keeps the same places after the bomb is planned", () => {
     const before = orderSlots(armed, [carrier, empty]);
-    const orders = appendSegment({ turnNumber: 1, timelines: [] }, "r1", {
-      kind: "place-bomb",
-      fuseSeconds: 3,
-    });
-    const planned = projectRobotAtTick(
-      carrier,
-      timelineForRobot(orders, "r1").segments,
-      ORIGINAL_RULES,
-    );
+    const bomb = [{ kind: "place-bomb", fuseSeconds: 3 }] as const;
+    const planned = projectRobotAtTick(carrier, bomb, ORIGINAL_RULES);
     expect(planned.timeBombs).toBe(0);
     expect(orderSlots(armed, [carrier, empty])).toEqual(before);
   });

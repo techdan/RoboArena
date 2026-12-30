@@ -6,7 +6,6 @@ import {
   moveArrows,
   nextSurvivingRobotId,
   participantRobotDisplayName,
-  removableSegmentIndex,
   robotDisplayNames,
   rotateHeading,
 } from "./presentation";
@@ -78,11 +77,9 @@ describe("planner presentation", () => {
     ).toMatchObject({ label: "Scan & Fire", compact: "Auto · 12t · 4s" });
   });
 
-  it("rotates through all eight headings and exposes only the tail for removal", () => {
+  it("rotates through all eight headings", () => {
     expect(rotateHeading("N", -1)).toBe("NW");
     expect(rotateHeading("NW", 1)).toBe("N");
-    expect(removableSegmentIndex(0)).toBeNull();
-    expect(removableSegmentIndex(4)).toBe(3);
   });
 
   it("maps circular pointer vectors to the nearest scan heading", () => {

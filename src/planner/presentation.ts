@@ -208,6 +208,3 @@ export const rotateHeading = (heading: Heading, delta: -1 | 1): Heading => {
   const index = HEADINGS.indexOf(heading);
   return HEADINGS[(index + delta + HEADINGS.length) % HEADINGS.length] ?? heading;
 };
-
-export const removableSegmentIndex = (segmentCount: number): number | null =>
-  segmentCount > 0 ? segmentCount - 1 : null;
