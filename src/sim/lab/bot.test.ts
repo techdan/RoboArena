@@ -111,6 +111,8 @@ describe("balance-lab bots", () => {
       scan: false,
     });
     expect(() => parseStyle("rush-no-cover")).toThrow("does not use");
+    expect(parseStyle("hold@8")).toEqual({ ...STYLES.hold, fixedScan: 8 });
+    expect(() => parseStyle("hold@far")).toThrow("whole number");
     expect(() => parseStyle("camper")).toThrow("Unknown style");
     for (const style of COMPETENT_STYLES)
       for (const trait of SWITCHABLE_TRAITS.filter((entry) => STYLES[style][entry])) {

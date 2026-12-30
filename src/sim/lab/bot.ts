@@ -590,6 +590,7 @@ class LabBot implements Bot {
   private scanDistance(context: RobotContext, target: Contact | null): number {
     const gun = this.gun(context);
     const longest = gun === null ? 18 : this.rules.weapons[gun].maxRange;
+    if (this.traits.fixedScan !== undefined) return Math.min(longest, this.traits.fixedScan);
     if (!this.traits.scan) return longest;
     if (target === null) return Math.min(longest, BLIND_SCAN_DISTANCE);
     const distance = floorEuclideanDistance(context.program.position as TileCoord, target.at);

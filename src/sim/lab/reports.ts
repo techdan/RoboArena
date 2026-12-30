@@ -288,17 +288,24 @@ const rostersSection = (cells: readonly Cell[], samples: Samples): Section => {
   };
 };
 
-const traitsSection = (cells: readonly Cell[], samples: Samples): Section => {
+/** Cells whose first side has something the second side lacks. */
+const advantageSection = (
+  heading: string,
+  column: string,
+  label: (cell: Cell) => string,
+  cells: readonly Cell[],
+  samples: Samples,
+): Section => {
   const win = metricById("win");
   const values = cells.map((cell) => measure(win, samplesOf(samples, cell)));
   const adjusted = holm(values.map((value) => pValue(value, 0.5)));
   return {
-    heading: SUITES.traits,
+    heading,
     blocks: [
       table(
-        ["Style and habit", "Win rate with the habit", "Reading"],
+        [column, "Win rate", "Reading"],
         cells.map((cell, index) => [
-          cellName(cell).replace("-no-", ": "),
+          label(cell),
           formatInterval(values[index]!, "share"),
           adjusted[index]! >= 0.05
             ? "no clear effect"
@@ -309,12 +316,12 @@ const traitsSection = (cells: readonly Cell[], samples: Samples): Section => {
       ),
       {
         kind: "intervals",
-        title: "Win rate with the habit against without it",
+        title: `${heading}: win rate`,
         unit: "share",
         reference: EVEN,
         tabled: true,
         rows: cells.map((cell, index) => ({
-          label: cellName(cell).replace("-no-", ": "),
+          label: label(cell),
           value: values[index]!,
         })),
       },
@@ -385,7 +392,25 @@ export const baselineSections = (
       case "rosters":
         return [rostersSection(own, samples)];
       case "traits":
-        return [traitsSection(own, samples)];
+        return [
+          advantageSection(
+            "A style against itself without one habit",
+            "Style and habit",
+            (cell) => cellName(cell).replace("-no-", ": "),
+            own,
+            samples,
+          ),
+        ];
+      case "scan-distance":
+        return [
+          advantageSection(
+            "Always scanning to one distance, against always scanning to 18",
+            "Style and distance",
+            (cell) => `${cellName(cell).replace("-", ", ")} tiles`,
+            own,
+            samples,
+          ),
+        ];
       case "maps":
         return [mapsSection(own, samples)];
       case "four-player":

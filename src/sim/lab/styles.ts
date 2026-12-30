@@ -22,6 +22,8 @@ export interface Traits {
   readonly aim: boolean;
   /** Throw missiles and grenades when no teammate can be caught in the blast. */
   readonly explosives: boolean;
+  /** Always scan to this distance, like a player who never touches the default. */
+  readonly fixedScan?: number;
 }
 
 export const STYLES = {
@@ -53,13 +55,24 @@ export const COMPETENT_STYLES = ["rush", "hold", "cover"] as const satisfies rea
 export const SWITCHABLE_TRAITS = ["cover", "posture", "scan", "aim", "explosives"] as const;
 export type SwitchableTrait = (typeof SWITCHABLE_TRAITS)[number];
 
-/** Parses `cover`, `cover-no-posture` or `cover-no-posture-no-scan`. */
+/**
+ * Parses `cover`, `cover-no-posture`, `cover-no-posture-no-scan` or `cover@8`,
+ * which leaves every Scan & Fire at Maximum Distance 8.
+ */
 export const parseStyle = (style: string): Traits => {
-  const [name, ...removed] = style.split("-no-");
+  const [habits = "", distance] = style.split("@");
+  const [name, ...removed] = habits.split("-no-");
   if (name === undefined || !Object.hasOwn(STYLES, name)) {
     throw new Error(`Unknown style "${style}". Styles: ${Object.keys(STYLES).join(", ")}.`);
   }
-  const traits: Traits = STYLES[name as StyleName];
+  const fixedScan = Number(distance);
+  if (distance !== undefined && !(Number.isInteger(fixedScan) && fixedScan >= 1)) {
+    throw new Error(`"${style}" needs a whole number of tiles after the @.`);
+  }
+  const traits: Traits = {
+    ...STYLES[name as StyleName],
+    ...(distance === undefined ? {} : { fixedScan }),
+  };
   return removed.reduce<Traits>((current, trait) => {
     if (!(SWITCHABLE_TRAITS as readonly string[]).includes(trait)) {
       throw new Error(

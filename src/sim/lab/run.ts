@@ -33,13 +33,18 @@ const git = (...args: readonly string[]): string => {
   }
 };
 
+// Read when the run starts: the checkout may change before a long one ends.
+const CHECKOUT = {
+  commit: git("rev-parse", "--short", "HEAD").trim() || "unknown",
+  uncommittedChanges: git("status", "--porcelain", "--", "src", "server").trim() !== "",
+};
+
 export const createManifest = (input: {
   readonly seed: string;
   readonly size: string;
   readonly rulesets: readonly Ruleset[];
 }): Manifest => ({
-  commit: git("rev-parse", "--short", "HEAD").trim() || "unknown",
-  uncommittedChanges: git("status", "--porcelain", "--", "src", "server").trim() !== "",
+  ...CHECKOUT,
   seed: input.seed,
   size: input.size,
   rulesets: input.rulesets.map((rules) => ({ name: rules.name, hash: hashRules(rules) })),

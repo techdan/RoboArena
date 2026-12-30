@@ -75,7 +75,7 @@ Common options
   --rules <file>   Rules for baseline, check, duel, match  --map <map>      (default ${DEFAULT_ARENA})
   --styles <a,b>   (default ${COMPETENT_STYLES.join(",")})        --workers <n>    (default ${defaultWorkers()} here)
   --out <folder>   (default out/sim/<command>)             --dry-run        Show the plan only
-Styles: ${Object.keys(STYLES).join(", ")}, or one with a habit removed, like cover-no-posture.
+Styles: ${Object.keys(STYLES).join(", ")}. cover-no-posture drops a habit, cover@8 always scans to 8.
 Exit codes: 0 fine, 1 a target or expectation failed, 2 wrong input.
 Guide: docs/balance-lab.md
 `;

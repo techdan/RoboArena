@@ -102,6 +102,9 @@ export const planCell = (cell: Cell, blocks: number, seed: string): readonly Pla
     }),
   ).flat();
 
+/** Candidate defaults for Scan & Fire's Maximum Distance. */
+const SCAN_DISTANCES = [4, 6, 8, 10, 12, 14] as const;
+
 const MONO_CLASSES = ["rifle", "burst", "auto", "missile"] as const satisfies readonly RobotClass[];
 
 export const SUITES = {
@@ -110,6 +113,7 @@ export const SUITES = {
   styles: "Every style against every other: does better play win?",
   rosters: "Four of one class against the standard roster and each other",
   traits: "A style against itself with one habit switched off",
+  "scan-distance": "One fixed Scan & Fire distance against always using 18",
   maps: "Equal teams on all 24 maps: corners and match length",
   "four-player": "Four equal teams: corners and match length",
 } as const;
@@ -184,6 +188,12 @@ export const suiteCells = (suite: SuiteName, options: SuiteOptions = {}): readon
           cell(`${style}-no-${trait}`, [side(style), side(`${style}-no-${trait}`)]),
         );
       });
+    case "scan-distance":
+      return [...styles, "novice"].flatMap((style) =>
+        SCAN_DISTANCES.map((distance) =>
+          cell(`${style}-${distance}`, [side(`${style}@${distance}`), side(`${style}@18`)]),
+        ),
+      );
     case "maps":
       return ARENA_NAMES.flatMap((name) =>
         styles.map((style) =>
