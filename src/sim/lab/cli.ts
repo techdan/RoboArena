@@ -243,8 +243,8 @@ const planOnly = (cells: readonly Cell[], rulesets: number): boolean => {
 
 const baseline = async (): Promise<number> => {
   const { rules, why } = loadRules(options.rules);
-  // Every class on every map is as much work as all the other suites together.
-  const usual = SUITE_NAMES.filter((suite) => suite !== "roster-maps");
+  // These two on every map are more work than all the other suites together.
+  const usual = SUITE_NAMES.filter((suite) => suite !== "roster-maps" && suite !== "team-maps");
   const cells = cellsOf(chosenSuites(usual), rules);
   if (planOnly(cells, 1)) return 0;
   const [samples] = await runCells({

@@ -57,7 +57,7 @@ export interface RunSize {
 }
 
 export const playsAllMaps = (cell: Cell): boolean =>
-  cell.suite === "maps" || cell.suite === "roster-maps";
+  ["maps", "roster-maps", "team-maps"].includes(cell.suite);
 
 const blocksOf = (cell: Cell, size: RunSize): number =>
   playsAllMaps(cell) ? size.mapBlocks : size.blocks;

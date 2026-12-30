@@ -351,6 +351,30 @@ describe("reports and targets", () => {
     expect(changes.map(({ cell }) => cell.id)).toHaveLength(4 * 3);
   });
 
+  it("pools match length with three and four teams over all maps", () => {
+    const own = suiteCells("team-maps");
+    expect(own).toHaveLength(24 * 2 * 3);
+    // One map of 24 always ends without a winner.
+    const played: Samples = new Map(
+      own.map((cell) => [
+        cell.id,
+        Array.from({ length: 8 }, (_, index) =>
+          sample(index >> 2, cell.arena === "suburb-one" ? null : 0),
+        ),
+      ]),
+    );
+    const undecided = compareSamples(own, played, played, ["undecided"]);
+    expect(undecided.map(({ cell }) => cell.id)).toEqual(
+      ["3-teams", "4-teams"].flatMap((teams) =>
+        ["rush", "hold", "cover"].map((style) => `all-maps/${teams}/${style}`),
+      ),
+    );
+    for (const { before } of undecided) expect(before.mean).toBeCloseTo(1 / 24);
+    expect(toMarkdown(report(baselineSections(own, played, null)))).toContain(
+      "|  | 3-teams/rush | 3-teams/hold | 3-teams/cover | 4-teams/rush |",
+    );
+  });
+
   it("passes or fails a target only when the whole interval agrees", () => {
     const value = (mean: number, margin: number) => ({ mean, margin, n: 100 });
     expect(judge(value(0.5, 0.02), { min: 0.45, max: 0.55 })).toBe("pass");

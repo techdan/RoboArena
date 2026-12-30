@@ -1,9 +1,5 @@
 # The tuned rules (rules revision 6)
 
-> **Under review.** These two numbers are provisional until the review of
-> revision 6 is finished. One of them, the Missile robot's armor, is a number the
-> original shows to the player.
-
 Two numbers differ from the original. Everything else plays exactly as in
 "Classic" (revision 5). The baseline they answer is `baseline-2026-12-30.md`;
 `docs/balance-lab.md` explains the bots and the terms.

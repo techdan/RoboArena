@@ -38,19 +38,22 @@ export const poolCells = (
 const isClassCell = (cell: Cell): boolean => cell.suite === "roster-maps";
 const className = (cell: Cell): string => cell.contenders[0]!.name;
 
-/** The name under which reports and targets find a class on all maps together. */
-export const allMapsId = (cell: Cell): string | null =>
-  isClassCell(cell) ? `all-maps/${className(cell)}/${cell.contenders[0]!.style}` : null;
+/** The name under which reports and targets find a match-up on all maps together. */
+export const allMapsId = (cell: Cell): string | null => {
+  const { style } = cell.contenders[0]!;
+  if (isClassCell(cell)) return `all-maps/${className(cell)}/${style}`;
+  return cell.suite === "team-maps" ? `all-maps/${cell.contenders.length}-teams/${style}` : null;
+};
 
 /**
- * Puts one cell for each class and style in place of its 24 maps. Whole maps are
+ * Puts one cell for each match-up in place of its 24 maps. Whole maps are
  * then the evidence: an interval says what to expect of maps like these, however
  * many matches each of them saw.
  */
 export const poolAllMaps = ({ cells, samples }: Results): Results => {
-  const others = cells.filter((cell) => !isClassCell(cell));
+  const others = cells.filter((cell) => allMapsId(cell) === null);
   const pooled = poolCells(
-    { cells: cells.filter(isClassCell), samples },
+    { cells: cells.filter((cell) => allMapsId(cell) !== null), samples },
     (cell) => allMapsId(cell)!,
     (map) => map,
   );

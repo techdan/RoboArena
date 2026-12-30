@@ -520,6 +520,23 @@ export const baselineSections = (
         ];
       case "maps":
         return [mapsSection(own, samples)];
+      case "team-maps": {
+        const pooled = poolAllMaps({ cells: own, samples });
+        return [
+          {
+            heading: SUITES["team-maps"],
+            blocks: [
+              text("All maps together, with whole maps as the evidence:"),
+              metricTable(
+                ["turns", "first-contact", "first-kill", "undecided"],
+                pooled.cells,
+                pooled.samples,
+                (cell) => cell.id.replace("all-maps/", ""),
+              ),
+            ],
+          },
+        ];
+      }
       case "four-player":
         return [
           {
