@@ -89,17 +89,11 @@ export function MovieControls(props: MovieControlsProps) {
         />
       </label>
 
-      <span
-        className="w-20 text-right font-mono text-[11px] font-bold tracking-[0.12em] text-emerald-200"
-        data-movie-tick
-      >
+      <span className="movie-tick w-20 text-right" data-movie-tick>
         TICK {props.tick.toString().padStart(3, "0")}
       </span>
 
-      <div
-        className="flex items-center gap-1 rounded-xl border border-white/8 bg-black/20 p-1"
-        aria-label="Playback speed"
-      >
+      <div className="movie-speeds" aria-label="Playback speed">
         {SPEEDS.map((speed) => (
           <button
             key={speed}
@@ -128,16 +122,16 @@ export function MovieControls(props: MovieControlsProps) {
       />
 
       <label
-        className={`flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-white/55 ${props.disabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
+        className={`movie-skip ${props.disabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
       >
         <input
           type="checkbox"
-          className="accent-lime-300"
+          className="movie-skip-check"
           checked={props.compressIdle}
           onChange={(event) => props.onCompressIdleChange(event.currentTarget.checked)}
           disabled={props.disabled}
         />
-        <Zap aria-hidden="true" className="size-3.5 text-lime-300" />
+        <Zap aria-hidden="true" className="movie-skip-icon size-3.5" />
         Skip idle
       </label>
     </div>
