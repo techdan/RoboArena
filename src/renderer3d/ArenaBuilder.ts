@@ -302,6 +302,8 @@ export interface ArenaBuild {
   readonly radius: number;
   /** Floodlight positions, for volumetric beams. */
   readonly floodlights: readonly THREE.Vector3[];
+  /** Loose crates on open floor; thrown wreckage must not land in them. */
+  readonly crates: readonly { readonly x: number; readonly z: number }[];
   dispose(): void;
 }
 
@@ -379,6 +381,7 @@ export const buildArena = (
   disposables.push(apronMaterial, apron.geometry);
 
   const placements: Placement[] = [];
+  const crates: { x: number; z: number }[] = [];
   const crevices: THREE.Matrix4[] = [];
   const bushes: THREE.Matrix4[] = [];
   for (let y = 0; y < arena.height; y += 1) {
@@ -485,14 +488,14 @@ export const buildArena = (
           break;
         default:
           if (hash01(key, 9) > 0.985) {
+            const crate = {
+              x: cx + (hash01(key, 10) - 0.5) * 0.4,
+              z: cz + (hash01(key, 11) - 0.5) * 0.4,
+            };
+            crates.push(crate);
             placements.push({
               prop: "Crate",
-              matrix: tileMatrix(
-                cx + (hash01(key, 10) - 0.5) * 0.4,
-                cz + (hash01(key, 11) - 0.5) * 0.4,
-                hash01(key, 12) * 3,
-                { x: 0.8, y: 0.8, z: 0.8 },
-              ),
+              matrix: tileMatrix(crate.x, crate.z, hash01(key, 12) * 3, { x: 0.8, y: 0.8, z: 0.8 }),
             });
           }
       }
@@ -583,6 +586,7 @@ export const buildArena = (
     center: new THREE.Vector3(w / 2, 0, h / 2),
     radius: Math.hypot(w, h) / 2,
     floodlights,
+    crates,
     dispose: () => {
       for (const item of disposables) item.dispose();
       group.traverse((child) => {

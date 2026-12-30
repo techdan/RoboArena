@@ -620,9 +620,16 @@ export class Effects3D {
     });
   }
 
-  explosion(at: THREE.Vector3, scale: number): void {
+  /** `lightLift` keeps the flash light off nearby surfaces, which would blow out. */
+  explosion(at: THREE.Vector3, scale: number, lightLift = 0.4): void {
     const big = scale >= 1;
-    this.flash(at.clone().setY(at.y + 0.4), 0xff8a30, big ? 30 : 12, big ? 5 : 9, big ? 8 : 5);
+    this.flash(
+      at.clone().setY(at.y + lightLift),
+      0xff8a30,
+      big ? 30 : 12,
+      big ? 5 : 9,
+      big ? 8 : 5,
+    );
     this.shake.blast(scale);
     // Core flash.
     this.glow.spawn({
@@ -698,18 +705,24 @@ export class Effects3D {
     this.scorch(at, big ? 1.5 * scale : 0.7);
   }
 
-  hitSparks(at: THREE.Vector3, from: THREE.Vector3): void {
-    const back = at.clone().sub(from).setY(0).normalize().negate();
-    this.flash(at, 0xffd080, 10, 14, 3);
+  /**
+   * A direct hit: sparks spray back toward the shooter, or upward when the
+   * viewer was not told where the shot came from. `weight` is 1 for a typical
+   * hit; it scales the spray, while the flash never outshines a typical hit's.
+   */
+  hitSparks(at: THREE.Vector3, back: THREE.Vector3 | null, weight: number): void {
+    const spray = back ?? new THREE.Vector3(0, 0.6, 0);
+    const glare = Math.min(1, weight);
+    this.flash(at, 0xffd080, 10 * glare, 14, 3);
     this.glow.spawn({
       position: at,
       life: 0.08,
-      size: [0.25, 0.4],
+      size: [0.25 * glare, 0.4 * glare],
       color: [0xffffff, 0xffc060],
       alpha: [1, 0],
     });
-    for (let i = 0; i < 16; i += 1) {
-      const v = back
+    for (let i = 0; i < Math.round(16 * weight); i += 1) {
+      const v = spray
         .clone()
         .multiplyScalar(2 + Math.random() * 3)
         .add(
@@ -733,7 +746,7 @@ export class Effects3D {
     for (let i = 0; i < 3; i += 1) {
       this.smoke.spawn({
         position: at,
-        velocity: { x: back.x * 0.4, y: 0.3 + Math.random() * 0.3, z: back.z * 0.4 },
+        velocity: { x: spray.x * 0.4, y: 0.3 + Math.random() * 0.3, z: spray.z * 0.4 },
         life: 0.8,
         size: [0.12, 0.4],
         color: [0x6e6a64, 0x3a3836],
@@ -741,7 +754,7 @@ export class Effects3D {
         drag: 2,
       });
     }
-    this.debrisBurst(at, 4, 2.5);
+    this.debrisBurst(at, Math.round(4 * weight), 2.5);
   }
 
   /** A miss kicks up dirt where the round lands. */
@@ -899,11 +912,15 @@ export class Effects3D {
   throwPart(object: THREE.Object3D, velocity: THREE.Vector3): void {
     const world = new THREE.Vector3();
     const quaternion = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
     object.getWorldPosition(world);
     object.getWorldQuaternion(quaternion);
+    object.getWorldScale(scale);
     object.removeFromParent();
     object.position.copy(world);
     object.quaternion.copy(quaternion);
+    // Robots are drawn scaled; without this the part grows as it comes off.
+    object.scale.copy(scale);
     this.group.add(object);
     this.thrown.push({
       object,

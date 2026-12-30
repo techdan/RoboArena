@@ -2184,6 +2184,10 @@ non-planner surfaces (movie, lobby, results) rather than the planning board.
 
 **Effort**: L.
 
+**Pulled forward (2026-12-29)**: the movie impact pass, so hits, wrecks and thrown
+turrets follow the force that caused them. Step 1 is built and reviewed; step 2
+(kill slow-motion) is not started. See `tasks/todo.md`.
+
 **Note**: audio explicitly deferred per user direction. Existing intentional
 SVG/vector art is sufficient for the v1 gate.
 

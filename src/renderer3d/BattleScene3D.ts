@@ -33,6 +33,7 @@ import {
   type MovieSnapshot,
   type MovieTimeline,
 } from "../renderer/animations";
+import { buildImpactForces, TYPICAL_IMPACT, type ImpactForces } from "../renderer/impactForces";
 import { planMovement } from "../renderer/motion";
 import { buildArena, type ArenaBuild } from "./ArenaBuilder";
 import { PlannerOverlays3D } from "./PlannerOverlays3D";
@@ -41,6 +42,7 @@ import {
   grenadeFlightSeconds,
   hash01,
   headingYaw,
+  landThrow,
   missileFlightSeconds,
   tileCenter,
   tracerFlightSeconds,
@@ -358,12 +360,15 @@ export class BattleScene3D {
   readonly targetingOverlays = new PlannerOverlays3D();
   readonly aimOverlays = new PlannerOverlays3D();
 
+  private readonly forces: ImpactForces;
+
   private constructor(
     private readonly host: HTMLElement,
     private readonly state: MatchState,
     private readonly timeline: MovieTimeline,
     themeId: ArenaThemeId,
   ) {
+    this.forces = buildImpactForces(timeline);
     this.theme = ARENA_THEMES[themeId];
     this.art = arenaArtEnabled(themeId, window.location.search);
     const theme = this.theme;
@@ -738,7 +743,20 @@ export class BattleScene3D {
         onFootfall: (at, heavy) => {
           if (!this.reducedMotion) this.effects.footfall(at, heavy);
         },
-        onDetachTurret: (turret, velocity) => this.effects.throwPart(turret, velocity),
+        onDetachTurret: (turret, velocity) => {
+          const from = turret.getWorldPosition(new THREE.Vector3());
+          const standing = [...this.rigs.values()]
+            .filter((other) => other.id !== id && other.root.visible && !other.destroyed)
+            .map((other) => other.groundPosition());
+          const { x, z } = landThrow(
+            from,
+            velocity,
+            (tx, tz) => this.obstructed(tx, tz),
+            [...(this.arena?.crates ?? []), ...standing],
+            (this.forces.killingBlows.get(id)?.away ?? null) === null,
+          );
+          this.effects.throwPart(turret, new THREE.Vector3(x, velocity.y, z));
+        },
       },
       this.art ? this.theme.robotGlow * ART_ROBOT_GLOW : this.theme.robotGlow,
       this.art ? this.robotSize / this.tileRoom : undefined,
@@ -751,6 +769,12 @@ export class BattleScene3D {
   private worldOf(tile: TileCoord, y = 0.35): THREE.Vector3 {
     const centre = tileCenter(tile);
     return new THREE.Vector3(centre.x, y, centre.z);
+  }
+
+  /** True where a thrown turret could not lie: walls, rubble, off the board. */
+  private obstructed(x: number, z: number): boolean {
+    const terrain = this.state.arena.tiles[Math.floor(z)]?.[Math.floor(x)]?.terrain;
+    return terrain === undefined || terrain === "wall" || terrain === "low-wall";
   }
 
   private focus(point: THREE.Vector3, weight: number, seconds: number): void {
@@ -817,7 +841,8 @@ export class BattleScene3D {
       }
       if (!animate) {
         if (!robot.destroyed && rig.destroyed) this.effects.releaseThrown(rig.turret);
-        rig.setDestroyed(robot.destroyed, false);
+        const blow = this.forces.killingBlows.get(robot.id) ?? null;
+        rig.setDestroyed(robot.destroyed, false, blow);
       }
       if (robot.destroyed && !animate && rig.destroyed) {
         // Keep wrecks smouldering when the viewer lands on a later tick.
@@ -944,15 +969,17 @@ export class BattleScene3D {
         case "damaged": {
           const rig = rigOf(event.targetId);
           if (rig === undefined) break;
-          const source = event.sourceId === undefined ? undefined : rigOf(event.sourceId);
+          const force = this.forces.byEvent.get(event);
           const delay = flightByShot.get(`${event.sourceId ?? "?"}#${event.shotIndex}`) ?? 0;
-          if (!animate) break;
+          if (!animate || force === undefined) break;
           this.after(delay, () => {
-            const from =
-              source?.groundPosition() ?? rig.groundPosition().add(new THREE.Vector3(0, 0, -1));
-            if (event.damageKind === "direct") this.effects.hitSparks(rig.chestWorld(), from);
+            if (event.damageKind === "direct") {
+              const back =
+                force.away === null ? null : new THREE.Vector3(-force.away.x, 0, -force.away.y);
+              this.effects.hitSparks(rig.chestWorld(), back, force.strength / TYPICAL_IMPACT);
+            }
             if (event.damageKind === "zap") this.effects.zapArc(rig.chestWorld());
-            rig.flinch(from, Math.min(1.4, 0.4 + event.damage / 40));
+            rig.flinch(force.away, force.strength);
             this.focus(rig.groundPosition(), 0.9, secs(1));
           });
           break;
@@ -970,14 +997,16 @@ export class BattleScene3D {
               );
             }
           }
+          const blow = this.forces.killingBlows.get(event.robotId) ?? null;
           if (!animate) {
-            rig.setDestroyed(true, false);
+            rig.setDestroyed(true, false, blow);
             break;
           }
           this.after(delay + secs(0.08), () => {
             const at = rig.chestWorld();
-            this.effects.explosion(at, 1.35);
-            rig.setDestroyed(true, true);
+            // Lit from above the thrown turret, which would otherwise graze the light.
+            this.effects.explosion(at, 1.35, 1.2);
+            rig.setDestroyed(true, true, blow);
             this.effects.burn(() => rig.chestWorld(), this.now + 14, 1);
             this.focus(at, 2, secs(2.2));
           });

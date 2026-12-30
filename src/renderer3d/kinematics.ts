@@ -203,6 +203,71 @@ export const missileFlightSeconds = (tiles: number): number => Math.min(1.1, 0.3
 /** Seconds a lobbed grenade spends in the air. */
 export const grenadeFlightSeconds = (tiles: number): number => Math.min(1.0, 0.4 + tiles * 0.05);
 
+/** Upward speed of a turret blown off its hull. */
+export const THROW_LIFT = 4.2;
+/** Tiles such a turret travels, bounces included, per unit of sideways speed. */
+export const THROW_REACH = 1.15;
+/** Half a turret's length: how much floor it needs around its resting point. */
+const TURRET_CLEARANCE = 0.3;
+/** Turns to try when the way is blocked, nearest the true direction first. */
+const VEER_TURNS = [0, 20, -20, 40, -40].map((degrees) => (degrees * Math.PI) / 180);
+/** Turns open to a throw that has no true direction to respect. */
+const FREE_TURNS = [0, 45, -45, 90, -90, 135, -135, 180].map(
+  (degrees) => (degrees * Math.PI) / 180,
+);
+
+interface FloorPoint {
+  readonly x: number;
+  readonly z: number;
+}
+
+/**
+ * Adjusts a thrown turret's sideways velocity so it comes to rest on open
+ * floor. It never crosses a wall, may fly over the low `obstacles` (crates,
+ * robots) but not land on them, and veers up to 40 degrees off the blow, so it
+ * still goes away from it, before settling for a shorter throw. With `free`
+ * (no known direction) it may go any way.
+ */
+export const landThrow = (
+  from: FloorPoint,
+  velocity: FloorPoint,
+  walled: (x: number, z: number) => boolean,
+  obstacles: readonly FloorPoint[] = [],
+  free = false,
+): FloorPoint => {
+  const speed = Math.hypot(velocity.x, velocity.z);
+  const reach = speed * THROW_REACH;
+  let best: FloorPoint = { x: 0, z: 0 };
+  let bestReach = 0;
+  const span = reach + TURRET_CLEARANCE;
+  const steps = Math.ceil(span / 0.05);
+  for (const turn of free ? FREE_TURNS : VEER_TURNS) {
+    const dx = (velocity.x * Math.cos(turn) - velocity.z * Math.sin(turn)) / (speed || 1);
+    const dz = (velocity.x * Math.sin(turn) + velocity.z * Math.cos(turn)) / (speed || 1);
+    let open = 0;
+    for (let step = 0; step <= steps; step += 1) {
+      const along = (span * step) / steps;
+      const hit = [-0.2, 0, 0.2].some((side) =>
+        walled(from.x + dx * along - dz * side, from.z + dz * along + dx * side),
+      );
+      if (hit) break;
+      const rest = Math.min(reach, along - TURRET_CLEARANCE);
+      const clear = obstacles.every(
+        (thing) =>
+          Math.hypot(from.x + dx * rest - thing.x, from.z + dz * rest - thing.z) >=
+          TURRET_CLEARANCE + 0.15,
+      );
+      if (rest > 0 && clear) open = rest;
+    }
+    if (open > bestReach + 1e-6) {
+      bestReach = open;
+      best = { x: (dx * open) / THROW_REACH, z: (dz * open) / THROW_REACH };
+    }
+    if (bestReach >= reach * 0.8) break;
+  }
+  return best;
+};
+
 /** Deterministic hash → [0, 1) so presentation variety is stable across replays. */
 export const hash01 = (seed: string, salt = 0): number => {
   let h = 2166136261 ^ salt;

@@ -1,3 +1,31 @@
+# Movie impact pass (approved 2026-12-29)
+
+Hits and kills in the 3D turn movie react to what caused them. Presentation only.
+
+## Step 1 - Hits match their cause (reviewed 2026-12-30)
+
+- [x] `impactForces.ts`: where each hit came from, how hard, and the killing blow
+- [x] Blast victims pushed from the blast, not the shooter; hidden shooter gives a
+      straight-up jolt instead of a false "from the north"
+- [x] Hull tips the right way for robots facing east and west (sign error)
+- [x] Wreck leans and turret flies away from the killing blow, same when scrubbed to
+- [x] Thrown turret keeps its size (it grew 1.5x) and lands clear of walls, crates
+      and standing robots, veering at most 40 degrees or falling short
+- [x] Kill light raised clear of the turret, which flashed white as it flew past
+- [x] Sparks and debris scale with damage
+- [x] Reaction amount decided: the visible one (a typical hit shoves about 7% of a
+      tile; it was 0.3%). The `?impact` review dial is removed
+
+Checked: 823 simulated hits, all in the true direction; 21 kills in two full turns,
+none landing on a wall, crate or standing robot; scrubbing matches watching. The
+brightest frame in the five test scenes is no brighter than before (159.5 against
+159.8), but the direct kill alone peaks about 2% brighter, because the oversized
+turret used to hide the middle of the fireball.
+
+## Step 2 - Kills get a moment (not started)
+
+- [ ] `killHold.ts`, scene-clock beats in `MoviePlayer`, `?killHold` dial, review
+
 # Planner command bar + one-screen Boot Camp (approved 2026-10-18)
 
 Concepts: artifact D5w5r5FnjNzAzSrkZLpzBM. Manheim chose option A (bar docked
