@@ -256,7 +256,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:8px}code{fon
 .tick{fill:var(--muted);font-size:12px}.label{fill:var(--ink);font-size:13px}.hit{fill:transparent}
 .whisker{stroke:var(--series);stroke-width:2;stroke-linecap:round}.dot{fill:var(--series);stroke:var(--surface);stroke-width:2}
 .mark{outline:none}.mark:hover .hit,.mark:focus .hit{fill:var(--grid);opacity:.5}
-.t-open{fill:var(--page)}.t-wall,.t-outer-wall{fill:var(--wall)}.t-low-wall{fill:var(--low)}.t-bush{fill:none;stroke:var(--wall)}rect[class^=t-]{pointer-events:none}
+.t-open,.t-rough{fill:var(--page)}.t-wall,.t-outer-wall{fill:var(--wall)}.t-low-wall{fill:var(--low)}.t-bush,.t-crevice{fill:none;stroke:var(--wall)}.t-crevice{stroke-dasharray:2 2}rect[class^=t-]{pointer-events:none}
 ${Array.from({ length: HEAT_STEPS }, (_, i) => `.h${i + 1}{fill:var(--h${i + 1});background:var(--h${i + 1})}`).join("")}
 .heat:hover,.heat:focus{outline:2px solid var(--ink)}.heat-key{display:inline-block;width:16px;height:10px;margin-right:2px}.legend{color:var(--muted);font-size:13px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--page);padding:6px 10px;border-radius:6px;font-size:13px;white-space:pre-line;display:none;z-index:1}#tip::first-line{font-weight:600}
