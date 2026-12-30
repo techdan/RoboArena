@@ -93,6 +93,48 @@ export const arenaEcho = (rate: number): readonly [Signal, Signal] => {
   return [side("echo-left", 0.0016), side("echo-right", 0.0034)];
 };
 
+interface CompressorSettings {
+  readonly threshold: number;
+  readonly knee: number;
+  readonly ratio: number;
+  readonly attack: number;
+  readonly release: number;
+}
+
+/**
+ * `DynamicsCompressorNode` turns its output up by (1 / its gain at full scale) ^
+ * 0.6 of its own accord. Returns the level that undoes this, so quiet sounds
+ * leave a compressor exactly as loud as they entered.
+ */
+export const makeupTrim = ({
+  threshold,
+  knee,
+  ratio,
+}: Pick<CompressorSettings, "threshold" | "knee" | "ratio">): number => {
+  // Above the knee the curve is a straight line of slope 1/ratio; the knee itself
+  // is treated as a quadratic bend, close to what browsers do.
+  const atTop = threshold + knee * (0.5 + 0.5 / ratio);
+  const full = atTop - (threshold + knee) / ratio;
+  return Math.pow(10, (full * 0.6) / 20);
+};
+
+/** A compressor with the browser's own boost taken straight back out. */
+const createCompressor = (
+  context: BaseAudioContext,
+  settings: CompressorSettings,
+): { readonly input: DynamicsCompressorNode; readonly output: GainNode } => {
+  const input = context.createDynamicsCompressor();
+  input.threshold.value = settings.threshold;
+  input.knee.value = settings.knee;
+  input.ratio.value = settings.ratio;
+  input.attack.value = settings.attack;
+  input.release.value = settings.release;
+  const output = context.createGain();
+  output.gain.value = makeupTrim(settings);
+  input.connect(output);
+  return { input, output };
+};
+
 export const createMixer = (context: BaseAudioContext, destination: AudioNode): Mixer => {
   const effects = context.createGain();
   const echo = context.createGain();
@@ -107,27 +149,22 @@ export const createMixer = (context: BaseAudioContext, destination: AudioNode): 
   impulse.copyToChannel(right, 1);
   room.buffer = impulse;
 
-  // Gently evens out a busy moment.
-  const levelling = context.createDynamicsCompressor();
-  levelling.threshold.value = -16;
-  levelling.knee.value = 10;
-  levelling.ratio.value = 2.5;
-  levelling.attack.value = 0.008;
-  levelling.release.value = 0.16;
-
-  const limiter = context.createDynamicsCompressor();
-  limiter.threshold.value = -4;
-  limiter.knee.value = 0;
-  limiter.ratio.value = 20;
-  limiter.attack.value = 0.001;
-  limiter.release.value = 0.09;
-
-  // Browsers raise the level after compressing; this takes that back.
-  const trim = context.createGain();
-  trim.gain.value = makeupTrim([
-    { threshold: -16, knee: 10, ratio: 2.5 },
-    { threshold: -4, knee: 0, ratio: 20 },
-  ]);
+  // Gently evens out a busy moment. A single shot passes almost untouched, so a
+  // blast still stands above gunfire.
+  const levelling = createCompressor(context, {
+    threshold: -11,
+    knee: 8,
+    ratio: 2,
+    attack: 0.008,
+    release: 0.16,
+  });
+  const limiter = createCompressor(context, {
+    threshold: -3.5,
+    knee: 0,
+    ratio: 20,
+    attack: 0.001,
+    release: 0.09,
+  });
 
   const ceiling = context.createWaveShaper();
   ceiling.curve = ceilingCurve();
@@ -137,9 +174,22 @@ export const createMixer = (context: BaseAudioContext, destination: AudioNode): 
   effects.connect(master);
   echo.connect(room).connect(effects);
   controls.connect(master);
-  master.connect(levelling).connect(limiter).connect(trim).connect(ceiling).connect(destination);
+  master.connect(levelling.input);
+  levelling.output.connect(limiter.input);
+  limiter.output.connect(ceiling).connect(destination);
 
-  const nodes = [effects, echo, controls, master, room, levelling, limiter, trim, ceiling];
+  const nodes = [
+    effects,
+    echo,
+    controls,
+    master,
+    room,
+    levelling.input,
+    levelling.output,
+    limiter.input,
+    limiter.output,
+    ceiling,
+  ];
   return {
     effects,
     echo,
@@ -149,23 +199,4 @@ export const createMixer = (context: BaseAudioContext, destination: AudioNode): 
       for (const node of nodes) node.disconnect();
     },
   };
-};
-
-/**
- * `DynamicsCompressorNode` adds (1 / its gain at full scale) ^ 0.6 of its own
- * accord. Returns the level that undoes this for a chain of compressors.
- */
-export const makeupTrim = (
-  stages: readonly { readonly threshold: number; readonly knee: number; readonly ratio: number }[],
-): number => {
-  let db = 0;
-  for (const { threshold, knee, ratio } of stages) {
-    // Above the knee the curve is a straight line of slope 1/ratio; the knee
-    // itself is treated as a quadratic bend, close to what browsers do.
-    const top = threshold + knee;
-    const atTop = threshold + (knee === 0 ? 0 : knee * (0.5 + 0.5 / ratio));
-    const full = atTop + (0 - top) / ratio;
-    db += full * 0.6;
-  }
-  return Math.pow(10, db / 20);
 };
