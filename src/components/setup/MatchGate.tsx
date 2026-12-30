@@ -300,6 +300,7 @@ function OpenMatch({
               key={`rewatch-${rewatch.turnNumber}`}
               turn={rewatch}
               arenaTheme={snapshot.arenaTheme}
+              viewerTeamId={snapshot.selfPlayerId}
             />
           </MatchSectionBoundary>
         </div>

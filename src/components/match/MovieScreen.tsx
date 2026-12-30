@@ -16,7 +16,6 @@ import { AwaySummary } from "./AwaySummary";
 import { MatchSectionBoundary } from "./MatchSectionBoundary";
 import { ResignControl } from "./ResignControl";
 import { TeamDataPanel } from "./TeamDataPanel";
-import { TurnExplanation } from "./TurnExplanation";
 import type { MatchRoomActions } from "./useMatchRoom";
 
 type ArenaTheme = MatchSnapshotMessage["arenaTheme"];
@@ -24,10 +23,13 @@ type ArenaTheme = MatchSnapshotMessage["arenaTheme"];
 /** One turn's movie, unpacked once however often the page around it updates. */
 export function TurnMovie({
   turn,
+  viewerTeamId,
   arenaTheme,
   onTickChange,
 }: {
   readonly turn: ParticipantTurnResult;
+  /** Whose screen this is: names their robots and hides what they may not know. */
+  readonly viewerTeamId: string;
   readonly arenaTheme: ArenaTheme;
   /** Given for the unwatched turn, which resumes where the player left it. */
   readonly onTickChange?: (tick: number) => void;
@@ -37,6 +39,7 @@ export function TurnMovie({
     <MovieExperience
       initialState={initialState}
       events={turn.events}
+      viewerTeamId={viewerTeamId}
       arenaTheme={arenaTheme}
       {...(onTickChange === undefined ? {} : { initialTick: turn.playbackTick, onTickChange })}
     />
@@ -95,12 +98,14 @@ export function MovieScreen({
             <TurnMovie
               key={`rewatch-${rewatch.turnNumber}`}
               turn={rewatch}
+              viewerTeamId={snapshot.selfPlayerId}
               arenaTheme={snapshot.arenaTheme}
             />
           ) : (
             <TurnMovie
               key={turn.turnNumber}
               turn={turn}
+              viewerTeamId={snapshot.selfPlayerId}
               arenaTheme={snapshot.arenaTheme}
               onTickChange={(tick) => actions.savePlaybackPosition(turn.turnNumber, tick)}
             />
@@ -112,9 +117,6 @@ export function MovieScreen({
           After the turn
         </h2>
         <div className="site-after-grid">
-          <div className="site-panel site-after-events">
-            <TurnExplanation events={turn.events} />
-          </div>
           <div className="site-after-side">
             {spectated ? null : (
               <TeamDataPanel match={match} selfPlayerId={snapshot.selfPlayerId} />
