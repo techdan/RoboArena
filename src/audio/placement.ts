@@ -12,8 +12,13 @@ export interface Placement {
 
 /** Never fully in one ear, which is tiring on headphones and lost on one speaker. */
 const WIDEST_PAN = 0.75;
-/** The farthest the camera goes, against right up close: about 5 dB softer. */
-const FAR_GAIN = 0.56;
+/**
+ * Level by nearness. Measured in the movie: the camera that follows the action
+ * sits at about 0.35, the view of the whole arena at about 0.05. So the first is
+ * nearly full level and the second 1.5 dB below it.
+ */
+const FAR_GAIN = 0.72;
+const GAIN_PER_NEARNESS = 0.5;
 
 /** Used for buttons, and when there is no picture to ask. */
 export const CENTRED: Placement = { pan: 0, gain: 0.85, echo: 1 };
@@ -25,7 +30,7 @@ export const placeSound = (place: ScreenPlace | undefined): Placement => {
   const nearness = Math.min(1, Math.max(0, place.nearness));
   return {
     pan: pan * WIDEST_PAN,
-    gain: (FAR_GAIN + (1 - FAR_GAIN) * nearness) / (1 + 0.32 * pan * pan),
+    gain: Math.min(1, FAR_GAIN + GAIN_PER_NEARNESS * nearness) / (1 + 0.32 * pan * pan),
     echo: 1.4 - 0.4 * nearness + 0.3 * Math.abs(pan),
   };
 };
