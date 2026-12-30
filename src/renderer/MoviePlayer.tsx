@@ -408,9 +408,9 @@ export function MoviePlayer({
     },
     [feed, reducedMotion, speed, status, timeline.ticks, turnNumber],
   );
-  const publishRef = useRef(publish);
-  publishRef.current = publish;
-  useEffect(() => publish(currentIndexRef.current, false), [publish]);
+  // One place tells the feed, or a jump that also changes the status would be
+  // announced twice, the first time as ordinary progress.
+  useEffect(() => publish(currentIndex, jumpRef.current), [currentIndex, publish]);
 
   // Space plays and pauses, the arrows step, comma and full stop change speed, unless a control has the keyboard.
   useEffect(() => {
@@ -524,7 +524,6 @@ export function MoviePlayer({
   useEffect(() => {
     const jump = jumpRef.current;
     jumpRef.current = false;
-    publishRef.current(currentIndex, jump);
     renderSnapshotRef.current(currentIndex, !reducedMotion && !jump, jump);
   }, [currentIndex, reducedMotion]);
 

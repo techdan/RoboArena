@@ -98,6 +98,16 @@ describe("movie feed", () => {
     expect(feed.state.speed).toBe(2);
   });
 
+  it("clears the old before announcing the new when a jump also starts the movie", () => {
+    const feed = new MovieFeedSource({ ...start, status: "ended", tick: 600 });
+    const changes: string[] = [];
+    feed.subscribe((message: MovieFeedMessage) => {
+      if (message.type === "state") changes.push(message.change);
+    });
+    feed.update({ ...start, status: "playing", tick: 0 }, true);
+    expect(changes).toEqual(["seek", "status"]);
+  });
+
   it("reports slow motion once at each end, and forgets it on a jump", () => {
     const feed = new MovieFeedSource(start);
     const said: (readonly [string, number])[] = [];
