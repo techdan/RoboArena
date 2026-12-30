@@ -35,6 +35,7 @@ import {
 } from "../../lib/presentation/matchNotices";
 import { loadArchivedTurn, saveArchivedTurn } from "../../lib/replays/turnArchive";
 import { clearPlannerDraft } from "../../planner/draft";
+import { playMatchSound } from "../sound/matchSounds";
 
 /** A dropped connection usually returns within this time; do not alarm anyone before. */
 const QUIET_RECONNECT_MS = 2_500;
@@ -123,7 +124,7 @@ export function useMatchRoom(matchId: string) {
   }, []);
 
   const show = useCallback(
-    (snapshot: MatchSnapshotMessage, pushed: boolean) => {
+    (snapshot: MatchSnapshotMessage, pushed: boolean, action?: RoomAction) => {
       if (snapshot.matchId !== matchId) {
         deny("other-match");
         return;
@@ -149,6 +150,7 @@ export function useMatchRoom(matchId: string) {
       };
       openRef.current = next;
       setState(next);
+      playMatchSound(matchId, before, snapshot, action === "lock");
       if (pushed && planning && snapshot.locked) setNotice(ORDERS_LOCKED_NOTICE);
       if (snapshot.status === "finished") {
         try {
@@ -214,7 +216,7 @@ export function useMatchRoom(matchId: string) {
       setNotice(null);
       try {
         const snapshot = (await ask<K>(request)) as MatchSnapshotMessage;
-        show(snapshot, false);
+        show(snapshot, false, action);
         return snapshot;
       } catch (caught) {
         fail(caught, action);

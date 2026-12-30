@@ -47,11 +47,11 @@ const INTERFACE_SOUNDS = {
 export type InterfaceSound = keyof typeof INTERFACE_SOUNDS;
 
 /**
- * Plays a button or notice sound. Safe to call at any time: it does nothing when
- * sound is off, not started yet, or not available. The screen must have
- * `useSoundReady` or a `SoundControl` on it.
+ * Plays a button or notice sound. Safe to call at any time: it does nothing, and
+ * returns false, when sound is off, not started yet, or not available. The
+ * screen must have `useSoundReady` or a `SoundControl` on it.
  */
-export const playInterfaceSound = (sound: InterfaceSound): void =>
+export const playInterfaceSound = (sound: InterfaceSound): boolean =>
   soundEngine().playInterface(INTERFACE_SOUNDS[sound]);
 
 /**

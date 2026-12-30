@@ -29,9 +29,12 @@ import { WaitingScreen } from "../match/WaitingScreen";
 import { PlannerExperience } from "../planner/PlannerExperience";
 import { ResetLocalData } from "../site/ResetLocalData";
 import { SiteHeader } from "../site/SiteHeader";
+import { useSoundReady } from "../sound/useSound";
 
 /** One match for this device's seat: the planner, the wait, the movies and the results. */
 export function MatchGate({ matchId }: { readonly matchId: string }) {
+  // For the whole match, so that a change of screen never cuts a sound off.
+  useSoundReady();
   const { state, roomCode, busy, notice, saveAcknowledgement, actions } = useMatchRoom(matchId);
   const tabStatus = state.kind === "open" ? state.snapshot.status : state.kind;
   const tabTurn =
