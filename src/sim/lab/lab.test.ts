@@ -95,17 +95,25 @@ describe("experiment plan", () => {
 
 describe("runner", () => {
   it("gives the same results on one process and on several", { timeout: 60_000 }, async () => {
-    const run = async (workers: number): Promise<string> => {
-      const [samples] = await runCells({
-        cells: [[smallCell("parallel")]],
-        rulesets: [ORIGINAL_RULES],
-        size: { blocks: 1, mapBlocks: 1 },
+    // A worker gets a copy of the rules, so nothing may depend on which object
+    // they are. The marker rule is one that depended on it.
+    const roster: readonly RobotClass[] = ["rifle", "burst", "auto"];
+    const small = smallCell("parallel", "hold", "hold");
+    const cell = { ...small, contenders: small.contenders.map((side) => ({ ...side, roster })) };
+    const markers = changeRules(ORIGINAL_RULES, "markers", { "lastKnown.deathsNeedWitness": true });
+    const run = async (workers: number): Promise<readonly string[]> => {
+      const results = await runCells({
+        cells: [[cell], [cell]],
+        rulesets: [ORIGINAL_RULES, markers],
+        size: { blocks: 3, mapBlocks: 3 },
         seed: "s",
         workers,
       });
-      return JSON.stringify([...samples!]);
+      return results.map((samples) => JSON.stringify([...samples]));
     };
-    expect(await run(3)).toBe(await run(1));
+    const [original, changed] = await run(1);
+    expect(original).not.toBe(changed);
+    expect(await run(3)).toEqual([original, changed]);
   });
 
   it(

@@ -87,6 +87,8 @@ interface RangeRobot {
   readonly heading?: Heading;
   readonly orders?: readonly RobotCommandSegment[];
   readonly timeBombs?: number;
+  /** Armor left, for a robot that has to die. */
+  readonly hp?: number;
 }
 
 const SIZE = 20;
@@ -132,7 +134,7 @@ const range = async (input: {
           ...robot,
           // Enough armor that nobody dies early and hides later differences.
           definition: { ...robot.definition, armor: 4000 },
-          hp: 4000,
+          hp: setup.hp ?? 4000,
           position: setup.at,
           posture: setup.posture ?? "upright",
           scanHeading: setup.heading ?? (side === 0 ? "E" : "W"),
@@ -346,6 +348,28 @@ const firingRange = async (): Promise<ReplayLog[]> => {
         },
       ],
       targets: [{ robotClass: "rifle", at: { x: 8, y: 10 } }],
+    }),
+  );
+  // A robot that is seen, runs behind a wall and blows itself up there.
+  logs.push(
+    await range({
+      shooters: [{ robotClass: "rifle", at: shooter }],
+      targets: [
+        {
+          robotClass: "rifle",
+          at: target,
+          hp: 1,
+          orders: [
+            {
+              kind: "move",
+              posture: "upright",
+              path: [9, 8, 7, 6].map((y) => ({ to: { x: target.x, y } })),
+            },
+            { kind: "self-destruct" },
+          ],
+        },
+      ],
+      terrain: Object.fromEntries([5, 6, 7, 8, 9].map((y) => [`${target.x - 1},${y}`, "wall"])),
     }),
   );
   return logs.flat();

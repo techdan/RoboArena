@@ -15,7 +15,6 @@ import {
   ORIGINAL_FORMATIONS_RULES_REVISION,
   ORIGINAL_TIMING_RULES_REVISION,
   ORIGINAL_DEPLOY_RULES_REVISION,
-  TUNED_RULES_REVISION,
   SIMULATION_STEP_TICKS,
   TICKS_PER_SECOND,
   ZAP_MAX_SECONDS,
@@ -410,8 +409,6 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
   const timingRules = revision >= ORIGINAL_TIMING_RULES_REVISION;
   /** Revision 5: a deploying robot lands on its tile when Deploy starts. */
   const deployAtStart = revision >= ORIGINAL_DEPLOY_RULES_REVISION;
-  /** Revision 6: a last-known marker depends only on what its Team saw. */
-  const witnessedMarkers = revision >= TUNED_RULES_REVISION;
   const showAllEnemies = formationRules && state.config.showEnemyPositions === true;
   const isStepTick = (tick: number): boolean => tick % SIMULATION_STEP_TICKS === 0;
   const rng = createRng(input.seed);
@@ -2506,16 +2503,17 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
     }
   }
 
+  const { deathsNeedWitness } = rules.lastKnown;
   const nextLastKnownMarkers = new Map<string, readonly LastKnownMarker[]>();
   for (const team of state.teams) {
     const visibility = latestVisibility.get(team.id);
     /**
-     * A robot the Team no longer has to look for. Before revision 6 any death
-     * ended the hunt, which told the Team about a kill nobody on it saw, while
-     * a kill it did see left the marker of an earlier turn standing.
+     * A robot the Team no longer has to look for. In the original's rules any
+     * death ends the hunt, which tells the Team about a kill nobody on it saw,
+     * while a kill it does see leaves the marker of an earlier turn standing.
      */
     const accountedFor = (enemyId: string): boolean =>
-      witnessedMarkers
+      deathsNeedWitness
         ? seenDestroyed.get(team.id)?.has(enemyId) === true
         : (robots.get(enemyId)?.hp ?? 0) <= 0;
     const markerByEnemy = new Map<string, LastKnownMarker>();
@@ -2523,7 +2521,7 @@ export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
       if (
         !visibility?.visibleEnemies.has(marker.enemyId) &&
         !visibility?.visibleTiles.has(visibilityTileKey(marker.at)) &&
-        !(witnessedMarkers && accountedFor(marker.enemyId))
+        !(deathsNeedWitness && accountedFor(marker.enemyId))
       ) {
         markerByEnemy.set(marker.enemyId, marker);
       }

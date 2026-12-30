@@ -165,6 +165,13 @@ export interface Ruleset {
   /** The blast is shared with Self Destruct, as in the original. */
   readonly timeBomb: { readonly placeTicks: number; readonly blast: BlastProfile };
   readonly selfDestruct: { readonly commandTicks: number; readonly impactTicks: number };
+  readonly lastKnown: {
+    /**
+     * A death changes a Team's last-known-X markers only when that Team saw it.
+     * In the original a robot that dies unseen simply gets no marker (spec §7).
+     */
+    readonly deathsNeedWitness: boolean;
+  };
 }
 
 /** Longest distance with its own table entry; WEAPON_MAX_RANGE in the original. */
@@ -272,6 +279,7 @@ export const ORIGINAL_RULES: Ruleset = {
     commandTicks: SELF_DESTRUCT_COST_TICKS,
     impactTicks: SELF_DESTRUCT_IMPACT_DELAY_TICKS,
   },
+  lastKnown: { deathsNeedWitness: false },
 };
 
 /** Table lookup where the last entry stands for every larger index. */
