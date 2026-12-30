@@ -91,7 +91,7 @@
 .site-toast[data-planning="true"],
 .room-planner-note {
   top: calc(84px + env(safe-area-inset-top, 0px));
-  width: min(640px, max(320px, calc(100% - 500px)));
+  width: min(640px, max(320px, calc(100% - 532px)));
 }
 
 .room-planner-note {
