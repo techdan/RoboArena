@@ -113,6 +113,7 @@ export const SUITES = {
   "no-explosives": "The same without missiles and grenades",
   styles: "Every style against every other: does better play win?",
   rosters: "Four of one class against the standard roster and each other",
+  "roster-maps": "Four of one class against the standard roster on all 24 maps",
   traits: "A style against itself with one habit switched off",
   "scan-distance": "One fixed Scan & Fire distance against always using 18",
   maps: "Equal teams on all 24 maps: corners and match length",
@@ -182,6 +183,18 @@ export const suiteCells = (suite: SuiteName, options: SuiteOptions = {}): readon
           ),
       );
     }
+    case "roster-maps":
+      return ARENA_NAMES.flatMap((name) =>
+        MONO_CLASSES.flatMap((robotClass) =>
+          styles.map((style) =>
+            cell(
+              `${name}/${robotClass}/${style}`,
+              [side(style, Array<RobotClass>(4).fill(robotClass), robotClass), side(style)],
+              { arena: name },
+            ),
+          ),
+        ),
+      );
     case "traits":
       return styles.flatMap((style) => {
         const traits = parseStyle(style);

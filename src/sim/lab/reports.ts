@@ -357,6 +357,55 @@ const poolCells = (
   };
 };
 
+/** Win rate of each class, one row per group of cells. */
+const classTable = (
+  cells: readonly Cell[],
+  samples: Samples,
+  rowOf: (cell: Cell) => string,
+  blockOf: (cellIndex: number, block: number) => number,
+): Block => {
+  const classOf = (cell: Cell): string => cell.contenders[0]!.name;
+  const classes = [...new Set(cells.map(classOf))];
+  const rows = [...new Set(cells.map(rowOf))];
+  const pooled = poolCells(cells, samples, (cell) => `${rowOf(cell)}/${classOf(cell)}`, blockOf);
+  const rates = rows.map((row) =>
+    classes.map((name) => measure(metricById("win"), pooled.samples.get(`${row}/${name}`) ?? [])),
+  );
+  const adjusted = holm(rates.flat().map((rate) => pValue(rate, 0.5)));
+  return table(
+    ["", ...classes],
+    rows.map((row, index) => [
+      row,
+      ...rates[index]!.map(
+        (rate, column) =>
+          formatInterval(rate, "share") +
+          (adjusted[index * classes.length + column]! < 0.05 ? " †" : ""),
+      ),
+    ]),
+  );
+};
+
+const rosterMapsSection = (cells: readonly Cell[], samples: Samples): Section => ({
+  heading: SUITES["roster-maps"],
+  blocks: [
+    text("Win rate of four of one class, all maps together. Whole maps are the evidence here:"),
+    classTable(
+      cells,
+      samples,
+      (cell) => cell.contenders[0]!.style,
+      (map) => map,
+    ),
+    text("Map by map, all styles together:"),
+    classTable(
+      cells,
+      samples,
+      (cell) => cell.arena,
+      (style, block) => block * 100 + style,
+    ),
+    text(DAGGER),
+  ],
+});
+
 const mapsSection = (cells: readonly Cell[], samples: Samples): Section => {
   const byMap = poolCells(
     cells,
@@ -417,6 +466,8 @@ export const baselineSections = (
         return [stylesSection(own, samples)];
       case "rosters":
         return [rostersSection(own, samples)];
+      case "roster-maps":
+        return [rosterMapsSection(own, samples)];
       case "traits":
         return [
           advantageSection(

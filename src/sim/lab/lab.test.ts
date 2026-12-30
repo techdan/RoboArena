@@ -303,6 +303,28 @@ describe("reports and targets", () => {
     expect(text).toMatch(/\| rush \| 52\.1% ±\S+ \|/);
   });
 
+  it("shows a class that is too strong on one map only", () => {
+    const own = suiteCells("roster-maps");
+    expect(own).toHaveLength(24 * 4 * 3);
+    const won: Samples = new Map(
+      own.map((cell) => [
+        cell.id,
+        Array.from({ length: 24 }, (_, index) =>
+          sample(
+            index >> 1,
+            index % 2 === 0 || (cell.arena === "suburb-four" && cell.id.includes("/missile/"))
+              ? 0
+              : 1,
+          ),
+        ),
+      ]),
+    );
+    const text = toMarkdown(report(baselineSections(own, won, null)));
+    expect(text).toContain("|  | rifle | burst | auto | missile |");
+    expect(text).toMatch(/\| hold \| 50\.0% \S+ \| 50\.0% \S+ \| 50\.0% \S+ \| 52\.1% \S+ \|/);
+    expect(text).toMatch(/\| suburb-four \| 50\.0% .* \| 100\.0% \S+ † \|/);
+  });
+
   it("passes or fails a target only when the whole interval agrees", () => {
     const value = (mean: number, margin: number) => ({ mean, margin, n: 100 });
     expect(judge(value(0.5, 0.02), { min: 0.45, max: 0.55 })).toBe("pass");
