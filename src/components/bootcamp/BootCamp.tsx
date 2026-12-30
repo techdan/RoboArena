@@ -76,7 +76,7 @@ export function BootCamp({ returnTo }: { readonly returnTo: string }) {
           ))}
         </ul>
 
-        <ul className="site-rules" aria-label="Three rules">
+        <ul className="site-primer" aria-label="Three rules">
           {PRIMER_RULES.map((rule) => (
             <li key={rule.title}>
               <strong>{rule.title}</strong>

@@ -75,3 +75,44 @@ export function createLineupMovie(): ShowcaseMovie {
     hits: 0,
   };
 }
+
+/** Terrain types in Field Guide order, as laid out by `createTerrainSheetMovie`. */
+export const TERRAIN_SHEET = [
+  "open",
+  "rough",
+  "low-wall",
+  "wall",
+  "bush",
+  "crevice",
+  "outer-wall",
+] as const;
+
+/**
+ * Terrain sheet for the Field Guide's tile pictures: a cleared band of the
+ * showcase arena with one 2×2 patch of each terrain type, three tiles apart,
+ * and no robots. `scripts/capture-terrain-tiles.mjs` photographs each patch.
+ */
+export function createTerrainSheetMovie(): ShowcaseMovie {
+  const base = createShowcaseMovie().initialState;
+  const tiles = base.arena.tiles.map((row, y) =>
+    row.map((tile, x) => {
+      if (y < 8 || y > 15) return tile;
+      const slot = Math.floor((x - 1) / 3);
+      const inPatch = x >= 1 && (x - 1) % 3 < 2 && y >= 11 && y <= 12;
+      const terrain = inPatch ? TERRAIN_SHEET[slot] : undefined;
+      return { ...tile, terrain: terrain ?? ("open" as const) };
+    }),
+  );
+  return {
+    initialState: {
+      ...base,
+      arena: { ...base.arena, tiles },
+      teams: base.teams.map((team) => ({ ...team, robots: [] })),
+    },
+    events: [],
+    turnNumber: 0,
+    arenaName: base.arena.sizeName,
+    destroyed: 0,
+    hits: 0,
+  };
+}

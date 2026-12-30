@@ -8,7 +8,8 @@ import {
   rememberBootCamp,
   shouldShowBootCampPrompt,
 } from "../../lib/help/bootCampStorage";
-import { RobotPortrait } from "./RobotPortrait";
+
+const SQUAD_ART = ["rifle", "burst", "auto", "missile"] as const;
 
 /** First-visit invitation to Boot Camp; dismissal is remembered per browser. */
 export function BootCampPrompt({ returnTo }: { readonly returnTo?: string }) {
@@ -20,13 +21,14 @@ export function BootCampPrompt({ returnTo }: { readonly returnTo?: string }) {
   return (
     <aside className="boot-camp-prompt" aria-label="New player Boot Camp">
       <div className="boot-camp-prompt-art" aria-hidden="true">
-        <RobotPortrait robotClass="rifle" size={52} />
-        <RobotPortrait robotClass="burst" size={52} />
-        <RobotPortrait robotClass="auto" size={52} />
-        <RobotPortrait robotClass="missile" size={52} />
+        {SQUAD_ART.map((robotClass) => (
+          <span key={robotClass} data-class={robotClass}>
+            <img src={`/assets/site/robots/${robotClass}.jpg`} alt="" width={52} height={52} />
+          </span>
+        ))}
       </div>
       <div className="boot-camp-prompt-copy">
-        <p className="eyebrow">
+        <p className="site-label" data-tone="rail">
           <GraduationCap size={13} aria-hidden="true" /> New to RoboArena?
         </p>
         <p>
@@ -34,7 +36,7 @@ export function BootCampPrompt({ returnTo }: { readonly returnTo?: string }) {
           cover, and a plan for your first turn.
         </p>
       </div>
-      <Link className="primary-action" href={bootCampHref(returnTo)}>
+      <Link className="site-button" data-variant="go" href={bootCampHref(returnTo)}>
         Start Boot Camp
         <ArrowRight className="size-4" aria-hidden="true" />
       </Link>
@@ -63,7 +65,7 @@ export function BootCampLink({
 }) {
   return (
     <Link
-      className="field-guide-button boot-camp-link"
+      className="site-button header-help-button"
       href={bootCampHref(returnTo)}
       {...(newTab ? { target: "_blank", rel: "noopener" } : {})}
     >

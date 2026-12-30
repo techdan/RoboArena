@@ -273,8 +273,6 @@ export const squadStatBars = (
 
 export interface ClassBriefing {
   readonly role: string;
-  readonly bestAt: readonly string[];
-  readonly watchOut: readonly string[];
 }
 
 const stat = (robotClass: V1RobotClass): ClassStats => {
@@ -283,46 +281,12 @@ const stat = (robotClass: V1RobotClass): ClassStats => {
   return found;
 };
 
-/** Hand-written role copy with every number pulled from the catalog. */
+/** Hand-written one-line role for each class. */
 export const CLASS_BRIEFING: Readonly<Record<V1RobotClass, ClassBriefing>> = {
-  rifle: {
-    role: "Tough sharpshooter",
-    bestAt: [
-      `Most armor on the team (${stat("rifle").armor} HP)`,
-      "Most accurate Scan & Fire ambusher",
-    ],
-    watchOut: [
-      `One bullet per trigger (${formatRange(stat("rifle").damagePerHit)} dmg)`,
-      "Lowest damage output",
-    ],
-  },
-  burst: {
-    role: "Hard-hitting brawler",
-    bestAt: [
-      `Widest damage roll (${formatRange(stat("burst").damagePerHit)} per hit)`,
-      `Quick ${formatSeconds(stat("burst").aimIntervalTicks)} trigger`,
-    ],
-    watchOut: [`${stat("burst").armor} HP armor`, "Less accurate than the Rifle in Scan & Fire"],
-  },
-  auto: {
-    role: "Rapid suppressor",
-    bestAt: [
-      `Fastest trigger (${formatSeconds(stat("auto").aimIntervalTicks)} between shots)`,
-      "Shredding exposed, upright targets",
-    ],
-    watchOut: ["Lowest accuracy: struggles vs cover and long range", `${stat("auto").armor} HP`],
-  },
-  missile: {
-    role: "Blast artillery",
-    bestAt: [
-      `Blasts never roll to hit (${formatRange(stat("missile").damagePerHit)} direct)`,
-      "Punishing clusters and robots in cover",
-    ],
-    watchOut: [
-      `Only ${String(stat("missile").ammo)} missiles per match`,
-      "Blasts hurt your own robots too",
-    ],
-  },
+  rifle: { role: "Tough sharpshooter" },
+  burst: { role: "Hard-hitting brawler" },
+  auto: { role: "Rapid suppressor" },
+  missile: { role: "Blast artillery" },
 };
 
 // ──────────────────────────────────────────────────────────────────────────

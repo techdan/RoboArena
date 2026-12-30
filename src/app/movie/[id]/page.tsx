@@ -4,7 +4,11 @@ import { FieldGuideButton } from "../../../components/help/HelpProvider";
 import { MovieExperience } from "../../../components/MovieExperience";
 import { SiteHeader } from "../../../components/site/SiteHeader";
 import { createCannedMovie } from "../../../lib/replays/cannedMovie";
-import { createLineupMovie, createShowcaseMovie } from "../../../lib/replays/showcaseMovie";
+import {
+  createLineupMovie,
+  createShowcaseMovie,
+  createTerrainSheetMovie,
+} from "../../../lib/replays/showcaseMovie";
 
 interface MoviePageProps {
   readonly params: Promise<{ readonly id: string }>;
@@ -15,6 +19,7 @@ const MOVIE_TITLES: Readonly<Record<string, string>> = {
   demo: "Replay demo",
   showcase: "Arena showcase",
   lineup: "Robot lineup",
+  terrain: "Terrain sheet",
 };
 
 export async function generateMetadata({
@@ -28,11 +33,12 @@ export async function generateMetadata({
 
 export default async function MoviePage({ params, searchParams }: MoviePageProps) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  if (id !== "demo" && id !== "showcase" && id !== "lineup") notFound();
+  if (id !== "demo" && id !== "showcase" && id !== "lineup" && id !== "terrain") notFound();
   const requestedTick = Number(query.t ?? 0);
   const initialTick = Number.isFinite(requestedTick) ? Math.max(0, requestedTick) : 0;
   if (id === "showcase") return <ShowcasePage initialTick={initialTick} />;
-  if (id === "lineup") return <ShowcasePage initialTick={0} lineup />;
+  if (id === "lineup") return <ShowcasePage initialTick={0} sheet="lineup" />;
+  if (id === "terrain") return <ShowcasePage initialTick={0} sheet="terrain" />;
   const movie = await createCannedMovie();
 
   return (
@@ -73,15 +79,20 @@ export default async function MoviePage({ params, searchParams }: MoviePageProps
 
 async function ShowcasePage({
   initialTick,
-  lineup = false,
+  sheet,
 }: {
   readonly initialTick: number;
-  readonly lineup?: boolean;
+  readonly sheet?: "lineup" | "terrain";
 }) {
-  const movie = lineup ? createLineupMovie() : createShowcaseMovie();
+  const movie =
+    sheet === "lineup"
+      ? createLineupMovie()
+      : sheet === "terrain"
+        ? createTerrainSheetMovie()
+        : createShowcaseMovie();
   return (
     <main className="site-page site-dev-page">
-      <SiteHeader label={lineup ? "Robot lineup" : "Arena showcase"} rail>
+      <SiteHeader label={MOVIE_TITLES[sheet ?? "showcase"] ?? "Arena showcase"} rail>
         <FieldGuideButton />
       </SiteHeader>
       <div className="site-dev-head">

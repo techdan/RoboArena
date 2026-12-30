@@ -2304,7 +2304,7 @@
   font: 700 11px/1 var(--site-mono);
 }
 
-.site-rules {
+.site-primer {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
@@ -2313,20 +2313,20 @@
   list-style: none;
 }
 
-.site-rules li {
+.site-primer li {
   display: grid;
   gap: 6px;
   border-top: 2px solid var(--site-rail);
   padding-top: 14px;
 }
 
-.site-rules strong {
+.site-primer strong {
   font: 800 23px/1 var(--site-display);
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
-.site-rules p {
+.site-primer p {
   margin: 0;
   color: var(--site-ink-2);
   font-size: 14px;
@@ -2352,7 +2352,7 @@
 }
 
 @media (max-width: 720px) {
-  .site-rules {
+  .site-primer {
     grid-template-columns: minmax(0, 1fr);
   }
 }

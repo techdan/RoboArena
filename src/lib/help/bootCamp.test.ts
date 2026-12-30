@@ -89,8 +89,7 @@ describe("Boot Camp squad stats", () => {
     const shown = new Set(SQUAD_STATS.map((entry) => entry.weaponId));
     for (const weaponId of v1Weapons) expect(shown.has(weaponId), weaponId).toBe(true);
     for (const robotClass of V1_CLASSES) {
-      expect(CLASS_BRIEFING[robotClass].bestAt.length).toBeGreaterThan(0);
-      expect(CLASS_BRIEFING[robotClass].watchOut.length).toBeGreaterThan(0);
+      expect(CLASS_BRIEFING[robotClass].role.length).toBeGreaterThan(0);
     }
   });
 

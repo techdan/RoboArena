@@ -1,18 +1,75 @@
 "use client";
 
-import { BookOpen, Bot, Footprints, Map, Users } from "lucide-react";
+import {
+  Bomb,
+  Bot,
+  ChevronRight,
+  Clock,
+  Crosshair,
+  Flame,
+  Footprints,
+  LayoutGrid,
+  Lock,
+  Map,
+  PersonStanding,
+  Radar,
+  ScanEye,
+  Users,
+  X,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { helpTopicsForTab, type HelpTab, type HelpTopicId } from "../../lib/help/content";
+import {
+  helpTopicsForTab,
+  type HelpTab,
+  type HelpTopic,
+  type HelpTopicId,
+} from "../../lib/help/content";
 import { BootCampLink } from "./BootCampPrompt";
 import { SquadComparison } from "./SquadComparison";
 
-const TABS: readonly { readonly id: HelpTab; readonly label: string; readonly icon: typeof Bot }[] =
+const TABS: readonly { readonly id: HelpTab; readonly label: string; readonly icon: LucideIcon }[] =
   [
     { id: "robots", label: "Robots", icon: Bot },
     { id: "terrain", label: "Terrain", icon: Map },
     { id: "actions", label: "Actions", icon: Footprints },
     { id: "formations", label: "Formations", icon: Users },
   ];
+
+const TOPIC_ICONS: Readonly<Partial<Record<HelpTopicId, LucideIcon>>> = {
+  "action:movement": Footprints,
+  "action:posture": PersonStanding,
+  "action:scan-direction": ScanEye,
+  "action:aim-fire": Crosshair,
+  "action:scan-fire": Radar,
+  "action:zap": Zap,
+  "action:place-bomb": Bomb,
+  "action:self-destruct": Flame,
+  "action:timeline": Clock,
+  "action:lock-orders": Lock,
+};
+
+/** Terrain rows show the tile as it looks in the arena (scripts/capture-terrain-tiles.mjs). */
+function TopicArt({ topic }: { readonly topic: HelpTopic }) {
+  if (topic.id.startsWith("terrain:")) {
+    return (
+      <img
+        className="guide-topic-tile"
+        src={`/assets/site/terrain/${topic.id.slice("terrain:".length)}.jpg`}
+        alt=""
+        width={84}
+        height={84}
+      />
+    );
+  }
+  const Icon = TOPIC_ICONS[topic.id] ?? LayoutGrid;
+  return (
+    <span className="guide-topic-icon" aria-hidden="true">
+      <Icon size={20} />
+    </span>
+  );
+}
 
 export function FieldGuideDialog({
   initialTab,
@@ -34,6 +91,8 @@ export function FieldGuideDialog({
       if (dialog?.open) dialog.close();
     };
   }, []);
+  // The robot cards carry everything the robot topics say, so that tab lists no rows.
+  const topics = tab === "robots" ? [] : helpTopicsForTab(tab);
   return (
     <dialog
       ref={dialogRef}
@@ -55,47 +114,64 @@ export function FieldGuideDialog({
           onClose();
       }}
     >
-      <header>
+      <header className="field-guide-header">
         <div>
-          <p className="eyebrow">Reference</p>
-          <h2 id="field-guide-title">
-            <BookOpen aria-hidden="true" /> Field Guide
+          <p className="site-label" data-tone="rail">
+            Reference
+          </p>
+          <h2 id="field-guide-title" className="site-display">
+            Field Guide
           </h2>
         </div>
         <div className="field-guide-header-actions">
           <BootCampLink newTab />
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close Field Guide">
-            ×
+          <button
+            ref={closeRef}
+            type="button"
+            className="guide-close"
+            onClick={onClose}
+            aria-label="Close Field Guide"
+          >
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
       </header>
-      <div className="field-guide-tabs" role="tablist" aria-label="Field Guide sections">
+      <div className="site-tabs field-guide-tabs" role="tablist" aria-label="Field Guide sections">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             role="tab"
+            className="site-tab"
             aria-selected={tab === id}
-            data-active={tab === id}
             onClick={() => setTab(id)}
           >
-            <Icon size={16} aria-hidden="true" /> {label}
+            <Icon size={15} aria-hidden="true" /> {label}
           </button>
         ))}
       </div>
-      <div className="field-guide-list" role="tabpanel">
-        {tab === "robots" ? <SquadComparison variant="compact" headingLevel={4} /> : null}
-        {helpTopicsForTab(tab).map((topic) => (
-          <article key={topic.id}>
-            <div>
-              <h3>{topic.title}</h3>
-              <p>{topic.summary}</p>
-            </div>
-            <button type="button" onClick={(event) => onTopic(topic.id, event.currentTarget)}>
-              Details
-            </button>
-          </article>
-        ))}
+      <div className="field-guide-list" role="tabpanel" data-tab={tab}>
+        {tab === "robots" ? <SquadComparison /> : null}
+        {topics.length === 0 ? null : (
+          <ul className="guide-topics">
+            {topics.map((topic) => (
+              <li key={topic.id}>
+                <button
+                  type="button"
+                  className="guide-topic"
+                  onClick={(event) => onTopic(topic.id, event.currentTarget)}
+                >
+                  <TopicArt topic={topic} />
+                  <span className="guide-topic-copy">
+                    <strong>{topic.title}</strong>
+                    <span>{topic.summary}</span>
+                  </span>
+                  <ChevronRight className="guide-topic-more" size={18} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </dialog>
   );

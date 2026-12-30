@@ -138,7 +138,7 @@ export function HelpButton({
 export function FieldGuideButton({ tab = "robots" }: { readonly tab?: HelpTab }) {
   const { openGuide } = useHelp();
   return (
-    <button type="button" className="field-guide-button" onClick={() => openGuide(tab)}>
+    <button type="button" className="site-button header-help-button" onClick={() => openGuide(tab)}>
       <BookOpen size={15} aria-hidden="true" /> Field Guide
     </button>
   );
