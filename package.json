@@ -21,8 +21,9 @@
     "test": "npm run test:scripts && vitest run",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "test:watch": "vitest",
+    "test:worker": "vitest run -c worker/vitest.config.ts",
     "scenario": "tsx src/scenario/cli.ts",
-    "typecheck": "tsc --noEmit --incremental false && tsc -p worker --noEmit --incremental false",
+    "typecheck": "tsc --noEmit --incremental false && tsc -p worker --noEmit --incremental false && tsc -p worker/test --noEmit --incremental false",
     "dev:rooms": "wrangler dev -c worker/wrangler.jsonc",
     "deploy:rooms": "node scripts/release.mjs rooms",
     "preview:cloudflare": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
@@ -41,6 +42,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20261015.1",
     "@eslint/js": "^10.0.1",
     "@opennextjs/cloudflare": "^1.20.10",
