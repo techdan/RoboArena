@@ -5,13 +5,13 @@
  * scanning East, with catalog starting ammo (`docs/spec.md` §§2-5, §9).
  */
 
-import { ROBOT_DEFINITIONS, WEAPONS } from "../../engine/catalog";
 import { ORIGINAL_DEPLOY_RULES_REVISION } from "../../engine/constants";
 import {
   FORMATION_SETUPS,
   isSupportedFormation,
   type FormationSetup,
 } from "../../engine/formations";
+import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
 import type {
   Arena,
   Formation,
@@ -24,7 +24,7 @@ import type {
   WeaponId,
 } from "../../engine/types";
 
-const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+const WEAPON_IDS = Object.keys(ORIGINAL_RULES.weapons) as WeaponId[];
 
 /** Stable robot id derived from its Team id and roster index. */
 export const robotIdFor = (teamId: string, rosterIndex: number): string =>
@@ -41,8 +41,10 @@ export const createDockedRobot = (
   robotClass: RobotClass,
   rosterIndex: number,
   formation?: FormationSetup,
+  rules: Ruleset = ORIGINAL_RULES,
 ): RobotState => {
-  const baseDefinition = ROBOT_DEFINITIONS[robotClass];
+  const { weapons } = rules;
+  const baseDefinition = rules.robots[robotClass];
   const definition =
     formation !== undefined && formation.grenades > 0
       ? {
@@ -55,12 +57,12 @@ export const createDockedRobot = (
       : baseDefinition;
   const startingAmmo = (weaponId: WeaponId): number | "unlimited" =>
     formation === undefined
-      ? WEAPONS[weaponId].startingAmmo
+      ? weapons[weaponId].startingAmmo
       : weaponId === "grenade-launcher"
         ? formation.grenades
         : weaponId === "missile-launcher"
           ? formation.missiles
-          : WEAPONS[weaponId].startingAmmo;
+          : weapons[weaponId].startingAmmo;
   return {
     id: robotIdFor(teamId, rosterIndex),
     teamId,
@@ -92,9 +94,12 @@ export const createSurvivalMatchState = (input: {
   readonly length: GameLength;
   readonly turnLengthSeconds: number;
   readonly teams: readonly SurvivalTeamSetup[];
+  /** Balance-lab override; omitted, the shipped rules apply. */
+  readonly rules?: Ruleset;
 }): MatchState => {
+  const rules = input.rules ?? ORIGINAL_RULES;
   const formation = isSupportedFormation(input.formation)
-    ? FORMATION_SETUPS[input.formation]
+    ? rules.formations[input.formation]
     : undefined;
   return {
     config: {
@@ -117,7 +122,7 @@ export const createSurvivalMatchState = (input: {
       homeSlot: team.homeSlot,
       brain: "human",
       robots: team.roster.map((robotClass, index) =>
-        createDockedRobot(team.id, robotClass, index, formation),
+        createDockedRobot(team.id, robotClass, index, formation, rules),
       ),
       score: 0,
     })),
