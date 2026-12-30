@@ -2,7 +2,7 @@
   "name": "roboarena",
   "version": "0.0.1",
   "private": true,
-  "description": "RoboArena \u2014 a deterministic online robot tactics game built with Next.js and PixiJS.",
+  "description": "RoboArena — a deterministic online robot tactics game built with Next.js and PixiJS.",
   "type": "module",
   "engines": {
     "node": ">=22.5"
@@ -14,31 +14,35 @@
     "build": "next build",
     "start": "next start",
     "start:server": "tsx server/index.ts",
-    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"server/**/*.ts\" \"worker/**/*.ts\" \"tests/**/*.ts\" \"tools/**/*.mjs\" \"*.{json,mjs,ts}\" \".github/**/*.yml\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"server/**/*.ts\" \"worker/**/*.ts\" \"tests/**/*.ts\" \"tools/**/*.mjs\" \"*.{json,mjs,ts}\" \".github/**/*.yml\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"server/**/*.ts\" \"worker/**/*.ts\" \"tests/**/*.ts\" \"tools/**/*.mjs\" \"scripts/**/*.mjs\" \"*.{json,mjs,ts}\" \".github/**/*.yml\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"server/**/*.ts\" \"worker/**/*.ts\" \"tests/**/*.ts\" \"tools/**/*.mjs\" \"scripts/**/*.mjs\" \"*.{json,mjs,ts}\" \".github/**/*.yml\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test": "vitest run",
+    "test": "npm run test:scripts && vitest run",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "test:watch": "vitest",
+    "test:worker": "vitest run -c worker/vitest.config.ts",
     "scenario": "tsx src/scenario/cli.ts",
-    "typecheck": "tsc --noEmit --incremental false && tsc -p worker --noEmit --incremental false",
+    "typecheck": "tsc --noEmit --incremental false && tsc -p worker --noEmit --incremental false && tsc -p worker/test --noEmit --incremental false",
     "dev:rooms": "wrangler dev -c worker/wrangler.jsonc",
-    "deploy:rooms": "wrangler deploy -c worker/wrangler.jsonc",
+    "deploy:rooms": "node scripts/release.mjs rooms",
     "preview:cloudflare": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "node scripts/deploy-site.mjs"
+    "deploy": "node scripts/release.mjs site",
+    "release": "node scripts/release.mjs all"
   },
   "dependencies": {
     "gsap": "^3.15.0",
     "lucide-react": "^1.24.0",
-    "next": "^16.3.8",
+    "next": "^16.4.5",
     "pixi.js": "^8.19.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "three": "^0.186.1",
-    "ws": "^8.21.1",
-    "zod": "^4.4.3"
+    "ws": "^8.23.0",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20261015.1",
     "@eslint/js": "^10.0.1",
     "@opennextjs/cloudflare": "^1.20.10",

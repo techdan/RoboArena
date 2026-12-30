@@ -1,20 +1,9 @@
 /** Pure Phase 9 command construction, timing, and projection helpers. */
 
-import {
-  DEPLOY_COST_TICKS,
-  MOVE_DOUBLE_COST_TICKS,
-  MOVE_SINGLE_COST_TICKS,
-  BOMB_MAX_FUSE_SECONDS,
-  PLACE_BOMB_COST_TICKS,
-  SELF_DESTRUCT_COST_TICKS,
-  POSTURE_CHANGE_COST_TICKS,
-  SCAN_DIRECTION_COST_TICKS,
-  TICKS_PER_SECOND,
-  WEAPON_TIMING,
-  ZAP_MAX_SECONDS,
-} from "../engine/constants";
+import { BOMB_MAX_FUSE_SECONDS, TICKS_PER_SECOND, ZAP_MAX_SECONDS } from "../engine/constants";
 import { chunkMovementPath } from "../engine/movementChunking";
 import { headingTurnSteps, postureChangeSteps } from "../engine/orientation";
+import { ORIGINAL_RULES, type Ruleset } from "../engine/ruleset";
 import { canTraverse } from "../engine/traversal";
 import type {
   Arena,
@@ -30,7 +19,7 @@ import type {
   TurnOrders,
 } from "../engine/types";
 import { findPath, isInBounds, tileAt } from "./pathfind";
-import { availableWeapons, PLANNER_WEAPON_RANGE, previewAim } from "./firingHelpers";
+import { availableWeapons, previewAim } from "./firingHelpers";
 
 export interface ProjectedRobot {
   readonly position: TileCoord | "dock";
@@ -57,42 +46,43 @@ export interface SegmentTiming {
   readonly createsScanOpportunity: boolean;
 }
 
-const moveDuration = (path: readonly MovementStep[]): number =>
-  path.reduce(
-    (total, step) =>
-      total + (step.via === undefined ? MOVE_SINGLE_COST_TICKS : MOVE_DOUBLE_COST_TICKS),
-    0,
-  );
+const moveStepTicks = (step: MovementStep, { movement }: Ruleset): number =>
+  step.via === undefined ? movement.singleTicks : movement.doubleTicks;
+
+const moveDuration = (path: readonly MovementStep[], rules: Ruleset): number =>
+  path.reduce((total, step) => total + moveStepTicks(step, rules), 0);
 
 export const segmentDuration = (
   segment: RobotCommandSegment,
   projected: ProjectedRobot,
+  rules: Ruleset = ORIGINAL_RULES,
 ): number => {
   switch (segment.kind) {
     case "deploy":
-      return DEPLOY_COST_TICKS;
+      return rules.movement.deployTicks;
     case "move":
-      return moveDuration(segment.path);
+      return moveDuration(segment.path, rules);
     // Original rules: one record per posture level and per octant turned
     // (re-map/commands.md §9).
     case "set-posture":
       return (
-        postureChangeSteps(projected.posture, segment.posture).length * POSTURE_CHANGE_COST_TICKS
+        postureChangeSteps(projected.posture, segment.posture).length * rules.movement.postureTicks
       );
     case "set-scan-direction":
       return (
-        headingTurnSteps(projected.scanHeading, segment.heading).length * SCAN_DIRECTION_COST_TICKS
+        headingTurnSteps(projected.scanHeading, segment.heading).length *
+        rules.movement.scanTurnTicks
       );
     case "aim-and-fire":
-      return WEAPON_TIMING[segment.weapon].firingIntervalTicks;
+      return rules.weapons[segment.weapon].firingIntervalTicks;
     case "scan-and-fire":
       return segment.seconds * TICKS_PER_SECOND;
     case "zap":
       return segment.seconds * TICKS_PER_SECOND;
     case "place-bomb":
-      return PLACE_BOMB_COST_TICKS;
+      return rules.timeBomb.placeTicks;
     case "self-destruct":
-      return SELF_DESTRUCT_COST_TICKS;
+      return rules.selfDestruct.commandTicks;
   }
 };
 
@@ -152,13 +142,14 @@ export const timelineTiming = (
   robot: RobotState,
   segments: readonly RobotCommandSegment[],
   budgetTicks: number,
+  rules: Ruleset = ORIGINAL_RULES,
 ): readonly SegmentTiming[] => {
   let projected = initialProjection(robot);
   return segments.map((segment, index) => {
     const durationTicks =
       segment.kind === "aim-and-fire" && segment.repeat
-        ? Math.max(WEAPON_TIMING[segment.weapon].firingIntervalTicks, budgetTicks - projected.tick)
-        : segmentDuration(segment, projected);
+        ? Math.max(rules.weapons[segment.weapon].firingIntervalTicks, budgetTicks - projected.tick)
+        : segmentDuration(segment, projected, rules);
     const startTick = projected.tick;
     const endTick = startTick + durationTicks;
     projected = applySegment(projected, segment, endTick);
@@ -195,20 +186,19 @@ export const projectRobotAtTick = (
   robot: RobotState,
   segments: readonly RobotCommandSegment[],
   previewTick = Number.POSITIVE_INFINITY,
+  rules: Ruleset = ORIGINAL_RULES,
 ): ProjectedRobot => {
   let projected = initialProjection(robot);
   for (const segment of segments) {
     if (segment.kind === "move") {
       for (const step of segment.path) {
-        const duration = step.via === undefined ? MOVE_SINGLE_COST_TICKS : MOVE_DOUBLE_COST_TICKS;
-        const endTick = projected.tick + duration;
+        const endTick = projected.tick + moveStepTicks(step, rules);
         if (endTick > previewTick) return projected;
         projected = { ...projected, position: step.to, tick: endTick };
       }
       continue;
     }
-    const duration = segmentDuration(segment, projected);
-    const endTick = projected.tick + duration;
+    const endTick = projected.tick + segmentDuration(segment, projected, rules);
     if (endTick > previewTick) {
       // Deploy puts the robot on its tile as the command starts (rules revision 5).
       return segment.kind === "deploy" && previewTick >= projected.tick
@@ -318,6 +308,7 @@ export const validatedTimelinePrefix = (
   homeSlot: HomeSlot,
   segments: readonly RobotCommandSegment[],
   rules?: PlannerRules,
+  ruleset: Ruleset = ORIGINAL_RULES,
 ): ValidatedTimeline => {
   let projected = initialProjection(robot);
   const valid: RobotCommandSegment[] = [];
@@ -360,18 +351,21 @@ export const validatedTimelinePrefix = (
       if (
         !isInBounds(arena, segment.target) ||
         !availableWeapons(robot, valid).includes(segment.weapon) ||
-        previewAim({
-          arena,
-          shooter: {
-            ...robot,
-            position: projected.position,
-            posture: projected.posture,
-            scanHeading: projected.scanHeading,
+        previewAim(
+          {
+            arena,
+            shooter: {
+              ...robot,
+              position: projected.position,
+              posture: projected.posture,
+              scanHeading: projected.scanHeading,
+            },
+            target: segment.target,
+            weapon: segment.weapon,
+            authorizedContacts: [],
           },
-          target: segment.target,
-          weapon: segment.weapon,
-          authorizedContacts: [],
-        }).status !== "eligible"
+          ruleset,
+        ).status !== "eligible"
       ) {
         break;
       }
@@ -380,7 +374,7 @@ export const validatedTimelinePrefix = (
       segment.kind === "scan-and-fire" &&
       (!availableWeapons(robot, valid).includes(segment.weapon) ||
         segment.maxDistance < 1 ||
-        segment.maxDistance > PLANNER_WEAPON_RANGE[segment.weapon] ||
+        segment.maxDistance > ruleset.weapons[segment.weapon].maxRange ||
         segment.seconds < 1 ||
         segment.seconds > 40)
     ) {
@@ -405,7 +399,7 @@ export const validatedTimelinePrefix = (
       break;
     }
     if (segment.kind === "self-destruct" && !canProgramSelfDestruct(rules, projected)) break;
-    const endTick = projected.tick + segmentDuration(segment, projected);
+    const endTick = projected.tick + segmentDuration(segment, projected, ruleset);
     projected = applySegment(projected, segment, endTick);
     valid.push(segment);
     if (segment.kind === "aim-and-fire" && segment.repeat) break;
@@ -443,8 +437,9 @@ export const planMovement = (
   from: TileCoord,
   to: TileCoord,
   posture: Posture,
+  rules: Ruleset = ORIGINAL_RULES,
 ): MovementPlanResult => {
-  const route = findPath(arena, from, to, posture);
+  const route = findPath(arena, from, to, posture, rules);
   if (route.kind === "error") return route;
   const path = chunkMovementPath(from, route.steps, (coord) => tileAt(arena, coord));
   if (path === null) return { kind: "error", reason: "unreachable" };

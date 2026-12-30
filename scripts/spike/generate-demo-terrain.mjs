@@ -334,10 +334,14 @@ const litRgba = (buf) => {
     for (let x = 0; x < w; x += 1) {
       const i = y * w + x;
       const dx =
-        hAt(x - 1, y - 1) + 2 * hAt(x - 1, y) + hAt(x - 1, y + 1) -
+        hAt(x - 1, y - 1) +
+        2 * hAt(x - 1, y) +
+        hAt(x - 1, y + 1) -
         (hAt(x + 1, y - 1) + 2 * hAt(x + 1, y) + hAt(x + 1, y + 1));
       const dy =
-        hAt(x - 1, y - 1) + 2 * hAt(x, y - 1) + hAt(x + 1, y - 1) -
+        hAt(x - 1, y - 1) +
+        2 * hAt(x, y - 1) +
+        hAt(x + 1, y - 1) -
         (hAt(x - 1, y + 1) + 2 * hAt(x, y + 1) + hAt(x + 1, y + 1));
       const n = normalize3(dx * RELIEF, dy * RELIEF, 1);
       const diffuse = Math.max(0, n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2]);
@@ -585,11 +589,31 @@ const bakeGround = () => {
       const cx = u * TILE_PX;
       const cy = v * TILE_PX;
       // Contact shadow, chunk, then a lit top facet.
-      stampEllipse(buf, cx + size * 0.22, cy + size * 0.3, size * 1.1, size * 0.8, rot,
-        [12, 16, 10], 0.4, 2.2, 0.32);
+      stampEllipse(
+        buf,
+        cx + size * 0.22,
+        cy + size * 0.3,
+        size * 1.1,
+        size * 0.8,
+        rot,
+        [12, 16, 10],
+        0.4,
+        2.2,
+        0.32,
+      );
       stampEllipse(buf, cx, cy, size, size * 0.78, rot, body, 0.66 + pick * 0.12, 1.1);
-      stampEllipse(buf, cx - size * 0.2, cy - size * 0.22, size * 0.5, size * 0.36, rot,
-        scale(body, 1.22), 0.74 + pick * 0.12, 1.0, 0.85);
+      stampEllipse(
+        buf,
+        cx - size * 0.2,
+        cy - size * 0.22,
+        size * 0.5,
+        size * 0.36,
+        rot,
+        scale(body, 1.22),
+        0.74 + pick * 0.12,
+        1.0,
+        0.85,
+      );
     }
   }
   // Sparse rubble on the slabs. The original scatters debris across its floors,
@@ -607,8 +631,18 @@ const bakeGround = () => {
       const body = step(DEBRIS, 0.3 + Math.floor(hash2(gx, gy, 1313) * 4) * 0.18);
       const cx = u * TILE_PX;
       const cy = v * TILE_PX;
-      stampEllipse(buf, cx + size * 0.2, cy + size * 0.28, size, size * 0.7, rot,
-        [20, 24, 22], 0.42, 1.8, 0.28);
+      stampEllipse(
+        buf,
+        cx + size * 0.2,
+        cy + size * 0.28,
+        size,
+        size * 0.7,
+        rot,
+        [20, 24, 22],
+        0.42,
+        1.8,
+        0.28,
+      );
       stampEllipse(buf, cx, cy, size, size * 0.74, rot, body, 0.56 + pick * 0.1, 1.0);
     }
   }
@@ -797,7 +831,7 @@ const bakeStructure = (kind, mask, lower, drop, ruin = 0) => {
     const rx = (run / T) * 7 + (row % 2 === 0 ? 0 : 0.5);
     const col = Math.floor(rx);
     const fx = rx - col;
-    const grain = fbm(run / T * 8, cy * 2, 2, 733);
+    const grain = fbm((run / T) * 8, cy * 2, 2, 733);
     const joint = fy < 0.14 || fx < 0.06 || fx > 0.94;
     const base = joint
       ? mix(mortar, step(sidePal, grain * 0.4), 0.2)
@@ -1041,7 +1075,7 @@ const bakeBush = (variant) => {
       const x = px + 0.5;
       const y = py + 0.5;
       // Scalloped clump edges give leaf-scale detail on the silhouette.
-      const scallop = 1 + (fbm(x / size * 11, y / size * 11, 2, seed + 11) - 0.5) * 0.22;
+      const scallop = 1 + (fbm((x / size) * 11, (y / size) * 11, 2, seed + 11) - 0.5) * 0.22;
       let best = -1;
       let bestClump = null;
       for (const clump of clumps) {
@@ -1160,7 +1194,8 @@ const bakeBoulder = (variant) => {
         const ax = (x - candidate.cx) / candidate.r;
         const ay = (y - candidate.cy) / (candidate.r * candidate.squash);
         const angle = Math.atan2(ay, ax);
-        const wobble = 1 + Math.sin(angle * 5 + variant) * 0.06 + Math.sin(angle * 3 - variant) * 0.05;
+        const wobble =
+          1 + Math.sin(angle * 5 + variant) * 0.06 + Math.sin(angle * 3 - variant) * 0.05;
         const cover = wobble - Math.hypot(ax, ay);
         if (cover > best) {
           best = cover;

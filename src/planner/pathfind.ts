@@ -1,6 +1,6 @@
 /** Deterministic eight-direction A* used by the Phase 9 order planner. */
 
-import { MOVE_DOUBLE_COST_TICKS, MOVE_SINGLE_COST_TICKS } from "../engine/constants";
+import { ORIGINAL_RULES, type Ruleset } from "../engine/ruleset";
 import { canTraverse } from "../engine/traversal";
 import type { Arena, Posture, TileCoord } from "../engine/types";
 
@@ -60,11 +60,15 @@ export const reachableTiles = (
 const chebyshev = (from: TileCoord, to: TileCoord): number =>
   Math.max(Math.abs(from.x - to.x), Math.abs(from.y - to.y));
 
-const heuristic = (from: TileCoord, to: TileCoord): number => {
+const heuristic = (
+  from: TileCoord,
+  to: TileCoord,
+  { singleTicks, doubleTicks }: Ruleset["movement"],
+): number => {
   const distance = chebyshev(from, to);
-  return (
-    Math.floor(distance / 2) * MOVE_DOUBLE_COST_TICKS + (distance % 2) * MOVE_SINGLE_COST_TICKS
-  );
+  // Under rules where two single steps beat a double, singles set the lower bound.
+  const pair = Math.min(doubleTicks, 2 * singleTicks);
+  return Math.floor(distance / 2) * pair + (distance % 2) * singleTicks;
 };
 
 interface PathEdge {
@@ -82,6 +86,7 @@ const candidateMoves = (
   arena: Arena,
   from: TileCoord,
   posture: Posture,
+  movement: Ruleset["movement"],
 ): readonly CandidateMove[] => {
   const moves: CandidateMove[] = [];
   for (const direction of DIRECTIONS) {
@@ -94,7 +99,7 @@ const candidateMoves = (
     ) {
       continue;
     }
-    moves.push({ destination: first, steps: [first], cost: MOVE_SINGLE_COST_TICKS });
+    moves.push({ destination: first, steps: [first], cost: movement.singleTicks });
     if (firstTile.terrain !== "open") continue;
     for (const secondDirection of DIRECTIONS) {
       const second = { x: first.x + secondDirection.x, y: first.y + secondDirection.y };
@@ -110,7 +115,7 @@ const candidateMoves = (
       moves.push({
         destination: second,
         steps: [first, second],
-        cost: MOVE_DOUBLE_COST_TICKS,
+        cost: movement.doubleTicks,
       });
     }
   }
@@ -131,6 +136,7 @@ export const findPath = (
   start: TileCoord,
   goal: TileCoord,
   posture: Posture,
+  { movement }: Ruleset = ORIGINAL_RULES,
 ): PathResult => {
   if (!isInBounds(arena, goal)) return { kind: "error", reason: "out-of-bounds" };
   const goalTile = tileAt(arena, goal);
@@ -156,7 +162,8 @@ export const findPath = (
     let currentScore = Number.POSITIVE_INFINITY;
     let currentDeviation = Number.POSITIVE_INFINITY;
     for (const [key, candidate] of open) {
-      const score = (costs.get(key) ?? Number.POSITIVE_INFINITY) + heuristic(candidate.coord, goal);
+      const score =
+        (costs.get(key) ?? Number.POSITIVE_INFINITY) + heuristic(candidate.coord, goal, movement);
       const deviation = deviations.get(key) ?? Number.POSITIVE_INFINITY;
       if (
         score < currentScore ||
@@ -189,7 +196,7 @@ export const findPath = (
 
     open.delete(currentKey);
     closed.add(currentKey);
-    for (const move of candidateMoves(arena, current, posture)) {
+    for (const move of candidateMoves(arena, current, posture, movement)) {
       const nextCost = (costs.get(currentKey) ?? 0) + move.cost;
       const nextDeviation =
         (deviations.get(currentKey) ?? 0) +

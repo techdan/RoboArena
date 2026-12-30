@@ -84,7 +84,9 @@ them.
 
 - Read `CLAUDE.md`, `../CLAUDE.md` rules, `tasks/lessons.md` and this file first.
 - Work only in your own worktree and branch. Commit in small steps, staging
-  explicit paths. Never push, merge, deploy, or edit the main folder.
+  explicit paths. Never push, deploy, or edit the main folder.
+  Never merge into `ship-v1` or `main`. Merging `ship-v1` into your own branch is
+  fine, and expected when the coordinating session says it holds something you need.
 - New styles go in a CSS file of your own, imported the way `planner-bar.css` is.
 - Start a bug fix with a failing test. Run tests, typecheck, lint, format and a
   production build before you report. Say what you did not run.
