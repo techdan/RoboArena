@@ -3,12 +3,16 @@ import { createHomeAreas } from "../../engine/arena";
 import type { Arena, Terrain } from "../../engine/types";
 import { loadArena } from "../arenas";
 import {
+  blockComponents,
   cornerAtTile,
   homeRects,
+  isStreet,
   outsideCorners,
+  runDirection,
   showsSouthFace,
   terrainCounts,
   tileNoise,
+  terrainLinks,
 } from "./arenaSchematic";
 
 const CHAR: Readonly<Record<string, Terrain>> = {
@@ -100,5 +104,74 @@ describe("decoration and summaries", () => {
     expect(counts.bushes).toBeGreaterThan(0);
     const total = counts.walls + counts.lowWalls + counts.bushes + counts.rough + counts.crevices;
     expect(total).toBeLessThanOrEqual(24 * 24);
+  });
+});
+
+describe("runDirection", () => {
+  it("follows the longer axis of a block's neighbours", () => {
+    const arena = arenaFrom([".L..", ".LLL", ".L.."]);
+    expect(runDirection(arena, 2, 1)).toBe("horizontal");
+    expect(runDirection(arena, 1, 0)).toBe("vertical");
+    // A T-junction follows its longer arm.
+    expect(runDirection(arena, 1, 1)).toBe("vertical");
+  });
+
+  it("calls a lone block single and ignores other block groups", () => {
+    const arena = arenaFrom(["...", "WL.", "..."]);
+    expect(runDirection(arena, 1, 1)).toBe("single");
+    expect(runDirection(arena, 1, 0)).toBe("single");
+  });
+});
+
+describe("blockComponents", () => {
+  it("numbers each connected building once, in reading order", () => {
+    const arena = arenaFrom(["WW.W", "...W", "W..."]);
+    const { ids, count } = blockComponents(arena, "wall");
+    expect(count).toBe(3);
+    expect(ids[0]).toEqual([0, 0, -1, 1]);
+    expect(ids[1]).toEqual([-1, -1, -1, 1]);
+    expect(ids[2]).toEqual([2, -1, -1, -1]);
+  });
+
+  it("joins outer walls with walls but not with low walls", () => {
+    const arena = arenaFrom(["OWL"]);
+    expect(blockComponents(arena, "wall").ids[0]).toEqual([0, 0, -1]);
+    expect(blockComponents(arena, "low-wall").ids[0]).toEqual([-1, -1, 0]);
+  });
+});
+
+describe("terrainLinks", () => {
+  it("links a tile to orthogonal neighbours of the same terrain only", () => {
+    const arena = arenaFrom(["RR.", "RW.", ".R."]);
+    expect(terrainLinks(arena, 0, 0)).toEqual([false, true, true, false]);
+    expect(terrainLinks(arena, 1, 2)).toEqual([false, false, false, false]);
+  });
+
+  it("treats the map edge as no link", () => {
+    const arena = arenaFrom(["R"]);
+    expect(terrainLinks(arena, 0, 0)).toEqual([false, false, false, false]);
+  });
+});
+
+describe("isStreet", () => {
+  it("marks the open channel between two pavements as road", () => {
+    const arena = arenaFrom(["RRRR", "....", "....", "RRRR", "...."]);
+    expect(isStreet(arena, 1, 1)).toBe(true);
+    expect(isStreet(arena, 1, 2)).toBe(true);
+    expect(isStreet(arena, 1, 4)).toBe(false);
+  });
+
+  it("keeps yards lawn: a wall or bush between breaks the street", () => {
+    const arena = arenaFrom(["R.R", "W.B", "...", "R.R"]);
+    expect(isStreet(arena, 1, 2)).toBe(false);
+    expect(isStreet(arena, 0, 2)).toBe(false);
+  });
+
+  it("finds the streets on a real suburb map", async () => {
+    const arena = await loadArena("suburb-two");
+    let streets = 0;
+    for (let y = 0; y < arena.height; y += 1)
+      for (let x = 0; x < arena.width; x += 1) if (isStreet(arena, x, y)) streets += 1;
+    expect(streets).toBeGreaterThan(60);
   });
 });

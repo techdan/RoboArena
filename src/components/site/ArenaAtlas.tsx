@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import type { Arena } from "../../engine/types";
 import {
@@ -13,17 +12,41 @@ import {
 import { terrainCounts } from "../../lib/presentation/arenaSchematic";
 import { ArenaSchematic, type SchematicHome } from "./ArenaSchematic";
 
-// The original-tile Pixi view is optional, so it only loads when chosen.
-const PixiArena = dynamic(
-  () => import("../../renderer/PixiArena").then((module) => module.PixiArena),
-  { ssr: false, loading: () => <p className="site-fine">Loading classic tiles…</p> },
-);
-
 const OPEN_CORNERS: Readonly<Record<"NW" | "NE" | "SE" | "SW", SchematicHome>> = {
   NW: {},
   NE: {},
   SE: {},
   SW: {},
+};
+
+const LEGEND = [
+  { key: "wall", name: "Wall" },
+  { key: "low-wall", name: "Low wall" },
+  { key: "bush", name: "Bush" },
+  { key: "rough", name: "Rough ground" },
+  { key: "crevice", name: "Crevice" },
+  { key: "home", name: "Home corner" },
+] as const;
+
+/** What each terrain looks like in a town's map art, when it is not the plain name. */
+const TOWN_LEGEND: Readonly<
+  Record<Arena["type"], Partial<Record<(typeof LEGEND)[number]["key"], string>>>
+> = {
+  rubble: {},
+  suburbs: {
+    wall: "houses",
+    "low-wall": "fences",
+    bush: "hedges, trees",
+    rough: "pavement",
+    crevice: "pools",
+  },
+  computer: {
+    wall: "chips",
+    "low-wall": "resistors",
+    bush: "components",
+    rough: "traces",
+    crevice: "board slots",
+  },
 };
 
 const shortName = (name: string): string => name.replace(/^(Rubble|Suburb|Computer) /, "");
@@ -32,7 +55,6 @@ const shortName = (name: string): string => name.replace(/^(Rubble|Suburb|Comput
 export function ArenaAtlas({ initial = "rubble-two" }: { readonly initial?: ArenaName }) {
   const [arenas, setArenas] = useState<ReadonlyMap<ArenaName, Arena>>(new Map());
   const [selected, setSelected] = useState<ArenaName>(initial);
-  const [view, setView] = useState<"illustrated" | "classic">("illustrated");
 
   useEffect(() => {
     let cancelled = false;
@@ -105,37 +127,15 @@ export function ArenaAtlas({ initial = "rubble-two" }: { readonly initial?: Aren
         <h1 id="atlas-detail-title" className="site-display site-atlas-title">
           {entry.name}
         </h1>
-        <div className="site-tabs site-atlas-view" role="group" aria-label="Map view">
-          <button
-            type="button"
-            className="site-tab"
-            aria-pressed={view === "illustrated"}
-            onClick={() => setView("illustrated")}
-          >
-            Illustrated
-          </button>
-          <button
-            type="button"
-            className="site-tab"
-            aria-pressed={view === "classic"}
-            onClick={() => setView("classic")}
-          >
-            Classic tiles
-          </button>
-        </div>
         <div className="site-atlas-art">
           {arena === undefined ? (
             <div className="site-schematic site-schematic-placeholder" aria-hidden="true" />
-          ) : view === "illustrated" ? (
+          ) : (
             <ArenaSchematic
               arena={arena}
               homes={OPEN_CORNERS}
               label={`${entry.name} map with its four home corners`}
             />
-          ) : (
-            <div className="site-atlas-classic">
-              <PixiArena arena={arena} />
-            </div>
           )}
         </div>
         <dl className="site-stats" data-columns="5">
@@ -160,13 +160,15 @@ export function ArenaAtlas({ initial = "rubble-two" }: { readonly initial?: Aren
             <dd>{counts?.crevices ?? "–"}</dd>
           </div>
         </dl>
-        <ul className="site-legend" aria-label="Map key">
-          <li data-key="wall">Wall</li>
-          <li data-key="low-wall">Low wall</li>
-          <li data-key="bush">Bush</li>
-          <li data-key="rough">Rough ground</li>
-          <li data-key="crevice">Crevice</li>
-          <li data-key="home">Home corner</li>
+        <ul className="site-legend" data-town={entry.town} aria-label="Map key">
+          {LEGEND.map(({ key, name }) => (
+            <li key={key} data-key={key}>
+              {name}
+              {key === "home" || TOWN_LEGEND[entry.town][key] === undefined
+                ? null
+                : ` (${TOWN_LEGEND[entry.town][key]})`}
+            </li>
+          ))}
         </ul>
         <p className="site-fine">
           Decoded row by row from the original {provenance.source} (map {provenance.mapId}, SHA-256{" "}

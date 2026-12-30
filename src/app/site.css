@@ -2004,10 +2004,6 @@
   font-size: clamp(44px, 4.5vw, 60px);
 }
 
-.site-atlas-view {
-  width: min(320px, 100%);
-}
-
 .site-atlas-art {
   display: grid;
   min-height: 200px;
@@ -2016,13 +2012,6 @@
 
 .site-atlas-art .site-schematic {
   max-height: min(56vh, 460px);
-}
-
-.site-atlas-classic {
-  max-width: 100%;
-  max-height: min(56vh, 460px);
-  overflow: auto;
-  border-radius: 10px;
 }
 
 .site-stats[data-columns="5"] {
@@ -2076,6 +2065,42 @@
 }
 .site-legend [data-key="home"]::before {
   border: 1px dashed rgb(255 255 255 / 60%);
+}
+
+/* Swatches follow the town's map art (ArenaSchematic TOWNS). */
+.site-legend[data-town="suburbs"] [data-key="wall"]::before {
+  background: linear-gradient(180deg, #9a5540 60%, #d8ccb2 60%);
+}
+.site-legend[data-town="suburbs"] [data-key="low-wall"]::before {
+  background: linear-gradient(180deg, transparent 40%, #f1ece0 40% 60%, transparent 60%), #4d7a3c;
+}
+.site-legend[data-town="suburbs"] [data-key="bush"]::before {
+  background: #2f5f2c;
+}
+.site-legend[data-town="suburbs"] [data-key="rough"]::before {
+  background: #b3ad9f;
+}
+.site-legend[data-town="suburbs"] [data-key="crevice"]::before {
+  border: 2px solid #e6dfcf;
+  background: #3d9fd0;
+}
+.site-legend[data-town="computer"] [data-key="wall"]::before {
+  border: 1px dashed #b9bdc4;
+  background: #24282e;
+}
+.site-legend[data-town="computer"] [data-key="low-wall"]::before {
+  background: linear-gradient(90deg, #c9b089 35%, #c23b2b 35% 50%, #c9b089 50%);
+}
+.site-legend[data-town="computer"] [data-key="bush"]::before {
+  border-radius: 2px;
+  background: linear-gradient(90deg, #c9ccd1 22%, #2a2c30 22% 78%, #c9ccd1 78%);
+}
+.site-legend[data-town="computer"] [data-key="rough"]::before {
+  background: linear-gradient(180deg, transparent 40%, #c58d3f 40% 60%, transparent 60%), #0f3d2e;
+}
+.site-legend[data-town="computer"] [data-key="crevice"]::before {
+  border: 1px solid #c58d3f;
+  background: #05080a;
 }
 
 /* ── Dev and demo pages ─────────────────────────────────────────────────── */
