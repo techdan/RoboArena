@@ -139,7 +139,7 @@ const lowestFreeHomeSlot = (players: readonly PlayerRecord[], exceptId?: string)
     players.filter((player) => player.id !== exceptId).map((player) => player.homeSlot),
   );
   const free = HOME_SLOTS.find((slot) => !taken.has(slot));
-  if (free === undefined) throw new RoomError("ROOM_FULL", "Every Home corner is occupied.");
+  if (free === undefined) throw new RoomError("ROOM_FULL", "Every home corner is taken.");
   return free;
 };
 
@@ -342,6 +342,14 @@ export class RoomService {
     });
   }
 
+  /** How many devices hold this seat. */
+  seatDevices(code: string, playerId: string): number {
+    const player = this.#requireRoom(code).players.find((candidate) => candidate.id === playerId);
+    if (player === undefined)
+      throw new RoomError("UNAUTHORIZED", "That participant does not own a seat.");
+    return seatTokenHashes(player).length;
+  }
+
   async signOutOtherDevices(code: string, token: string): Promise<RoomAccess> {
     return this.#withLock(code, () => {
       const room = this.#requireRoom(code);
@@ -454,7 +462,10 @@ export class RoomService {
       const player = this.#authenticate(room, token);
       this.#assertHost(room, player);
       if (room.players.length < 2 || room.players.some((participant) => !participant.ready)) {
-        throw new RoomError("NOT_READY", "At least two players must all be ready.");
+        throw new RoomError(
+          "NOT_READY",
+          "A match needs at least two teams, and every seated team has to be ready.",
+        );
       }
       room.players.forEach((participant, index) => {
         participant.side = (index + 1) as 1 | 2 | 3 | 4;
@@ -688,9 +699,9 @@ export class RoomService {
     participantToken?: string,
   ): RoomAccess {
     if (room.phase !== "setup")
-      throw new RoomError("ROOM_STARTED", "This match has already started.");
+      throw new RoomError("ROOM_STARTED", "New teams can join only before the start.");
     if (room.players.length >= 4)
-      throw new RoomError("ROOM_FULL", "This room already has four players.");
+      throw new RoomError("ROOM_FULL", "All four seats in this room are taken.");
     this.#assertUniqueIdentity(room, name, color);
     const token = participantToken ?? randomBytes(32).toString("base64url");
     const player: PlayerRecord = {
@@ -769,7 +780,8 @@ export class RoomService {
 
   #requireSetupRoom(code: string): RoomRecord {
     const room = this.#requireRoom(code);
-    if (room.phase !== "setup") throw new RoomError("ROOM_STARTED", "Room setup is frozen.");
+    if (room.phase !== "setup")
+      throw new RoomError("ROOM_STARTED", "The room can no longer be changed.");
     return room;
   }
 

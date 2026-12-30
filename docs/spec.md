@@ -729,6 +729,23 @@ post-main-game Stealth phase, not a Phase 4 requirement.
 
 At end of each turn, for every team, record tiles where they last saw any enemy that's no longer visible. Renderer draws X glyphs on those tiles during the next Edit phase. ✅
 
+A marker goes when the enemy is in view again, or when the team has its tile in
+view at the end of a turn. What a death does to it depends on the rules
+revision:
+
+- **Revision 6 (RoboArena rules)**: a marker depends only on what that team saw.
+  An enemy that left sight alive and then died unseen keeps its marker, exactly
+  as if it had lived. An enemy whose armor ran out while the team had it in
+  sight gets none, and loses any marker from an earlier turn. This is RoboArena's
+  own rule, not a finding about the original.
+- **Revision 5 and earlier**: an enemy that died gets no new marker, seen or
+  not, so a missing X can give away a kill nobody on the team saw. A marker from
+  an earlier turn stays even when the team then sees that enemy destroyed.
+
+The server sends each player a movie that ends with the last thing that player
+was shown, or at turn length if that is later. The stored turn keeps its real
+end. Otherwise a longer movie would give away a late death out of sight.
+
 ---
 
 ## 8. Timeline & tick model
@@ -954,7 +971,8 @@ projectile until its impact tick.
 ### Rules revision 6: RoboArena's own balance
 
 Rules revision 6 (`TUNED_RULES_REVISION`) plays exactly like revision 5 except
-for two numbers. They are **not** the original's. The project owner chose tuned
+for two numbers and what a death does to a last-known-X marker (§7). None of the
+three is the original's. The project owner chose tuned
 rules as the default, with the original's numbers (revision 5) kept as
 "Classic".
 
@@ -964,8 +982,8 @@ rules as the default, with the original's numbers (revision 5) kept as
 | Missile robot armor | 100                     | 120        |
 
 The Rifle is also the Missile robot's second gun, so it gains there too. The
-evidence is in `docs/balance/tuned-rules.md`. A test compares the two rulesets
-and fails if anything else differs.
+evidence is in `docs/balance/tuned-rules.md`. A test compares the numbers of the
+two rulesets and fails if anything else differs.
 
 A match keeps the revision it was created with, and `rulesFor(config)` looks up
 its rules (`src/engine/tunedRules.ts`). After release these numbers never change

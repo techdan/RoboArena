@@ -1,5 +1,6 @@
 /** Test-only: one hand-built shot, rolled at the score the planner would show. */
 
+import { ORIGINAL_RULES } from "../../../engine/ruleset";
 import { makeMatch, makeOpenArena, makeRobot } from "../../../engine/__fixtures__/match";
 import type { Arena, Posture, Terrain, TileCoord, WeaponId } from "../../../engine/types";
 import { previewAim } from "../../../planner/firingHelpers";
@@ -55,16 +56,19 @@ export const shotStory = (setup: ShotSetup = {}): TurnStory => {
     teamOneRobots: [shooter],
     teamTwoRobots: [makeRobot("foe-r2", "team-2", "auto", enemyAt, { posture })],
   });
-  const score = previewAim({
-    arena,
-    shooter,
-    target: aimedAt,
-    weapon,
-    authorizedContacts: [],
-    assumedPostures: [posture],
-    fireMode,
-    ...(setup.maxDistance === undefined ? {} : { maxDistance: setup.maxDistance }),
-  }).estimates[0]?.score;
+  const score = previewAim(
+    {
+      arena,
+      shooter,
+      target: aimedAt,
+      weapon,
+      authorizedContacts: [],
+      assumedPostures: [posture],
+      fireMode,
+      ...(setup.maxDistance === undefined ? {} : { maxDistance: setup.maxDistance }),
+    },
+    ORIGINAL_RULES,
+  ).estimates[0]?.score;
   const explosive = weapon === "missile-launcher" || weapon === "grenade-launcher";
   const reason = setup.reason ?? "hit-roll";
   const landedAt = setup.landedAt ?? aimedAt;

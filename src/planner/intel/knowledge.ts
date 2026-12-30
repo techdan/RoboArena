@@ -188,3 +188,30 @@ export const ticksSinceSeen = (
   const wholeTurns = Math.max(0, match.turnNumber - 1 - lastSeen.turn);
   return wholeTurns * turnTicks + Math.max(0, turnTicks - (lastSeen.tick ?? 0));
 };
+
+/** An X on the board: an enemy was last seen here and is out of sight now. */
+export interface LastSeenMark {
+  readonly at: TileCoord;
+  readonly label: string;
+}
+
+/**
+ * Where to draw the X marks, one to a tile, dated by the latest sighting there.
+ *
+ * They follow what this player's device remembers, never the server's own
+ * markers: those go missing when an enemy dies out of sight.
+ */
+export const lastSeenMarks = (enemies: readonly KnownEnemy[]): readonly LastSeenMark[] => {
+  const turnAt = new Map<string, { readonly at: TileCoord; readonly turn: number | null }>();
+  for (const { certainty, at, lastSeen } of enemies) {
+    if (certainty === "seen") continue;
+    const turn = lastSeen.kind === "earlier" ? lastSeen.turn : null;
+    const key = `${at.x},${at.y}`;
+    const other = turnAt.get(key);
+    if (other === undefined || (turn ?? 0) > (other.turn ?? 0)) turnAt.set(key, { at, turn });
+  }
+  return [...turnAt.values()].map(({ at, turn }) => ({
+    at,
+    label: turn === null ? "Last seen" : `Last seen turn ${turn}`,
+  }));
+};

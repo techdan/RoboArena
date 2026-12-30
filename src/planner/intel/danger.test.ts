@@ -68,13 +68,13 @@ describe("what an enemy in sight can fire on", () => {
             authorizedContacts: [],
             assumedPostures: [posture],
           } as const;
-          const aimed = previewAim(base);
+          const aimed = previewAim(base, ORIGINAL_RULES);
           expect(now!.status).toBe(aimed.status);
           if (now?.status !== "eligible") continue;
           const chances = [
             aimed,
             ...Array.from({ length: 18 }, (_, distance) =>
-              previewAim({ ...base, fireMode: "scan", maxDistance: distance + 1 }),
+              previewAim({ ...base, fireMode: "scan", maxDistance: distance + 1 }, ORIGINAL_RULES),
             ),
           ].flatMap((preview) => preview.estimates.map((estimate) => estimate.threshold));
           expect(now.threshold).toBe(Math.max(...chances));

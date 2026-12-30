@@ -32,6 +32,12 @@ service implements them and the defaults chosen where they were silent.
   mistyped, and playing one long match from a desk and an iPad is normal.
 - Ten wrong codes within ten minutes pause redeeming for that room. Every
   failure gives the same answer, so a guess learns nothing.
+- When a code is used, the server sends it back, unasked, to the seat's other
+  open pages: an ordinary `SeatCode` message with request id `broadcast`. The
+  window showing that code closes and the page says so. Pages opened before
+  this existed accept the message and ignore it; a new field or a new message
+  kind would be refused by their strict parser. A page that is offline at that
+  moment is not told, and its window stays until the code runs out.
 
 ## Rematch
 
@@ -98,3 +104,11 @@ would have reached the 30 s CPU limit at about turn 25.
   room service back after deploying it.
 - A snapshot's `revision` covers this player's own draft, lock and status only.
   Adding shared facts to it would reset an open planner whenever others act.
+- Screens around the match use one set of buttons: `.site-button` with
+  `data-variant` and `data-size` (`lg`, `chip`, `icon`). Text is at least 12px
+  and every target at least 44px. Do not add a button class for one screen.
+- A page without a seat greets the room with `NO_SEAT_TOKEN` only to learn
+  whether the room exists. Its UNAUTHORIZED answer means "yes" and must never
+  make the page forget a seat.
+- Name an absent team only where the player confirms what happens to it, never
+  in a headline or a prompt.

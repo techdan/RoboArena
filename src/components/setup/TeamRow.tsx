@@ -29,9 +29,7 @@ export function TeamRow({
   const corner =
     player.homeSlot === undefined
       ? "No corner yet"
-      : player.side === undefined
-        ? `Home ${HOME_CORNER_LABELS[player.homeSlot]}`
-        : `Home ${HOME_CORNER_LABELS[player.homeSlot]} · Side ${player.side}`;
+      : `${HOME_CORNER_LABELS[player.homeSlot]} corner`;
   return (
     <li className="site-seat" data-team={player.color} data-self={isSelf ? "true" : "false"}>
       <div className="site-seat-name">
@@ -63,16 +61,22 @@ export function TeamRow({
             {isSelf && onEdit !== undefined ? (
               <button
                 type="button"
-                className="site-seat-edit"
+                className="site-button"
+                data-variant="ghost"
                 onClick={onEdit}
                 disabled={player.ready}
-                title={player.ready ? "Click Ready to make changes" : undefined}
+                title={player.ready ? "Press Ready below to make changes" : undefined}
               >
-                <Pencil size={12} aria-hidden="true" /> Edit
+                <Pencil size={14} aria-hidden="true" /> Edit
               </button>
             ) : onRemove !== undefined ? (
-              <button type="button" className="site-seat-edit" onClick={() => setConfirming(true)}>
-                <UserMinus size={12} aria-hidden="true" /> Remove…
+              <button
+                type="button"
+                className="site-button"
+                data-variant="ghost"
+                onClick={() => setConfirming(true)}
+              >
+                <UserMinus size={14} aria-hidden="true" /> Remove…
               </button>
             ) : null}
           </div>
@@ -83,8 +87,8 @@ export function TeamRow({
                 Ready
               </span>
             ) : (
-              <span className="site-pill" data-tone="rail">
-                Not ready
+              <span className="site-pill" data-tone="muted">
+                Setting up
               </span>
             )}
           </div>
@@ -99,7 +103,7 @@ export function OpenSeat({ code, first }: { readonly code: string; readonly firs
   return (
     <li className="site-seat" data-open="true">
       <strong>Open seat</strong>
-      <span>{first ? `Share code ${code}` : "Optional · 2–4 teams"}</span>
+      <span>{first ? `Share code ${code}` : "Anyone can still join"}</span>
     </li>
   );
 }

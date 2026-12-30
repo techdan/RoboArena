@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Crosshair,
+  Eye,
   Flame,
   Footprints,
   LayoutGrid,
@@ -14,6 +15,8 @@ import {
   PersonStanding,
   Radar,
   ScanEye,
+  SquareMousePointer,
+  TriangleAlert,
   Users,
   X,
   Zap,
@@ -32,6 +35,7 @@ const TABS: readonly { readonly id: HelpTab; readonly label: string; readonly ic
     { id: "robots", label: "Robots", icon: Bot },
     { id: "terrain", label: "Terrain", icon: Map },
     { id: "actions", label: "Actions", icon: Footprints },
+    { id: "views", label: "Views", icon: Eye },
     { id: "formations", label: "Formations", icon: Users },
   ];
 
@@ -46,6 +50,13 @@ const TOPIC_ICONS: Readonly<Partial<Record<HelpTopicId, LucideIcon>>> = {
   "action:self-destruct": Flame,
   "action:timeline": Clock,
   "action:lock-orders": Lock,
+  "view:danger": TriangleAlert,
+  "view:coverage": Radar,
+  "view:sight": Eye,
+  "view:tile-details": SquareMousePointer,
+  "view:destroy-chance": Crosshair,
+  "view:blast-warnings": Bomb,
+  "view:last-seen": X,
 };
 
 /** Terrain rows show the tile as it looks in the arena (scripts/capture-terrain-tiles.mjs). */

@@ -26,20 +26,21 @@ import {
   ORDERS_LOCKED_NOTICE,
   OUTDATED_NOTICE,
   RECONNECTED_NOTICE,
+  SEAT_OPENED_NOTICE,
   requestNotice,
   seatProblem,
   showsOldState,
-  type MatchNotice,
   type RoomAction,
   type SeatProblem,
 } from "../../lib/presentation/matchNotices";
+import { usedSeatCode } from "../../lib/net/seatLink";
 import { loadArchivedTurn, saveArchivedTurn } from "../../lib/replays/turnArchive";
 import { clearPlannerDraft } from "../../planner/draft";
 import { playMatchSound } from "../sound/matchSounds";
+import { useNotice } from "./useNotice";
 
 /** A dropped connection usually returns within this time; do not alarm anyone before. */
 const QUIET_RECONNECT_MS = 2_500;
-const GOOD_NOTICE_MS = 3_500;
 const PLAYBACK_SAVE_DELAY_MS = 400;
 
 /** A request about this match; the hook fills in the room, the seat and the match. */
@@ -99,7 +100,9 @@ export function useMatchRoom(matchId: string) {
   const [state, setState] = useState<MatchRoomState>({ kind: "checking" });
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
-  const [notice, setNotice] = useState<MatchNotice | null>(null);
+  const [notice, setNotice] = useNotice();
+  /** The seat code another device last used, so the window showing it can close. */
+  const [usedCode, setUsedCode] = useState<string>();
   const [lost, setLost] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveAcknowledgement, setSaveAcknowledgement] = useState<{
@@ -110,18 +113,21 @@ export function useMatchRoom(matchId: string) {
   const seatRef = useRef<{ readonly code: string; readonly token: string } | null>(null);
   const openRef = useRef<Extract<MatchRoomState, { kind: "open" }> | null>(null);
 
-  const deny = useCallback((problem: SeatProblem) => {
-    const seat = seatRef.current;
-    if (seat !== null && problem !== "not-started" && problem !== "other-match") {
-      forgetRoom(seat.code);
-    }
-    seatRef.current = null;
-    openRef.current = null;
-    connectionRef.current?.close();
-    setNotice(null);
-    setLost(false);
-    setState({ kind: "denied", problem });
-  }, []);
+  const deny = useCallback(
+    (problem: SeatProblem) => {
+      const seat = seatRef.current;
+      if (seat !== null && problem !== "not-started" && problem !== "other-match") {
+        forgetRoom(seat.code);
+      }
+      seatRef.current = null;
+      openRef.current = null;
+      connectionRef.current?.close();
+      setNotice(null);
+      setLost(false);
+      setState({ kind: "denied", problem });
+    },
+    [setNotice],
+  );
 
   const show = useCallback(
     (snapshot: MatchSnapshotMessage, pushed: boolean, action?: RoomAction) => {
@@ -161,7 +167,7 @@ export function useMatchRoom(matchId: string) {
       }
       if (movie !== null && movie !== previous?.movie) void saveArchivedTurn(matchId, movie);
     },
-    [deny, matchId],
+    [deny, matchId, setNotice],
   );
 
   /** Add this seat to a request and send it. */
@@ -191,7 +197,7 @@ export function useMatchRoom(matchId: string) {
       if (problem === undefined) setNotice(requestNotice(caught));
       else deny(problem);
     }
-  }, [ask, deny, show]);
+  }, [ask, deny, setNotice, show]);
 
   const fail = useCallback(
     (caught: unknown, action: RoomAction) => {
@@ -203,7 +209,7 @@ export function useMatchRoom(matchId: string) {
       setNotice(requestNotice(caught, action));
       if (showsOldState(caught)) void refresh();
     },
-    [deny, refresh],
+    [deny, refresh, setNotice],
   );
 
   /** Send a change and show its result. Resolves to undefined after a failure. */
@@ -225,7 +231,7 @@ export function useMatchRoom(matchId: string) {
         setBusy(false);
       }
     },
-    [ask, fail, show],
+    [ask, fail, setNotice, show],
   );
 
   useEffect(() => {
@@ -242,7 +248,11 @@ export function useMatchRoom(matchId: string) {
     const connection = new RoomConnection({ url: roomServerUrl({ code }) });
     connectionRef.current = connection;
     connection.subscribe((message) => {
-      if (message.kind === "MatchSnapshot") show(message, true);
+      const used = usedSeatCode(message);
+      if (used !== undefined) {
+        setUsedCode(used);
+        setNotice(SEAT_OPENED_NOTICE);
+      } else if (message.kind === "MatchSnapshot") show(message, true);
       else if (message.kind === "ProtocolError") {
         fail(new RoomRequestError(message.code, message.message, message.supportId), "other");
       }
@@ -263,7 +273,7 @@ export function useMatchRoom(matchId: string) {
       connection.close();
       if (connectionRef.current === connection) connectionRef.current = null;
     };
-  }, [fail, matchId, show]);
+  }, [fail, matchId, setNotice, show]);
 
   // Say nothing about a brief drop; say when a longer one is over.
   useEffect(() => {
@@ -276,13 +286,7 @@ export function useMatchRoom(matchId: string) {
       setNotice(RECONNECTED_NOTICE);
     }
     return undefined;
-  }, [lost, status]);
-
-  useEffect(() => {
-    if (notice?.tone !== "good") return;
-    const timer = window.setTimeout(() => setNotice(null), GOOD_NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [lost, setNotice, status]);
 
   // The server sends each movie once per connection. Fetch one this page still lacks.
   const nextTurn = state.kind === "open" ? state.snapshot.unseenTurnNumbers?.[0] : undefined;
@@ -377,7 +381,7 @@ export function useMatchRoom(matchId: string) {
       },
       dismissNotice: () => setNotice(null),
     }),
-    [ask, change, fail, matchId, refresh],
+    [ask, change, fail, matchId, refresh, setNotice],
   );
 
   const shownNotice =
@@ -386,7 +390,7 @@ export function useMatchRoom(matchId: string) {
       : lost && state.kind === "open"
         ? connectionLostNotice(typeof navigator === "undefined" || navigator.onLine)
         : notice;
-  return { state, roomCode, busy, notice: shownNotice, saveAcknowledgement, actions };
+  return { state, roomCode, busy, notice: shownNotice, usedCode, saveAcknowledgement, actions };
 }
 
 export type MatchRoomActions = ReturnType<typeof useMatchRoom>["actions"];

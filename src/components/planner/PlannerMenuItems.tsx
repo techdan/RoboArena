@@ -4,6 +4,7 @@ import { CloudOff, GraduationCap, Save, ShieldCheck } from "lucide-react";
 import { FieldGuideButton } from "../help/HelpProvider";
 import { ResignControl } from "../match/ResignControl";
 import { GraphicsQualityControl } from "../GraphicsQualityControl";
+import { SoundControl } from "../sound/SoundControl";
 
 export interface PlannerMenuItemsProps {
   readonly roomCode: string;
@@ -28,6 +29,10 @@ export function PlannerMenuItems({
   return (
     <>
       {onReplayCoach === undefined ? null : <GraphicsQualityControl />}
+      <div className="sound-row">
+        <span>Sound</span>
+        <SoundControl />
+      </div>
       <FieldGuideButton />
       {onReplayCoach === undefined ? null : (
         <button type="button" className="planner-menu-item cursor-pointer" onClick={onReplayCoach}>

@@ -129,6 +129,8 @@ export interface FloorPatternOverlay {
   readonly cells: Uint8Array;
   readonly styles: readonly {
     readonly color: string;
+    /** The colour of the flat wash under the marks. */
+    readonly wash: string;
     readonly tint: number;
     readonly mark: "lines" | "cross" | "dots";
     readonly perTile: number;
@@ -159,6 +161,7 @@ const floorPatternMaterial = (overlay: FloorPatternOverlay) => {
       uSize: { value: new THREE.Vector2(width, height) },
       uMark: { value: new THREE.Vector2(markSize.line, markSize.dot) },
       uColor: { value: styles.map((style) => new THREE.Color(style.color)) },
+      uWash: { value: styles.map((style) => new THREE.Color(style.wash)) },
       uStyle: {
         value: styles.map(
           (style) =>
@@ -178,6 +181,7 @@ const floorPatternMaterial = (overlay: FloorPatternOverlay) => {
       uniform vec2 uSize;
       uniform vec2 uMark;
       uniform vec3 uColor[${styles.length}];
+      uniform vec3 uWash[${styles.length}];
       uniform vec4 uStyle[${styles.length}];
       varying vec2 vTile;
       // Share of a pixel covered by a mark, and its average once marks get too fine.
@@ -204,7 +208,11 @@ const floorPatternMaterial = (overlay: FloorPatternOverlay) => {
           marks = line(at.x + at.y, fineness.x + fineness.y);
           if (style.w > 0.5) marks = max(marks, line(at.x - at.y, fineness.x + fineness.y));
         }
-        gl_FragColor = vec4(uColor[id - 1], mix(style.x, max(style.x, style.z), marks));
+        // The mark laid over the wash, as one colour with one opacity.
+        float mark = marks * style.z;
+        float alpha = mark + style.x * (1.0 - mark);
+        vec3 color = uColor[id - 1] * mark + uWash[id - 1] * style.x * (1.0 - mark);
+        gl_FragColor = vec4(color / max(alpha, 0.0001), alpha);
       }`,
   });
   // The texture belongs to this material alone.

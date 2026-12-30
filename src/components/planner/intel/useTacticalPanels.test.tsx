@@ -69,12 +69,13 @@ const text = (node: ReactNode) =>
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
 const everything = (order: OrderInHand | null, match: MatchState) => {
-  const { viewToggles, legend, side, orderFacts, notesFor, layers } = panels(order, match);
+  const { viewToggles, legend, side, orderFacts, notesFor, layers, marks } = panels(order, match);
   return {
     parts: [viewToggles, legend, side, orderFacts, notesFor("team-1-r1"), notesFor("team-1-r2")]
       .map(html)
       .join("\n"),
     layers: layers.map(({ id, revision }) => `${id}:${revision}`),
+    marks,
   };
 };
 const rifle: OrderInHand = { kind: "aim", target: { x: 12, y: 7 }, weapon: "rifle", shots: 6 };
@@ -92,6 +93,12 @@ describe("tactical panels in the planner", () => {
     expect(panels({ ...rifle, target: { x: 14, y: 3 } }).orderFacts).toBeNull();
     expect(panels({ ...rifle, target: null }).orderFacts).toBeNull();
     expect(panels(null).orderFacts).toBeNull();
+  });
+
+  it("name the robot a blast would reach, and call the one on the aimed tile it", () => {
+    expect(text(panels(rifle).orderFacts)).toMatch(/to destroy it with 6 shots/);
+    const beside = text(panels(grenade({ x: 12, y: 8 })).orderFacts);
+    expect(beside).toMatch(/to destroy team-2 R\d with 1 shot/);
   });
 
   it("go by the numbers the match was created under", () => {
@@ -133,6 +140,19 @@ describe("tactical panels in the planner", () => {
     const { danger, coverage, sight } = loadIntelPreferences(null);
     expect([danger, coverage, sight]).toEqual([false, false, false]);
     expect(panels(null).legend).toBeNull();
+  });
+
+  it("say nothing of earlier sightings until the device's own record is read", () => {
+    // The server's marker goes missing when an enemy dies unseen, so even a
+    // glimpse of it before the record is there would give the death away.
+    const match = matchWith({ x: 1, y: 13 });
+    const marked = {
+      ...match,
+      turnNumber: 3,
+      lastKnownMarkers: new Map([["team-1", [{ enemyId: "team-2-r2", at: { x: 9, y: 3 } }]]]),
+    };
+    expect(everything(null, marked)).toEqual(everything(null, { ...match, turnNumber: 3 }));
+    expect(panels(null, marked).marks).toEqual([]);
   });
 
   it("do not change when a hidden enemy moves", () => {

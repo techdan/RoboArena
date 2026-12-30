@@ -4,9 +4,10 @@
  *
  * The original's numbers stay available as "Classic" (revision 5 and earlier).
  * Only numbers with clear evidence differ; `docs/balance/tuned-rules.md` gives it
- * for each one. A match keeps its revision for life, so changing a number here
- * after release needs a new revision, never an edit: matches under way and
- * stored replays would no longer verify.
+ * for each one. The marker rule is the one difference that is not a number.
+ * A match keeps its revision for life, so changing anything here after release
+ * needs a new revision, never an edit: matches under way and stored replays
+ * would no longer verify.
  */
 
 import { TUNED_RULES_REVISION } from "./constants";
@@ -28,6 +29,8 @@ export const TUNED_RULES: Ruleset = {
     // 100 in the original.
     missile: { ...robots.missile, armor: 120 },
   },
+  // Not balance: a missing X told a player about a kill nobody on the Team saw.
+  lastKnown: { deathsNeedWitness: true },
 };
 
 /** The rules a match was created under. */

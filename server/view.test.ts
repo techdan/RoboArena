@@ -194,6 +194,131 @@ describe("hidden enemies", () => {
   });
 });
 
+describe("an enemy that dies after leaving sight", () => {
+  /** A gap in row 1 is the only way through, and team-1 watches it. */
+  const arena = () => {
+    const walled = walledArena(14, 9);
+    return {
+      ...walled,
+      tiles: walled.tiles.map((row, y) =>
+        y === 1 ? row.map(() => ({ terrain: "open" as const })) : row,
+      ),
+    };
+  };
+  const runAway: TurnOrders = {
+    turnNumber: 1,
+    timelines: [
+      {
+        robotId: "runner",
+        segments: [
+          {
+            kind: "move",
+            posture: "upright",
+            path: [
+              { to: { x: 8, y: 1 }, via: { x: 7, y: 1 } },
+              { to: { x: 9, y: 3 }, via: { x: 9, y: 2 } },
+              { to: { x: 9, y: 5 }, via: { x: 9, y: 4 } },
+              { to: { x: 9, y: 6 } },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  /** What team-1 is sent for this turn and the next, with or without a hidden bomb. */
+  const watch = (detonatesAt: number | null) => {
+    const base = makeMatch({
+      arena: arena(),
+      teamOneRobots: [makeRobot("watcher", "team-1", "rifle", { x: 1, y: 1 })],
+      teamTwoRobots: [
+        makeRobot("runner", "team-2", "rifle", { x: 6, y: 1 }, { hp: 60 }),
+        // Keeps team-2 in the match, clear of the blast.
+        makeRobot("reserve", "team-2", "rifle", { x: 13, y: 3 }),
+      ],
+    });
+    const match = createAuthoritativeMatch(
+      {
+        ...base,
+        config: { ...base.config, formation: "standard", rulesRevision: 6 },
+        spottedEnemies: [
+          { teamId: "team-1", enemyIds: ["runner"] },
+          { teamId: "team-2", enemyIds: [] },
+        ],
+        armedBombs:
+          detonatesAt === null
+            ? []
+            : [
+                {
+                  id: "bomb",
+                  ownerId: "reserve",
+                  teamId: "team-2",
+                  at: { x: 9, y: 6 },
+                  detonatesAt,
+                },
+              ],
+      },
+      ["team-1", "team-2"],
+    );
+    lockAll(match, { "team-2": runAway });
+    const first = snapshotFor(match, "team-1");
+    acknowledgeTurn(match, "team-1", 1);
+    acknowledgeTurn(match, "team-2", 1);
+    lockAll(match);
+    return {
+      died: match.state.teams[1]!.robots[0]!.hp === 0,
+      first,
+      second: snapshotFor(match, "team-1"),
+    };
+  };
+
+  it.each([
+    ["in the middle of the turn", 600],
+    ["just before the turn ends", 895],
+  ])("changes nothing that team receives when it dies %s", (_when, detonatesAt) => {
+    const alive = watch(null);
+    const dead = watch(detonatesAt);
+    expect([alive.died, dead.died]).toEqual([false, true]);
+    // The team did lose sight of it, so there is a marker to give away.
+    expect(alive.first.match.lastKnownMarkers).toEqual([
+      { teamId: "team-1", markers: [expect.objectContaining({ enemyId: "runner" })] },
+    ]);
+    expect(dead.first).toEqual(alive.first);
+    expect(dead.second).toEqual(alive.second);
+  });
+
+  it("ends the movie as late as the last thing that team saw, and no later", () => {
+    const enemy = makeRobot("r2", "team-2", "rifle", { x: 3, y: 1 });
+    const state = makeMatch({
+      teamOneRobots: [makeRobot("r1", "team-1", "rifle", { x: 1, y: 1 }, { scanHeading: "E" })],
+      teamTwoRobots: [enemy, makeRobot("far", "team-2", "rifle", { x: 7, y: 7 })],
+    });
+    const endTickAfter = (damage: number) => {
+      const turn = record(
+        state,
+        [
+          {
+            tick: 895,
+            seq: 0,
+            kind: "damaged",
+            damageKind: "direct",
+            sourceId: "r1",
+            targetId: "r2",
+            shotIndex: 0,
+            score: 1,
+            damage,
+          },
+          // Something nobody on team-1 saw kept the turn running.
+          { tick: 1100, seq: 1, kind: "turn-end", turnNumber: 1 },
+        ],
+        ["team-1", "team-2"],
+      );
+      return projectTurnResult(turn, "team-1").events.at(-1);
+    };
+    expect(endTickAfter(5)).toMatchObject({ kind: "turn-end", tick: 900 });
+    expect(endTickAfter(enemy.hp)).toMatchObject({ kind: "turn-end", tick: 960 });
+  });
+});
+
 describe("shots at robots a player cannot see", () => {
   const aimed = { x: 7, y: 4 };
   const shooter = makeRobot("r1", "team-1", "rifle", { x: 1, y: 4 }, { scanHeading: "E" });

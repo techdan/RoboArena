@@ -1,6 +1,7 @@
 import { Home } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SURVIVAL_ROBOT_BONUS, SURVIVAL_TEAM_BONUS } from "../../engine/constants";
 import { ceremonyPresentation, type AuthorizedTeamSummary } from "../../lib/presentation/matchFlow";
 
 /**
@@ -75,11 +76,8 @@ export function FinalCeremony({
                 <span className="site-scoreboard-team">
                   <span className="site-lamp" aria-hidden="true" />
                   <strong>{team.name}</strong>
-                  <small>
-                    Team · Side {team.side}
-                    {resignedTeamIds.includes(team.id) ? " · resigned" : ""}
-                    {team.id === selfTeamId ? " · you" : ""}
-                  </small>
+                  {team.id === selfTeamId ? <small>you</small> : null}
+                  {resignedTeamIds.includes(team.id) ? <small>resigned</small> : null}
                 </span>
                 <span className="site-scoreboard-bar" aria-hidden="true">
                   <span
@@ -109,8 +107,8 @@ export function FinalCeremony({
           </Link>
         </div>
         <p className="site-fine">
-          The server kept and verified the full replay. Downloads never include other players’
-          private orders.
+          A team left standing earns {SURVIVAL_TEAM_BONUS} points, and {SURVIVAL_ROBOT_BONUS} more
+          for each robot it has left.
         </p>
       </div>
     </section>

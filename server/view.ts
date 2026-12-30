@@ -2,6 +2,11 @@
 
 import { createHash } from "node:crypto";
 import { WEAPON_CATALOG_DATA } from "../src/engine/catalogData.js";
+import {
+  DEATH_REMOVAL_DELAY_TICKS,
+  SIMULATION_STEP_TICKS,
+  secondsToTicks,
+} from "../src/engine/constants.js";
 import { computeVisibility, robotCanSeeTile } from "../src/engine/visibility.js";
 import type { MatchState, ResolutionEvent, RobotState, TileCoord } from "../src/engine/types.js";
 import {
@@ -405,6 +410,42 @@ const renumbered = (
   events: readonly ParticipantResolutionEvent[],
 ): readonly ParticipantResolutionEvent[] => events.map((event, seq) => ({ ...event, seq }));
 
+/**
+ * A movie runs past the turn's length while shots land and wrecks leave the
+ * map, so its length says that something happened late. This ends it where the
+ * reader's own events do: late business they were not shown must not stretch it.
+ */
+const createMovieEnd = (
+  turn: CanonicalTurnRecord,
+  /** Live robot states, already updated for each event passed to `show`. */
+  robots: ReadonlyMap<string, RobotState>,
+) => {
+  let seenUntil = secondsToTicks(turn.initialState.config.turnLengthSeconds);
+  return {
+    /** Call for every event the reader is shown. */
+    show: (event: ResolutionEvent): void => {
+      if (isClosing(event)) return;
+      // A robot shot to pieces falls a step later, then takes a moment to clear.
+      const runsOn =
+        event.kind === "destroyed"
+          ? DEATH_REMOVAL_DELAY_TICKS
+          : event.kind === "damaged" && robots.get(event.targetId)?.hp === 0
+            ? SIMULATION_STEP_TICKS + DEATH_REMOVAL_DELAY_TICKS
+            : 0;
+      seenUntil = Math.max(seenUntil, event.tick + runsOn);
+    },
+    applyTo: (
+      events: readonly ParticipantResolutionEvent[],
+    ): readonly ParticipantResolutionEvent[] =>
+      events.map((event) =>
+        isClosing(event) ? { ...event, tick: Math.min(event.tick, seenUntil) } : event,
+      ),
+  };
+};
+
+const isClosing = ({ kind }: { readonly kind: string }): boolean =>
+  kind === "turn-end" || kind === "last-known-marker";
+
 export const projectTurnResult = (
   turn: CanonicalTurnRecord,
   playerId: string,
@@ -413,11 +454,13 @@ export const projectTurnResult = (
   const replay = createTurnReplay(turn);
   const lens = new TurnLens(turn, playerId, replay.robots);
   const redact = createEventRedactor(robotIdsOf(turn.initialState, playerId));
+  const movieEnd = createMovieEnd(turn, replay.robots);
   const events: ParticipantResolutionEvent[] = [];
   for (const event of turn.events) {
     updateRobotState(replay.robots, event);
     const access = lens.observe(event);
     if (access === "none") continue;
+    movieEnd.show(event);
     if (event.kind === "enemy-spotted") {
       const contact = replay.contact(event.enemyId, event.at);
       events.push(contact === undefined ? event : { ...event, contact });
@@ -428,7 +471,7 @@ export const projectTurnResult = (
   return {
     ...turnFacts(turn, playbackTick),
     initialState: serializeForPlayer(projectMatchState(turn.initialState, playerId), playerId),
-    events: renumbered(events),
+    events: renumbered(movieEnd.applyTo(events)),
   };
 };
 
@@ -483,6 +526,7 @@ export const projectSpectatorTurn = (
   // Docked robots are known only to their owner, so the overlap never holds one.
   const overlap = () => sharedRobotIds(lenses.map((lens) => lens.visibleRobotIds));
   let shared = overlap();
+  const movieEnd = createMovieEnd(turn, replay.robots);
   const events: ParticipantResolutionEvent[] = [];
   for (const event of turn.events) {
     updateRobotState(replay.robots, event);
@@ -492,6 +536,7 @@ export const projectSpectatorTurn = (
     // the triggering event already carries a position every team was shown.
     if (event.kind === "enemy-spotted" && next.has(event.enemyId) && !shared.has(event.enemyId)) {
       const contact = replay.contact(event.enemyId, event.at);
+      movieEnd.show(event);
       events.push({
         ...event,
         teamId: spectatorId,
@@ -502,8 +547,10 @@ export const projectSpectatorTurn = (
       shared.has(event.enemyId) &&
       !next.has(event.enemyId)
     ) {
+      movieEnd.show(event);
       events.push({ ...event, teamId: spectatorId });
     } else if (lenses.length > 0 && access.every((level) => level !== "none")) {
+      movieEnd.show(event);
       events.push(...redact(event, access.includes("partial") ? "partial" : "full"));
     }
     shared = next;
@@ -511,7 +558,7 @@ export const projectSpectatorTurn = (
   return {
     ...turnFacts(turn, playbackTick),
     initialState: serializeForSpectator(initialState),
-    events: renumbered(events),
+    events: renumbered(movieEnd.applyTo(events)),
     spectated: true,
   };
 };

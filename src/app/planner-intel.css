@@ -437,6 +437,73 @@
   background: var(--site-flood);
 }
 
+/*
+ * Fingers need bigger buttons, which leaves the aim card's middle short: the
+ * chart goes beside the odds it explains, so both show without scrolling.
+ */
+@media (pointer: coarse), (max-height: 820px) {
+  .shot-value {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    padding-top: 0.35rem;
+    line-height: 1.3;
+  }
+
+  .shot-value-bars {
+    height: 2rem;
+    gap: 2px;
+  }
+
+  .shot-value-bars li {
+    width: 5px;
+    flex: none;
+    border-radius: 2px;
+  }
+
+  .shot-value-bars i {
+    border-radius: 2px;
+  }
+
+  .shot-value-expect,
+  .shot-value-head:only-of-type {
+    grid-column: 1 / -1;
+  }
+
+  /* The card gives the damage of a hit just above. */
+  .shot-value-per-hit {
+    display: none;
+  }
+
+  .order-card-body:has(> .shot-value) {
+    gap: 0.25rem;
+  }
+}
+
+/* The shortest screens: the same rows, set closer together. */
+@media (max-height: 780px) {
+  .tactical-planner .order-card-body:has(> .shot-value) {
+    gap: 0.1rem;
+    padding-block: 0 0.2rem;
+    line-height: 1.25;
+  }
+
+  .order-card-body:has(> .shot-value) :is(p, .shot-value, .shot-card-big span) {
+    line-height: 1.25;
+  }
+
+  .tactical-planner .order-card-body:has(> .shot-value) .shot-card-big strong {
+    font-size: 1.9rem;
+    line-height: 1;
+  }
+
+  .shot-value {
+    padding-top: 0.2rem;
+    gap: 0.1rem 0.5rem;
+  }
+}
+
 /* ── Own robots in own blasts ───────────────────────────────────────────── */
 
 .blast-warnings {

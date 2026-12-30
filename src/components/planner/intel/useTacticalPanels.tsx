@@ -16,6 +16,8 @@ import type {
   TurnOrders,
   WeaponId,
 } from "../../../engine/types";
+import { sameTile } from "../../../planner/intel/board";
+import type { LastSeenMark } from "../../../planner/intel/knowledge";
 import { isExplosiveWeapon } from "../../../planner/intel/landing";
 import { shotOdds } from "../../../planner/intel/odds";
 import { shotValueOnEnemies } from "../../../planner/intel/shotValue";
@@ -70,6 +72,8 @@ export interface TacticalPanels {
   readonly orderFacts: ReactNode;
   readonly notesFor: (robotId: string) => ReactNode;
   readonly layers: readonly IntelBoardLayer[];
+  /** The X marks to draw: where enemies now out of sight were last seen. */
+  readonly marks: readonly LastSeenMark[];
   /** The sight view, while it is on. */
   readonly pointedLayer: ((tile: TileCoord) => IntelBoardLayer) | null;
   readonly onHoverTile: (tile: TileCoord | null) => void;
@@ -191,7 +195,13 @@ export const useTacticalPanels = (input: TacticalPanelsInput): TacticalPanels =>
   const orderFacts =
     order === null || (best === null && !warns) ? null : (
       <>
-        {best === null ? null : <ShotValuePanel value={best.value} targetName={best.enemy.label} />}
+        {best === null ? null : (
+          <ShotValuePanel
+            value={best.value}
+            targetName={best.enemy.label}
+            named={aim !== null && sameTile(best.enemy.at, aim.target)}
+          />
+        )}
         {warns ? (
           <BlastWarnings hazards={hazards} nameOf={nameOf} enemyName={enemyName} sayWhenClear />
         ) : null}
@@ -256,6 +266,7 @@ export const useTacticalPanels = (input: TacticalPanelsInput): TacticalPanels =>
         />
       ) : null,
     layers: views.layers,
+    marks: views.marks,
     pointedLayer: preferences.sight ? (tile) => sightLayer(board, tile) : null,
     onHoverTile,
   };

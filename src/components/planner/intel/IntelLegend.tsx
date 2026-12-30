@@ -2,16 +2,21 @@
 
 import type { Posture, TileCoord } from "../../../engine/types";
 import { formatGameTime } from "../../../lib/formatTime";
-import type { FloorStyleId } from "../../../planner/intel/floorStyles";
+import {
+  COVERAGE_KEY,
+  DANGER_KEY,
+  REMEMBERED_KEY,
+  type FloorKeyEntry,
+} from "../../../planner/intel/floorLayers";
 import { PostureIcon } from "../PostureIcon";
 import { FloorSwatch, keepFromBoard, POSTURE_WORDS } from "./shared";
 
 const POSTURES: readonly Posture[] = ["upright", "ducking", "crouching"];
 
-const Key = ({ style, children }: { readonly style: FloorStyleId; readonly children: string }) => (
+const Key = ({ style, label }: FloorKeyEntry) => (
   <li>
     <FloorSwatch style={style} />
-    {children}
+    {label}
   </li>
 );
 
@@ -42,9 +47,9 @@ export function IntelLegend(props: IntelLegendProps) {
             cover can still go unnoticed.
           </p>
           <ul>
-            <Key style="watched-one">One robot</Key>
-            <Key style="watched-more">Two or more</Key>
-            {props.scanning ? <Key style="watched-firing">Scan &amp; Fire reach</Key> : null}
+            <Key {...COVERAGE_KEY.one} />
+            <Key {...COVERAGE_KEY.more} />
+            {props.scanning ? <Key {...COVERAGE_KEY.firing} /> : null}
             <li>
               <i className="intel-swatch" aria-hidden="true" />
               Nobody looking
@@ -93,20 +98,14 @@ function DangerKey({
         now. They may move and turn.
       </p>
       <ul>
-        {anySeen ? (
-          <>
-            <Key style="danger-low">Under 25%</Key>
-            <Key style="danger-medium">25–49%</Key>
-            <Key style="danger-high">50–74%</Key>
-            <Key style="danger-severe">75% or more</Key>
-          </>
-        ) : null}
+        {anySeen ? DANGER_KEY.map((entry) => <Key key={entry.style} {...entry} />) : null}
         {anyRemembered ? (
           <>
             <li>
-              <FloorSwatch style="remembered-low" />
-              <FloorSwatch style="remembered-high" />
-              Last seen there: under 50%, 50% or more
+              {REMEMBERED_KEY.map(({ style }) => (
+                <FloorSwatch key={style} style={style} />
+              ))}
+              Last seen there: {REMEMBERED_KEY.map(({ label }) => label.toLowerCase()).join(", ")}
             </li>
             {anyBounded ? (
               <li>

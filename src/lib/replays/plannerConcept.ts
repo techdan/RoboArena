@@ -11,6 +11,7 @@ import {
   MOVE_DOUBLE_COST_TICKS,
   MOVE_SINGLE_COST_TICKS,
 } from "../../engine/constants";
+import { rulesFor } from "../../engine/tunedRules";
 import type {
   Heading,
   MatchState,
@@ -277,7 +278,10 @@ export function createPlannerConcept(): PlannerConcept {
     .map((tile) => ({ tile: tile.tile, ...targetingTileVisual(tile) }))
     .map(({ tile, color, alpha, pattern }) => ({ tile, color, alpha, pattern }));
   const target = rifle.aimAt!;
-  const aim = previewAim({ arena, shooter, target, weapon: "rifle", authorizedContacts });
+  const aim = previewAim(
+    { arena, shooter, target, weapon: "rifle", authorizedContacts },
+    rulesFor(base.config),
+  );
   const estimate = aim.estimates[0];
   const damage = estimate?.damageRange;
 

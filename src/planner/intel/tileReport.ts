@@ -12,6 +12,14 @@ import type { KnownEnemy } from "./knowledge";
 import type { TrackPoint } from "./robotTrack";
 import { UNREACHABLE } from "./travel";
 
+/** Cover classes run from 4, none at all, to 1, the best there is. */
+export const COVER_WORDS: Readonly<Record<CoverClass, string>> = {
+  4: "None",
+  3: "Light",
+  2: "Good",
+  1: "Best",
+};
+
 export const POSTURES: readonly Posture[] = ["upright", "ducking", "crouching"];
 
 const NEIGHBOURS: readonly { readonly heading: Heading; readonly x: number; readonly y: number }[] =

@@ -28,6 +28,8 @@ import {
 import { completeObservedRobot } from "./observedRobot";
 
 export const PROTOCOL_VERSION = 1 as const;
+/** `requestId` of server messages nobody asked for. */
+export const PUSH_REQUEST_ID = "broadcast";
 const requestIdSchema = z.string().min(1).max(64);
 const tokenSchema = z.string().min(32).max(128);
 const matchIdSchema = z.string().min(1).max(80);
@@ -556,7 +558,10 @@ export interface TurnMovieMessage {
   readonly turn: ParticipantTurnResult;
 }
 
-/** A single-use code that opens the same seat on another device. Never stored in clear. */
+/**
+ * A single-use code that opens the same seat on another device. Never stored in clear.
+ * Sent as a push, it says that this code has just been used.
+ */
 export interface SeatCodeMessage {
   readonly version: typeof PROTOCOL_VERSION;
   readonly requestId: string;

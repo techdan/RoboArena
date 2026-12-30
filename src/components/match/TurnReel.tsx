@@ -27,7 +27,8 @@ export function TurnReel({
       <span className="site-label">Rewatch</span>
       {older.length === 0 ? null : (
         <select
-          className="site-reel-chip room-reel-select"
+          className="site-button room-reel-select"
+          data-size="chip"
           aria-label="Older turns"
           value={selectedTurn !== null && older.includes(selectedTurn) ? selectedTurn : ""}
           onChange={(event) => onSelect(Number(event.currentTarget.value))}
@@ -46,7 +47,8 @@ export function TurnReel({
         <button
           key={turn}
           type="button"
-          className="site-reel-chip"
+          className="site-button"
+          data-size="chip"
           aria-pressed={selectedTurn === turn}
           aria-busy={loadingTurn === turn}
           aria-label={`Turn ${turn}`}
@@ -58,7 +60,8 @@ export function TurnReel({
       {currentTurn !== null ? (
         <button
           type="button"
-          className="site-reel-chip"
+          className="site-button"
+          data-size="chip"
           aria-pressed={selectedTurn === null}
           aria-label={`Turn ${currentTurn}, latest`}
           onClick={() => onSelect(null)}
