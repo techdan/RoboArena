@@ -18,13 +18,22 @@ interface SoundControlProps {
   readonly opens?: "down" | "up";
   /** Which edge of the buttons the panel lines up with. */
   readonly align?: "start" | "end";
+  /**
+   * One button instead of two, for the movie's crowded control row: it opens the
+   * panel, which then holds the mute button as well.
+   */
+  readonly compact?: boolean;
 }
 
 /**
  * One tap silences the game; the second button opens separate levels for battle
  * and interface sounds. Choices are remembered on this device.
  */
-export function SoundControl({ opens = "down", align = "end" }: SoundControlProps) {
+export function SoundControl({
+  opens = "down",
+  align = "end",
+  compact = false,
+}: SoundControlProps) {
   useSoundReady();
   const settings = useSoundSettings();
   const state = useSoundState();
@@ -58,35 +67,42 @@ export function SoundControl({ opens = "down", align = "end" }: SoundControlProp
     opener.current?.focus();
   };
 
+  const toggleMuted = () => changeSoundSettings({ muted: !settings.muted });
+  const Speaker = silent ? VolumeX : Volume2;
+  const missing = unavailable ? "Sound is not available in this browser" : undefined;
+
   return (
     <div className="sound-control" ref={rootRef} onKeyDown={onKeyDown}>
-      <button
-        type="button"
-        className="sound-button"
-        aria-label={unavailable ? "Sound is not available in this browser" : "Mute sound"}
-        aria-pressed={silent}
-        title={unavailable ? "No sound in this browser" : silent ? "Turn sound on" : "Mute"}
-        disabled={unavailable}
-        onClick={() => changeSoundSettings({ muted: !settings.muted })}
-      >
-        {silent ? (
-          <VolumeX size={18} aria-hidden="true" />
-        ) : (
-          <Volume2 size={18} aria-hidden="true" />
-        )}
-      </button>
+      {compact ? null : (
+        <button
+          type="button"
+          className="sound-button"
+          aria-label={missing ?? "Mute sound"}
+          aria-pressed={silent}
+          title={missing ?? (silent ? "Turn sound on" : "Mute")}
+          disabled={unavailable}
+          onClick={toggleMuted}
+        >
+          <Speaker size={18} aria-hidden="true" />
+        </button>
+      )}
       <button
         type="button"
         ref={opener}
-        className="sound-button"
-        aria-label="Volume"
+        className={compact ? "transport-button sound-opener" : "sound-button"}
+        data-silent={compact && silent ? "true" : undefined}
+        aria-label={compact ? (missing ?? (silent ? "Sound, now off" : "Sound")) : "Volume"}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        title="Volume"
+        title={compact ? (missing ?? (silent ? "Sound is off" : "Sound")) : "Volume"}
         disabled={unavailable}
         onClick={() => setOpen((current) => !current)}
       >
-        <SlidersHorizontal size={16} aria-hidden="true" />
+        {compact ? (
+          <Speaker aria-hidden="true" className="size-4" />
+        ) : (
+          <SlidersHorizontal size={16} aria-hidden="true" />
+        )}
       </button>
       {open ? (
         <div
@@ -95,10 +111,21 @@ export function SoundControl({ opens = "down", align = "end" }: SoundControlProp
           data-opens={opens}
           data-align={align}
           role="group"
-          aria-label="Volume"
+          aria-label={compact ? "Sound" : "Volume"}
           // Takes focus from a press on its background, so Escape still works.
           tabIndex={-1}
         >
+          {compact ? (
+            <button
+              type="button"
+              className="sound-mute"
+              data-silent={silent ? "true" : undefined}
+              onClick={toggleMuted}
+            >
+              <Speaker size={18} aria-hidden="true" />
+              {silent ? "Turn sound on" : "Mute sound"}
+            </button>
+          ) : null}
           <Level
             label="Battle"
             value={settings.effects}
@@ -111,7 +138,9 @@ export function SoundControl({ opens = "down", align = "end" }: SoundControlProp
             silent={silent}
             onChange={(level) => change("interface", level)}
           />
-          {silent ? <p className="sound-note">Sound is off. Move a slider to turn it on.</p> : null}
+          {silent && !compact ? (
+            <p className="sound-note">Sound is off. Move a slider to turn it on.</p>
+          ) : null}
         </div>
       ) : null}
     </div>
