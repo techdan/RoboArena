@@ -181,6 +181,30 @@ describe("turn recap", () => {
       expect(JSON.stringify([recap.headline, recap.moments])).not.toMatch(/\byour?s?\b/i);
   });
 
+  it("speaks of what was in view to a player whose team was already out", () => {
+    let fights = 0;
+    for (const { label, story } of turns) {
+      const out = {
+        ...story.initialState,
+        teams: [
+          ...story.initialState.teams,
+          { ...story.initialState.teams[0], id: "Out", name: "Out", robots: [] },
+        ],
+      } as typeof story.initialState;
+      const sent = [...story.timeline.eventsByTick.values()].flat();
+      const recap = buildRecap(buildTurnStory(out, sent, "Out"));
+      expect(JSON.stringify(recap), label).not.toMatch(/\byour?\b/i);
+      expect(recap.newContacts.count, label).toBe(0);
+      fights += Number(recap.anyFighting);
+      expect(recap.headline, label).toMatch(
+        recap.anyFighting
+          ? /^(\d+ robots? (was|were) destroyed in view|There was fighting, but no robot was destroyed in view)\.$/
+          : /^No fighting in view this turn\.$/,
+      );
+    }
+    expect(fights).toBeGreaterThan(0);
+  });
+
   it("does not call a wreck a contact that is still in sight", () => {
     let wrecks = 0;
     for (const { label, story } of turns) {
