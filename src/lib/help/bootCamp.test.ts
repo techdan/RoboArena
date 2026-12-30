@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ROSTER_BY_LENGTH, ROBOT_DEFINITIONS, WEAPONS } from "../../engine/catalog.js";
+import { ORIGINAL_RULES } from "../../engine/ruleset.js";
+import { TUNED_RULES } from "../../engine/tunedRules.js";
 import {
   COVER_CLASS_HIT_SCORE,
   ROBOTS_PER_TEAM_BY_LENGTH,
@@ -18,7 +20,6 @@ import {
   coverClassForPostureOn,
   explosiveCoverCut,
   ROSTER_BY_LENGTH,
-  WEAPONS as BOOT_CAMP_WEAPONS,
   bulletDistanceBands,
   CLASS_BRIEFING,
   classStats,
@@ -40,14 +41,13 @@ import {
   ratingDots,
   rosterSlots,
   SELECTABLE_LENGTHS,
-  SQUAD_STATS,
   squadPrimer,
   squadStatBars,
+  squadStats,
   V1_CLASSES,
 } from "./bootCamp.js";
 
-const byClass = (robotClass: (typeof V1_CLASSES)[number]) =>
-  SQUAD_STATS.find((entry) => entry.robotClass === robotClass)!;
+const BOTH_RULES = [ORIGINAL_RULES, TUNED_RULES];
 
 describe("Boot Camp numeric helpers", () => {
   it("derives inclusive damage ranges and averages from base/mask rolls", () => {
@@ -72,7 +72,11 @@ describe("Boot Camp numeric helpers", () => {
   });
 });
 
-describe("Boot Camp squad stats", () => {
+describe.each(BOTH_RULES)("Boot Camp squad stats under $name rules", (rules) => {
+  const SQUAD_STATS = squadStats(rules);
+  const byClass = (robotClass: (typeof V1_CLASSES)[number]) =>
+    SQUAD_STATS.find((entry) => entry.robotClass === robotClass)!;
+
   it("covers every v1 class and each of their primary/secondary weapons", () => {
     expect(SQUAD_STATS.map((entry) => entry.robotClass)).toEqual([
       "rifle",
@@ -93,11 +97,11 @@ describe("Boot Camp squad stats", () => {
     }
   });
 
-  it("derives every stat from the canonical catalog", () => {
+  it("derives every stat from the match's rules", () => {
     for (const robotClass of V1_CLASSES) {
-      const robot = ROBOT_DEFINITIONS[robotClass];
-      const weapon = WEAPONS[robot.primaryWeapon];
-      const stats = classStats(robotClass);
+      const robot = rules.robots[robotClass];
+      const weapon = rules.weapons[robot.primaryWeapon];
+      const stats = classStats(robotClass, rules);
       const roll = weapon.damageRoll ?? weapon.blast!.damageAtRadius[0]!;
       expect(stats.armor).toBe(robot.armor);
       expect(stats.accuracyTier).toBe(robot.accuracy);
@@ -114,7 +118,7 @@ describe("Boot Camp squad stats", () => {
   });
 
   it("produces normalized bars where the best class fills the bar", () => {
-    const bars = squadStatBars();
+    const bars = squadStatBars(SQUAD_STATS);
     for (const id of ["armor", "trigger", "rate", "output"] as const) {
       const fills = V1_CLASSES.map(
         (robotClass) => bars.get(robotClass)!.find((bar) => bar.id === id)!.fill,
@@ -135,6 +139,7 @@ describe("Boot Camp squad stats", () => {
     expect(most("armor")).toBe("rifle");
     expect(most("peakDamagePerSecond")).toBe("missile");
     expect(least("peakDamagePerSecond")).toBe("rifle");
+    expect(least("armor")).toBe("auto");
     expect(least("aimIntervalTicks")).toBe("auto");
     expect(least("accuracyTier")).toBe("auto");
     expect(byClass("missile").ammo).not.toBe("unlimited");
@@ -185,14 +190,14 @@ describe("Boot Camp rosters", () => {
 describe("Boot Camp combat facts", () => {
   it("derives the missile blast rings from the catalog", () => {
     const blast = WEAPONS["missile-launcher"].blast!;
-    const rings = missileBlastRings();
+    const rings = missileBlastRings(WEAPONS["missile-launcher"]);
     expect(rings).toHaveLength(blast.radius + 1);
     expect(rings[0]).toEqual({ radius: 0, damage: { min: 60, max: 91 } });
     expect(rings.at(-1)!.radius).toBe(blast.radius);
   });
 
   it("probes the engine for bullet distance damage bands", () => {
-    const bands = bulletDistanceBands();
+    const bands = bulletDistanceBands(WEAPONS.rifle);
     expect(bands[0]).toMatchObject({ from: 1, adjustment: 4 });
     expect(bands.at(-1)).toMatchObject({ to: WEAPONS.rifle.maxRange, adjustment: -4 });
     expect(bands.some((band) => band.adjustment === 0)).toBe(true);
@@ -241,8 +246,7 @@ describe("Boot Camp combat facts", () => {
 });
 
 describe("Boot Camp browser-safe engine mirrors", () => {
-  it("composes weapons and rosters identically to engine/catalog", () => {
-    expect(BOOT_CAMP_WEAPONS).toEqual(WEAPONS);
+  it("lists the rosters of engine/catalog", () => {
     for (const length of SELECTABLE_LENGTHS) {
       expect(ROSTER_BY_LENGTH[length]).toEqual(DEFAULT_ROSTER_BY_LENGTH[length]);
     }
@@ -309,8 +313,8 @@ describe("Boot Camp primer", () => {
     expect(ratingDots(1)).toBe(5);
   });
 
-  it("gives every class a card whose ratings follow the catalog", () => {
-    const cards = squadPrimer();
+  it.each(BOTH_RULES)("gives every class a card that follows the $name rules", (rules) => {
+    const cards = squadPrimer(rules);
     expect(cards.map((card) => card.robotClass)).toEqual(V1_CLASSES);
     const dots = (robotClass: string, label: string) =>
       cards
@@ -322,7 +326,7 @@ describe("Boot Camp primer", () => {
     for (const robotClass of ["rifle", "burst", "missile"])
       expect(dots("auto", "Accuracy")).toBeLessThan(dots(robotClass, "Accuracy"));
     expect(cards.find((card) => card.robotClass === "missile")!.job).toContain(
-      String(classStats("missile").ammo),
+      String(classStats("missile", rules).ammo),
     );
     expect(cards.find((card) => card.robotClass === "missile")!.weapon).toContain(" + ");
   });

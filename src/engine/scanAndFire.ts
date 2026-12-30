@@ -6,10 +6,10 @@
  * larger scan-grid sight value, then retain canonical order (seg18:0x072C).
  */
 
-import { floorEuclideanDistance, isWithinScanCone, scanRankPenalty } from "./geometry.js";
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset.js";
-import { scanSightStrength } from "./visibility.js";
-import type { Arena, RobotState, TileCoord } from "./types.js";
+import { floorEuclideanDistance, isWithinScanCone, scanRankPenalty } from "./geometry";
+import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+import { scanSightStrength } from "./visibility";
+import type { Arena, RobotState, TileCoord } from "./types";
 
 export interface ScanCandidate {
   readonly side: number;

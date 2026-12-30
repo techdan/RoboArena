@@ -3,6 +3,8 @@
 import { X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { helpTopic, type HelpTopicId } from "../../lib/help/content";
+import { NEW_ROOM_RULES, rulesetFor } from "../../lib/setup/rulesChoice";
+import type { RulesChoice } from "../../lib/setup/validate";
 
 export interface PopoverAnchor {
   readonly x: number;
@@ -11,14 +13,17 @@ export interface PopoverAnchor {
 
 export function InfoPopover({
   topicId,
+  rules,
   anchor,
   onClose,
 }: {
   readonly topicId: HelpTopicId;
+  /** Null when no room or match is on screen. */
+  readonly rules: RulesChoice | null;
   readonly anchor: PopoverAnchor;
   readonly onClose: () => void;
 }) {
-  const topic = helpTopic(topicId);
+  const topic = helpTopic(topicId, rulesetFor(rules ?? NEW_ROOM_RULES));
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState(anchor);

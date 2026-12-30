@@ -4,6 +4,10 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import "./site.css";
 import "./planner-bar.css";
+import "./rooms.css";
+import "./planner-layout.css";
+import "./planner-intel.css";
+import "./movie.css";
 import "./help.css";
 import { HelpProvider } from "../components/help/HelpProvider";
 

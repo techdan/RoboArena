@@ -167,6 +167,18 @@
   font-size: 40px;
 }
 
+/* Whose numbers the guide is showing. */
+.field-guide-rules {
+  margin: 0 0 14px;
+  color: var(--site-ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.field-guide-rules strong {
+  color: var(--site-ink);
+}
+
 .field-guide-header-actions {
   display: flex;
   align-items: center;
@@ -232,7 +244,9 @@
   list-style: none;
 }
 
+/* One accent for all four: colour belongs to teams, never to robot classes. */
 .guide-robot {
+  --site-team: var(--site-flood);
   display: grid;
   grid-template-columns: 116px minmax(0, 1fr);
   align-content: start;
@@ -240,19 +254,6 @@
   border: 1px solid var(--site-line-2);
   border-radius: 14px;
   background: var(--site-deck);
-}
-
-.guide-robot[data-class="rifle"] {
-  --site-team: var(--site-team-red);
-}
-.guide-robot[data-class="burst"] {
-  --site-team: var(--site-team-blue);
-}
-.guide-robot[data-class="auto"] {
-  --site-team: var(--site-team-green);
-}
-.guide-robot[data-class="missile"] {
-  --site-team: var(--site-team-yellow);
 }
 
 .guide-robot-portrait {

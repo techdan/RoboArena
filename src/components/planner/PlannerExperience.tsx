@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  AlertTriangle,
-  CloudOff,
-  GraduationCap,
-  LockKeyhole,
-  Redo2,
-  Save,
-  ShieldCheck,
-  Undo2,
-  UploadCloud,
-} from "lucide-react";
-import Link from "next/link";
+import { AlertTriangle, LockKeyhole, Redo2, Undo2, UploadCloud } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -20,8 +9,9 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
-import { TICKS_PER_SECOND, TIME_BOMB_BLAST, WEAPON_TIMING } from "../../engine/constants";
+import { TICKS_PER_SECOND, WEAPON_TIMING } from "../../engine/constants";
 import { canTraverse } from "../../engine/traversal";
 import type {
   Heading,
@@ -58,7 +48,6 @@ import {
   previewTargetingTiles,
   projectedWeaponAmmo,
   targetingOpportunityTicks,
-  WEAPON_LABELS,
   type AuthorizedContact,
 } from "../../planner/firingHelpers";
 import { fireActionCount } from "../../planner/combatPresentation";
@@ -81,7 +70,7 @@ import {
 import { AimFireControls, ScanFireControls, SpecialCommandControls } from "./FireControlStrip";
 import { PlannerActionStrip } from "./PlannerActionStrip";
 import { PlannerMenu } from "./PlannerMenu";
-import { GraphicsQualityControl } from "../GraphicsQualityControl";
+import { PlannerMenuItems } from "./PlannerMenuItems";
 import { FirstTurnCoach } from "./FirstTurnCoach";
 import {
   coachFinished,
@@ -90,11 +79,18 @@ import {
   type CoachStepId,
 } from "../../planner/firstTurnCoach";
 import { RobotSelector } from "./RobotSelector";
-import { PlannerBoard3D } from "./PlannerBoard3D";
+import { PlannerBoard3D, type BoardInsets } from "./PlannerBoard3D";
+import { useTacticalPanels, type OrderInHand } from "./intel/useTacticalPanels";
 import { CommandBar, type CommandMode } from "./CommandBar";
 import { ShotCard } from "./ShotCard";
+import { ScanCard } from "./ScanCard";
+import { SpecialCard } from "./SpecialCard";
+import { LockCheckDialog } from "./LockCheckDialog";
 import { CHASSIS, SquadRail } from "./SquadRail";
 import { describeOrdersChange } from "../../planner/describeChange";
+import { idleRobotsMessage } from "../../planner/lockCheck";
+import { allLanesFit } from "../../planner/trackLanes";
+import { formatGameTime } from "../../lib/formatTime";
 import { TurnTrack } from "./TurnTrack";
 import {
   preferredPlannerBoard,
@@ -102,10 +98,10 @@ import {
   supportsWebGl2,
 } from "../../renderer3d/support";
 import { DEFAULT_ARENA_THEME, type ArenaThemeId } from "../../renderer3d/themes";
+import { openingRegion } from "../../planner/openingRegion";
 import { Timeline } from "./Timeline";
-import { FieldGuideButton, HelpButton } from "../help/HelpProvider";
+import { HelpButton } from "../help/HelpProvider";
 import { FirstTimeHint } from "../help/FirstTimeHint";
-import { ResignControl } from "../match/ResignControl";
 
 const routeTiles = (segments: readonly RobotCommandSegment[]): readonly TileCoord[] => {
   const route: TileCoord[] = [];
@@ -150,6 +146,29 @@ const SPECIAL_COMMAND_NAMES: Readonly<Record<SpecialDialogState["kind"], string>
 const DEFAULT_ZAP_SECONDS = 5;
 const DEFAULT_BOMB_FUSE_SECONDS = 5;
 
+const NO_INSETS: BoardInsets = {
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+  canvas: { width: 0, height: 0 },
+};
+/** Room kept under the top bar for the one-line hint, in CSS pixels. */
+const MESSAGE_LINE = 20;
+
+/** Where the squad rail starts and how tall its full cards are, in CSS pixels. */
+const RAIL_TOP = 90;
+const FULL_CARD = 105;
+/** The lines of notes under the selected robot's card. */
+const NOTES_ROOM = 35;
+
+/** Short names for a posture order, as the command bar shows them. */
+const POSTURE_ORDERS: Readonly<Record<Posture, string>> = {
+  upright: "Stand",
+  ducking: "Duck",
+  crouching: "Crouch",
+};
+
 type PlannerTargetingBase = Omit<PlannerTargetingOverlay, "target">;
 
 const browserLocalStorage = (): Storage | null => {
@@ -174,6 +193,8 @@ export interface PlannerExperienceProps {
   readonly onSaveOrders?: (orders: TurnOrders) => void;
   readonly onLockOrders?: (orders: TurnOrders) => void;
   readonly onResign?: () => void;
+  /** Extra items for the planner menu, shown just above Resign. */
+  readonly menuExtras?: ReactNode;
 }
 
 export function PlannerExperience({
@@ -188,6 +209,7 @@ export function PlannerExperience({
   onSaveOrders,
   onLockOrders,
   onResign,
+  menuExtras,
   arenaTheme,
 }: PlannerExperienceProps) {
   // 3D board wherever WebGL2 runs, unless the player chose 2D. Decided after
@@ -278,13 +300,17 @@ export function PlannerExperience({
   const [cursor, setCursor] = useState<TileCoord | null>(null);
   const [showAllPrograms, setShowAllPrograms] = useState(false);
   const [faceOpen, setFaceOpen] = useState(false);
+  const [lockCheckOpen, setLockCheckOpen] = useState(false);
   // The notice text that came from the last edit; only that notice offers Undo.
   const [undoNotice, setUndoNotice] = useState<string | null>(null);
+  // Likewise the notice text that says why something could not be done.
+  const [warningNotice, setWarningNotice] = useState<string | null>(null);
   const [rehearsing, setRehearsing] = useState(false);
   // First-turn guide: shown until the player finishes or closes it once.
   const [coachActive, setCoachActive] = useState(false);
   const [coachOrdersOpened, setCoachOrdersOpened] = useState(false);
   const [coachRehearsed, setCoachRehearsed] = useState(false);
+  const [coachFacingChosen, setCoachFacingChosen] = useState(false);
   const [coachSkipped, setCoachSkipped] = useState<ReadonlySet<CoachStepId>>(new Set());
   useEffect(() => {
     setCoachActive(match.turnNumber === 1 && !coachFinished(window.localStorage));
@@ -300,59 +326,82 @@ export function PlannerExperience({
     rememberCoach(window.localStorage, false);
     setCoachOrdersOpened(false);
     setCoachRehearsed(false);
+    setCoachFacingChosen(false);
     setCoachSkipped(new Set());
     setCoachActive(true);
   };
   // Overlaid chrome sizes, so the 3D board frames the arena in the open area.
   const barRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const [boardInsets, setBoardInsets] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
+  const [trackHeight, setTrackHeight] = useState(0);
+  // The player's choice of timeline lanes; until they choose, the window decides.
+  const [chosenLanes, setChosenLanes] = useState<"all" | "selected" | null>(null);
+  const [roomForLanes, setRoomForLanes] = useState(true);
+  const lanes = chosenLanes ?? (roomForLanes ? "all" : "selected");
+  const [boardInsets, setBoardInsets] = useState<BoardInsets>(NO_INSETS);
+  const squadSize = team.robots.length;
   useEffect(() => {
     if (boardKind !== "3d") return;
+    // The timeline shrinks while an order is set up or rehearsed. Frame for its
+    // full height, so the board is never hidden when it grows back.
+    let tallest = 0;
+    const canvas = { width: window.innerWidth, height: window.innerHeight };
     const measure = () => {
-      const bar = barRef.current?.getBoundingClientRect();
-      const rail = railRef.current?.getBoundingClientRect();
+      if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        tallest = 0;
+      }
+      setRoomForLanes(
+        allLanesFit({
+          robots: squadSize,
+          windowHeight: canvas.height,
+          touch: window.matchMedia("(pointer: coarse)").matches,
+        }),
+      );
       const track = trackRef.current?.getBoundingClientRect();
-      const next = {
-        top: Math.round(bar?.bottom ?? 0),
-        right: 16,
-        bottom: Math.round(track === undefined ? 0 : window.innerHeight - track.top),
-        left: Math.round(rail?.right ?? 0),
+      const covered = Math.round(track === undefined ? 0 : canvas.height - track.top);
+      tallest = Math.max(tallest, covered);
+      setTrackHeight(covered);
+      const next: BoardInsets = {
+        top: Math.round((barRef.current?.getBoundingClientRect().bottom ?? 0) + MESSAGE_LINE),
+        right: Math.round(
+          canvas.width - (sideRef.current?.getBoundingClientRect().left ?? canvas.width),
+        ),
+        bottom: tallest,
+        left: Math.round(railRef.current?.getBoundingClientRect().right ?? 0),
+        canvas: { ...canvas },
       };
       setBoardInsets((current) =>
-        current.top === next.top &&
-        current.bottom === next.bottom &&
-        current.left === next.left &&
-        current.right === next.right
-          ? current
-          : next,
+        JSON.stringify(current) === JSON.stringify(next) ? current : next,
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
-    for (const element of [barRef.current, railRef.current, trackRef.current])
+    for (const element of [barRef.current, railRef.current, sideRef.current, trackRef.current])
       if (element !== null) observer.observe(element);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [boardKind]);
+  }, [boardKind, lanes, squadSize]);
   const budgetTicks = match.config.turnLengthSeconds * TICKS_PER_SECOND;
   const [draftStorageStatus, setDraftStorageStatus] = useState<"saved" | "error">(
     initialDraft.current.kind === "unavailable" ? "error" : "saved",
   );
   const [notice, setNotice] = useState(
     initialDraft.current.kind === "corrupt"
-      ? "Saved draft was corrupt and has been reset safely."
+      ? "Your stored plan could not be read, so this turn starts fresh."
       : initialDraft.current.kind === "unavailable"
-        ? "Local draft storage is unavailable. This draft remains in memory only."
+        ? "This browser can't store your plan. Save to server so you don't lose it."
         : initialDraft.current.kind === "restored"
           ? initialDraft.current.envelope.orders.turnNumber === match.turnNumber
-            ? "Recovered your unsent local draft."
-            : `Preserved your Turn ${initialDraft.current.envelope.orders.turnNumber} draft for explicit recovery.`
-          : "Choose a Home Area tile to deploy your first robot.",
+            ? "Your plan is back where you left it."
+            : `Your unsent Turn ${initialDraft.current.envelope.orders.turnNumber} plan is still here.`
+          : "Tap a tile in your home corner to deploy your first robot.",
   );
   const orders = state.history.present;
   const selectedRobot =
@@ -426,21 +475,10 @@ export function PlannerExperience({
       ),
     [match.arena.homeAreas, team.homeSlot],
   );
-  // Where the 3D board opens when it overflows the screen: the centre of the
-  // team's robots on the field, or its home corner before deployment.
-  const focusTile = useMemo(() => {
-    const fielded = team.robots.flatMap((robot) =>
-      robot.position === "dock" ? [] : [robot.position],
-    );
-    const tiles =
-      fielded.length > 0 ? fielded : (match.arena.homeAreas[team.homeSlot]?.tiles ?? []);
-    if (tiles.length === 0) return null;
-    const sum = tiles.reduce((acc, tile) => ({ x: acc.x + tile.x, y: acc.y + tile.y }), {
-      x: 0,
-      y: 0,
-    });
-    return { x: Math.round(sum.x / tiles.length), y: Math.round(sum.y / tiles.length) };
-  }, [team.robots, team.homeSlot, match.arena.homeAreas]);
+  const boardOpensOn = useMemo(
+    () => openingRegion(team.robots, match.arena.homeAreas[team.homeSlot]?.tiles ?? []),
+    [team.robots, team.homeSlot, match.arena.homeAreas],
+  );
   const homeAreaOverlays = useMemo(
     () =>
       match.teams.flatMap((candidate) => {
@@ -488,6 +526,10 @@ export function PlannerExperience({
     });
   }, [authoritativeOrders, revision, saveAcknowledgement]);
 
+  const warn = (message: string) => {
+    setNotice(message);
+    setWarningNotice(message);
+  };
   const edit = (next: TurnOrders, message: string, parkTick?: number) => {
     setMoveTool(false);
     setRehearsing(false);
@@ -526,7 +568,7 @@ export function PlannerExperience({
       next,
       validated.droppedCount === 0
         ? message
-        : `${message} ${validated.droppedCount} dependent command${validated.droppedCount === 1 ? " was" : "s were"} removed because the edit made them invalid.`,
+        : `${message} ${validated.droppedCount} order${validated.droppedCount === 1 ? "" : "s"} that no longer worked ${validated.droppedCount === 1 ? "was" : "were"} removed.`,
       previewParkingTick(selectedRobot, validated.segments, budgetTicks),
     );
   };
@@ -551,8 +593,8 @@ export function PlannerExperience({
     edit(
       replaceTimeline(orders, robotId, validated.segments),
       removedCount <= 1
-        ? "Action removed. Undo remains available."
-        : `Removed ${removedCount} actions from here to the end. Undo remains available.`,
+        ? "Order removed."
+        : `Removed ${removedCount} orders, from here to the end.`,
       previewParkingTick(robot, validated.segments, budgetTicks),
     );
   };
@@ -630,14 +672,14 @@ export function PlannerExperience({
   ) => {
     if (projected.position === "dock") {
       if (!homeTiles.has(`${tile.x},${tile.y}`)) {
-        setNotice("Out of home — deployment must begin inside your assigned Home Area.");
+        warn("Outside your home corner. Robots deploy on the marked tiles.");
         return;
       }
       if (!canTraverse(projected.posture, tileAt(match.arena, tile)?.terrain ?? "wall")) {
-        setNotice("Blocked — choose a traversable deployment tile inside your Home Area.");
+        warn("A robot can't stand there. Pick another tile in your home corner.");
         return;
       }
-      commitSegment({ kind: "deploy", to: tile }, `Deploy programmed at ${tile.x},${tile.y}.`);
+      commitSegment({ kind: "deploy", to: tile }, `Deploys at ${tile.x},${tile.y}.`);
       return;
     }
     if (aimDialog !== null) {
@@ -645,7 +687,7 @@ export function PlannerExperience({
       // aimed tile without cancelling, preserving weapon/repeat choices.
       setAimDialog((current) => (current === null ? null : { ...current, target: tile }));
       setAimReviewOpen(false);
-      setNotice(`Aim & Fire target moved to ${tile.x},${tile.y}.`);
+      setNotice(`Now aiming at ${tile.x},${tile.y}.`);
       return;
     }
     if (scanDialog !== null || specialDialog !== null) {
@@ -659,19 +701,21 @@ export function PlannerExperience({
       setAimShots(modifiers.ctrl && modifiers.shift ? 2 : 1);
       setNotice(
         modifiers.ctrl && modifiers.shift
-          ? `Repeat Aim & Fire target selected at ${tile.x},${tile.y}.`
-          : `Aim & Fire target selected at ${tile.x},${tile.y}.`,
+          ? `Aiming two shots at ${tile.x},${tile.y}.`
+          : `Aiming at ${tile.x},${tile.y}.`,
       );
       return;
     }
     const plan = planMovement(match.arena, projected.position, tile, projected.posture);
     if (plan.kind === "error") {
-      setNotice(
+      warn(
         plan.reason === "blocked"
-          ? "Blocked — this posture cannot enter that terrain."
+          ? canTraverse("upright", tileAt(match.arena, tile)?.terrain ?? "wall")
+            ? "The robot has to stand or duck to get onto that tile."
+            : "A robot can't walk onto that tile."
           : plan.reason === "out-of-bounds"
-            ? "Out of bounds — choose a tile inside the arena."
-            : "No traversable route reaches that tile.",
+            ? "That is outside the arena."
+            : "There is no way to reach that tile from here.",
       );
       return;
     }
@@ -679,24 +723,30 @@ export function PlannerExperience({
       setNotice("The robot is already on that tile.");
       return;
     }
-    commitSegment(plan.segment, `Route added: ${plan.segment.path.length} movement selectors.`);
+    const steps = routeTiles([plan.segment]).length;
+    commitSegment(plan.segment, `Route added: ${steps} step${steps === 1 ? "" : "s"}.`);
   };
+  /** How much of the turn one more order would take. */
+  const orderTime = (order: RobotCommandSegment) =>
+    formatGameTime(
+      projectRobotAtTick(selectedRobot, [...commandPrefix, order]).tick - projected.tick,
+    );
   const addPosture = (posture: Posture) => {
     if (posture === projected.posture) {
-      setNotice(`Already ${posture}; no time is added.`);
+      setNotice(`Already set to ${POSTURE_ORDERS[posture].toLowerCase()}.`);
       return;
     }
-    commitSegment({ kind: "set-posture", posture }, `${posture} posture added · 0.17s.`);
+    const order: RobotCommandSegment = { kind: "set-posture", posture };
+    commitSegment(order, `${POSTURE_ORDERS[posture]} added · ${orderTime(order)}.`);
   };
   const addHeading = (heading: Heading) => {
+    setCoachFacingChosen(true);
     if (heading === projected.scanHeading) {
-      setNotice(`Scan is already facing ${heading}; no time is added.`);
+      setNotice(`Already facing ${heading}.`);
       return;
     }
-    commitSegment(
-      { kind: "set-scan-direction", heading },
-      `Scan heading ${heading} added · 0.08s.`,
-    );
+    const order: RobotCommandSegment = { kind: "set-scan-direction", heading };
+    commitSegment(order, `Face ${heading} added · ${orderTime(order)}.`);
   };
   const cancelFire = (message: string) => {
     setMoveTool(false);
@@ -711,7 +761,7 @@ export function PlannerExperience({
   const startAim = () => {
     setMoveTool(false);
     if (aimTool || aimDialog !== null) {
-      cancelFire("Aim & Fire canceled.");
+      cancelFire("Aim canceled.");
       return;
     }
     setRehearsing(false);
@@ -721,12 +771,12 @@ export function PlannerExperience({
     setSpecialDialog(null);
     setAimShots(1);
     setAimReviewOpen(false);
-    setNotice("Aim & Fire active — choose a target tile.");
+    setNotice("Tap a lit tile to aim.");
   };
   const startScan = () => {
     setMoveTool(false);
     if (scanDialog !== null) {
-      cancelFire("Scan & Fire canceled.");
+      cancelFire("Scan canceled.");
       return;
     }
     const defaults = defaultScanSettings(selectedWeapon, budgetTicks - selectedEndTick);
@@ -742,7 +792,7 @@ export function PlannerExperience({
       maxDistance: defaults.maxDistance,
       seconds: defaults.seconds,
     });
-    setNotice("Configure Scan & Fire distance and duration.");
+    setNotice("Set how far and how long to watch.");
   };
   const startSpecial = (kind: SpecialDialogState["kind"]) => {
     setMoveTool(false);
@@ -754,12 +804,12 @@ export function PlannerExperience({
     if (
       kind === "zap" ? !zapAllowed : kind === "place-bomb" ? !bombAllowed : !selfDestructAllowed
     ) {
-      setNotice(
+      warn(
         kind === "zap"
-          ? "Zap is unavailable — this formation does not arm it."
+          ? "Robots in this formation can't zap."
           : kind === "place-bomb"
-            ? "Place Bomb is unavailable — this robot carries no Time Bomb."
-            : "Self Destruct is unavailable — only a Team's last deployed robot can use it.",
+            ? "This robot has no Time Bomb."
+            : "Only your last robot standing can self destruct.",
       );
       return;
     }
@@ -785,7 +835,7 @@ export function PlannerExperience({
         ? "Set how long to Zap."
         : kind === "place-bomb"
           ? "Set the Time Bomb fuse, then add it."
-          : "Confirm Self Destruct — this robot will blow itself up.",
+          : "This blows the robot up. Confirm to add it.",
     );
   };
   const confirmSpecial = () => {
@@ -963,6 +1013,22 @@ export function PlannerExperience({
     [targetingBase, match.arena, projected.position, projected.posture, homeTiles, reachable],
   );
   const cursorState = cursorStateAt(cursor);
+  // The order whose card is open, for the tactical views to weigh up.
+  const orderInHand: OrderInHand | null =
+    aimTool || aimDialog !== null
+      ? { kind: "aim", target: aimDialog?.target ?? cursor, weapon: aimWeapon, shots: aimShots }
+      : scanDialog !== null
+        ? { kind: "scan", ...scanDialog }
+        : specialDialog;
+  const tactics = useTacticalPanels({
+    match,
+    matchId,
+    playerId: selfPlayerId,
+    orders,
+    robot: projectedShooter,
+    previewTick,
+    order: orderInHand,
+  });
   const targetingOverlay = useMemo<PlannerTargetingOverlay | null>(
     () =>
       targetingBase === null
@@ -979,6 +1045,19 @@ export function PlannerExperience({
       : (targetingBase.tiles[tile.y * match.arena.width + tile.x] ?? null);
   const aimedPreview = previewAt(aimDialog?.target ?? null);
 
+  const confirmScan = () => {
+    if (scanDialog === null) return;
+    commitSegment(
+      {
+        kind: "scan-and-fire",
+        weapon: scanDialog.weapon,
+        maxDistance: scanDialog.maxDistance,
+        seconds: scanDialog.seconds,
+      },
+      `Scan added · up to ${scanDialog.maxDistance} tiles for ${scanDialog.seconds} second${scanDialog.seconds === 1 ? "" : "s"}.`,
+    );
+  };
+
   // Active-fire controls that take over the strip's Aim/Scan entry-button slot
   // in place (constant strip height); null shows the two entry buttons.
   const fireControls =
@@ -993,22 +1072,8 @@ export function PlannerExperience({
         onSecondsChange={(seconds) =>
           setScanDialog((current) => (current === null ? null : { ...current, seconds }))
         }
-        onCancel={() => {
-          setScanDialog(null);
-          setSpecialDialog(null);
-          setNotice("Scan & Fire canceled.");
-        }}
-        onConfirm={() =>
-          commitSegment(
-            {
-              kind: "scan-and-fire",
-              weapon: scanDialog.weapon,
-              maxDistance: scanDialog.maxDistance,
-              seconds: scanDialog.seconds,
-            },
-            `Scan & Fire added · ${scanDialog.maxDistance} tiles for ${scanDialog.seconds} seconds.`,
-          )
-        }
+        onCancel={() => cancelFire("Scan canceled.")}
+        onConfirm={confirmScan}
       />
     ) : specialDialog !== null ? (
       <SpecialCommandControls
@@ -1029,9 +1094,7 @@ export function PlannerExperience({
         firingIntervalTicks={WEAPON_TIMING[aimWeapon].firingIntervalTicks}
         canReview={aimedPreview?.status === "eligible"}
         onShotsChange={setAimShots}
-        onCancel={() => {
-          cancelFire("Aim & Fire canceled.");
-        }}
+        onCancel={() => cancelFire("Aim canceled.")}
         onReview={() => setAimReviewOpen(true)}
       />
     ) : null;
@@ -1041,7 +1104,7 @@ export function PlannerExperience({
     if (conflictOrders === null) return;
     if (conflictOrders.turnNumber === match.turnNumber) {
       dispatch({ type: "keep-local" });
-      setNotice("Kept the unsent local draft for this server turn.");
+      setNotice("Kept this plan.");
       return;
     }
     const recovered = rebaseTurnOrders(
@@ -1055,8 +1118,8 @@ export function PlannerExperience({
     dispatch({ type: "recover-conflict", revision, orders: recovered });
     setNotice(
       recovered.timelines.length > 0
-        ? `Recovered the compatible command prefixes from Turn ${conflictOrders.turnNumber}. Review them before locking.`
-        : `The Turn ${conflictOrders.turnNumber} draft was preserved, but none of its commands are legal from the current state.`,
+        ? `Brought over the Turn ${conflictOrders.turnNumber} orders that still work. Check them before you lock.`
+        : `None of the Turn ${conflictOrders.turnNumber} orders work from here, so this turn starts fresh.`,
     );
   };
 
@@ -1066,7 +1129,7 @@ export function PlannerExperience({
       revision: state.conflictRevision ?? revision,
       orders: authoritativeOrders,
     });
-    setNotice("Using the current authoritative server turn.");
+    setNotice("Using the saved orders.");
   };
 
   // Rehearse: play the whole squad's orders in real time from the playhead.
@@ -1158,7 +1221,7 @@ export function PlannerExperience({
         setAimReviewOpen(false);
         setScanDialog(null);
         setSpecialDialog(null);
-        setNotice(moveTool ? "Move canceled." : "Firing action canceled.");
+        setNotice(moveTool ? "Move canceled." : "Order canceled.");
         return;
       }
       const target = event.target;
@@ -1300,45 +1363,50 @@ export function PlannerExperience({
         <AlertTriangle size={18} aria-hidden="true" />
         <span>
           {state.conflictOrders.turnNumber === match.turnNumber
-            ? "The server state changed while this browser has an unsent draft. Your work was preserved."
-            : `The server advanced to Turn ${match.turnNumber}. Your Turn ${state.conflictOrders.turnNumber} draft remains preserved for recovery.`}
+            ? "Your saved orders changed in another tab or device. The plan on this screen is still here."
+            : `Turn ${match.turnNumber} has started. Your unsent Turn ${state.conflictOrders.turnNumber} plan is still here.`}
         </span>
         <button type="button" onClick={keepOrRecoverConflict}>
           {state.conflictOrders.turnNumber === match.turnNumber
-            ? "Keep local draft"
-            : "Recover compatible commands"}
+            ? "Keep this plan"
+            : "Bring over what still works"}
         </button>
         <button type="button" onClick={acceptAuthoritative}>
-          Use server turn
+          {state.conflictOrders.turnNumber === match.turnNumber
+            ? "Use the saved orders"
+            : "Start this turn fresh"}
         </button>
       </div>
     ) : null;
   const plannerMenu = (
     <PlannerMenu alert={draftStorageStatus === "error"}>
-      <GraphicsQualityControl />
-      <FieldGuideButton />
-      {boardKind === "3d" ? (
-        <button type="button" className="planner-menu-item cursor-pointer" onClick={replayCoach}>
-          <GraduationCap size={14} aria-hidden="true" /> First turn guide
-        </button>
-      ) : null}
-      <Link className="planner-menu-item" href={`/room/${roomCode}`}>
-        Room {roomCode}
-      </Link>
-      <span className="planner-menu-item">
-        <ShieldCheck size={14} aria-hidden="true" /> Seat verified
-      </span>
-      <span className="planner-menu-item" role="status" aria-live="polite">
-        {draftStorageStatus === "saved" ? (
-          <Save size={14} aria-hidden="true" />
-        ) : (
-          <CloudOff size={14} aria-hidden="true" />
-        )}
-        {draftStorageStatus === "saved" ? "Saved locally" : "Memory only — storage unavailable"}
-      </span>
-      {onResign === undefined ? null : <ResignControl onResign={onResign} disabled={syncing} />}
+      <PlannerMenuItems
+        roomCode={roomCode}
+        savedLocally={draftStorageStatus === "saved"}
+        syncing={syncing}
+        onReplayCoach={boardKind === "3d" ? replayCoach : undefined}
+        extras={menuExtras}
+        onResign={onResign}
+      />
     </PlannerMenu>
   );
+  // Locking is final for the turn, so ask first when a robot would do nothing.
+  const idleMessage = idleRobotsMessage(team.robots, orders, robotNames);
+  const requestLock = () => {
+    if (idleMessage === null) onLockOrders?.(orders);
+    else setLockCheckOpen(true);
+  };
+  const lockCheck =
+    lockCheckOpen && idleMessage !== null ? (
+      <LockCheckDialog
+        message={idleMessage}
+        onKeepPlanning={() => setLockCheckOpen(false)}
+        onLock={() => {
+          setLockCheckOpen(false);
+          onLockOrders?.(orders);
+        }}
+      />
+    ) : null;
   const syncActions = (
     <>
       {onSaveOrders === undefined ? null : (
@@ -1357,7 +1425,7 @@ export function PlannerExperience({
             type="button"
             className="planner-lock-action"
             disabled={syncing}
-            onClick={() => onLockOrders(orders)}
+            onClick={requestLock}
           >
             <LockKeyhole size={14} aria-hidden="true" />
             {syncing ? "Locking…" : "Lock orders"}
@@ -1383,19 +1451,99 @@ export function PlannerExperience({
             .filter((robot) => robot.hp > 0)
             .map((robot) => timelineForRobot(orders, robot.id).segments),
           ordersOpened: coachOrdersOpened,
+          facingChosen: coachFacingChosen,
           rehearsed: coachRehearsed,
           skipped: coachSkipped,
         })
       : null;
+    const orderCard =
+      aimTool || aimDialog !== null ? (
+        <ShotCard
+          arena={match.arena}
+          shooter={projectedShooter}
+          shooterName={selectedName}
+          target={aimDialog?.target ?? cursor}
+          locked={aimDialog !== null}
+          weapon={aimWeapon}
+          weapons={weapons}
+          shots={aimShots}
+          maxShots={aimMaxShots}
+          ammo={aimAmmo}
+          firingIntervalTicks={WEAPON_TIMING[aimWeapon].firingIntervalTicks}
+          assumedPosture={targetingPosture}
+          authorizedContacts={authorizedContacts}
+          facts={tactics.orderFacts}
+          onWeapon={chooseWeapon}
+          onShots={setAimShots}
+          onConfirm={confirmAim}
+          onCancel={() => cancelFire("Aim canceled.")}
+        />
+      ) : scanDialog !== null ? (
+        <ScanCard
+          shooterName={selectedName}
+          robotClass={selectedRobot.definition.class}
+          weapon={scanDialog.weapon}
+          weapons={weapons}
+          ammo={projectedWeaponAmmo(selectedRobot, commandPrefix, scanDialog.weapon)}
+          maxDistance={scanDialog.maxDistance}
+          seconds={scanDialog.seconds}
+          secondsLeft={Math.ceil((budgetTicks - selectedEndTick) / TICKS_PER_SECOND)}
+          facts={tactics.orderFacts}
+          onWeapon={chooseWeapon}
+          onDistance={(maxDistance) =>
+            setScanDialog((current) => (current === null ? null : { ...current, maxDistance }))
+          }
+          onSeconds={(seconds) =>
+            setScanDialog((current) => (current === null ? null : { ...current, seconds }))
+          }
+          onConfirm={confirmScan}
+          onCancel={() => cancelFire("Scan canceled.")}
+        />
+      ) : specialDialog !== null ? (
+        <SpecialCard
+          kind={specialDialog.kind}
+          robotName={selectedName}
+          seconds={specialDialog.seconds}
+          facts={tactics.orderFacts}
+          onSeconds={(seconds) =>
+            setSpecialDialog((current) => (current === null ? null : { ...current, seconds }))
+          }
+          onConfirm={confirmSpecial}
+          onCancel={() => cancelFire(`${SPECIAL_COMMAND_NAMES[specialDialog.kind]} canceled.`)}
+        />
+      ) : null;
+    // One line at a time under the top bar: what just happened, else what to do next.
+    const hint =
+      projected.position === "dock" ? (
+        coachStep !== null ? null : (
+          <span>
+            Tap a tile in your home corner to deploy <strong>{selectedName}</strong>.
+          </span>
+        )
+      ) : moveTool ? (
+        <>
+          <span>
+            Tap where <strong>{selectedName}</strong> should go, even onto another robot&apos;s
+            tile.
+          </span>
+          <button type="button" className="cursor-pointer" onClick={() => setMoveTool(false)}>
+            Cancel move
+          </button>
+        </>
+      ) : coachStep !== null || fireActive || rehearsing ? null : (
+        <span>
+          Tap the floor to move <strong>{selectedName}</strong>, or pick an order below.
+        </span>
+      );
     return (
       <main
         className="tactical-planner desktop-viewport-gate"
         data-coach={coachStep?.id}
-        style={{ "--tactical-track-h": `${boardInsets.bottom}px` } as CSSProperties}
+        style={{ "--tactical-track-h": `${trackHeight}px` } as CSSProperties}
       >
         <PlannerBoard3D
           match={match}
-          focusTile={focusTile}
+          openingRegion={boardOpensOn}
           theme={arenaTheme ?? DEFAULT_ARENA_THEME}
           onUse2D={() => chooseBoard("2d")}
           insets={boardInsets}
@@ -1417,6 +1565,29 @@ export function PlannerExperience({
           onCursor={setCursor}
           onChooseTile={chooseBoardTile}
           onChooseRobot={pickRobotOnBoard}
+          viewToggles={tactics.viewToggles}
+          legend={tactics.legend}
+          layers={tactics.layers}
+          pointedLayer={tactics.pointedLayer}
+          onHoverTile={tactics.onHoverTile}
+          sideRef={sideRef}
+          side={
+            <>
+              {coachStep === null ? null : (
+                <FirstTurnCoach
+                  step={coachStep}
+                  turnSeconds={match.config.turnLengthSeconds}
+                  compact={orderCard !== null || faceOpen}
+                  onSkipStep={() =>
+                    setCoachSkipped((skipped) => new Set([...skipped, coachStep.id]))
+                  }
+                  onFinish={finishCoach}
+                />
+              )}
+              {orderCard}
+              {tactics.side}
+            </>
+          }
         />
         <header className="tactical-bar" ref={barRef}>
           <div className="tactical-bar-lead">
@@ -1466,139 +1637,44 @@ export function PlannerExperience({
             orders={orders}
             selectedRobotId={selectedRobot.id}
             budgetTicks={budgetTicks}
+            compact={
+              boardInsets.canvas.height - boardInsets.bottom <
+              RAIL_TOP + squadSize * FULL_CARD + NOTES_ROOM
+            }
+            notesFor={tactics.notesFor}
             onSelect={selectRobot}
             onClear={() =>
-              edit(
-                replaceTimeline(orders, selectedRobot.id, []),
-                `${selectedName} plan cleared. Undo remains available.`,
-              )
+              edit(replaceTimeline(orders, selectedRobot.id, []), `${selectedName}'s plan cleared.`)
             }
           />
         </div>
-        {conflictBanner}
-        {coachStep !== null ? (
-          fireActive && coachStep.id !== "aim" ? null : (
-            <FirstTurnCoach
-              step={coachStep}
-              turnSeconds={match.config.turnLengthSeconds}
-              onSkipStep={() => setCoachSkipped((skipped) => new Set([...skipped, coachStep.id]))}
-              onFinish={finishCoach}
-            />
-          )
-        ) : projected.position === "dock" ? (
-          <div className="tactical-hint" role="status">
-            Tap a tile in your home corner to deploy <strong>{selectedName}</strong>.
-          </div>
-        ) : !fireActive && !rehearsing ? (
-          <div className="tactical-hint" role="status">
-            {moveTool ? (
-              <>
-                Choose a destination for <strong>{selectedName}</strong>, including occupied tiles.
+        <div className="tactical-messages">
+          {conflictBanner}
+          {notice.length > 0 && !moveTool ? (
+            <div
+              className="planner-notice tactical-notice"
+              data-severity={notice === warningNotice ? "warning" : "info"}
+              data-panel="message"
+              role="status"
+              aria-live="polite"
+            >
+              <span>{notice}</span>
+              {notice === undoNotice && state.history.past.length > 0 ? (
                 <button
                   type="button"
-                  className="cursor-pointer underline min-h-11 px-2"
-                  onClick={() => setMoveTool(false)}
+                  className="tactical-notice-undo cursor-pointer"
+                  onClick={() => changeHistory("undo")}
                 >
-                  Cancel move
+                  <Undo2 size={14} aria-hidden="true" /> Undo
                 </button>
-              </>
-            ) : (
-              <>
-                Tap the floor to move <strong>{selectedName}</strong>, or pick an order in the bar
-                below.
-              </>
-            )}
-          </div>
-        ) : null}
-        {aimTool || aimDialog !== null ? (
-          <ShotCard
-            arena={match.arena}
-            shooter={projectedShooter}
-            shooterName={selectedName}
-            target={aimDialog?.target ?? cursor}
-            locked={aimDialog !== null}
-            weapon={aimWeapon}
-            weapons={weapons}
-            shots={aimShots}
-            maxShots={aimMaxShots}
-            ammo={aimAmmo}
-            firingIntervalTicks={WEAPON_TIMING[aimWeapon].firingIntervalTicks}
-            assumedPosture={targetingPosture}
-            authorizedContacts={authorizedContacts}
-            onWeapon={chooseWeapon}
-            onShots={setAimShots}
-            onConfirm={confirmAim}
-            onCancel={() => cancelFire("Aim canceled.")}
-          />
-        ) : scanDialog !== null ? (
-          <aside className="tactical-card scan-card" aria-label="Scan and fire">
-            <header>
-              <p className="eyebrow">Scan &amp; fire · {selectedName}</p>
-            </header>
-            {weapons.length > 1 ? (
-              <div className="shot-card-weapons" role="group" aria-label="Scan weapon">
-                {weapons.map((weapon) => (
-                  <button
-                    key={weapon}
-                    type="button"
-                    className="cursor-pointer"
-                    aria-pressed={scanDialog.weapon === weapon}
-                    onClick={() => chooseWeapon(weapon)}
-                  >
-                    {WEAPON_LABELS[weapon]}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <p className="shot-card-empty">
-              {projectedWeaponAmmo(selectedRobot, commandPrefix, scanDialog.weapon) === "unlimited"
-                ? "Unlimited ammo"
-                : `${projectedWeaponAmmo(selectedRobot, commandPrefix, scanDialog.weapon)} shots available before this action`}
-            </p>
-            <p className="shot-card-empty">
-              {selectedName} fires at any enemy that enters the lit arc within range.
-            </p>
-            {fireControls}
-          </aside>
-        ) : specialDialog !== null ? (
-          <aside
-            className="tactical-card scan-card"
-            aria-label={SPECIAL_COMMAND_NAMES[specialDialog.kind]}
-          >
-            <header>
-              <p className="eyebrow">
-                {SPECIAL_COMMAND_NAMES[specialDialog.kind]} · {selectedName}
-              </p>
-            </header>
-            <p className="shot-card-empty">
-              {specialDialog.kind === "zap"
-                ? `${selectedName} zaps any enemy standing on its tile, up to once a second.`
-                : specialDialog.kind === "place-bomb"
-                  ? `${selectedName} arms its Time Bomb here. It blasts every robot within ${TIME_BOMB_BLAST.radius} tiles, yours too.`
-                  : `${selectedName} explodes on its own tile, blasting every robot within ${TIME_BOMB_BLAST.radius} tiles — itself included. Nothing can follow it.`}
-            </p>
-            {fireControls}
-          </aside>
-        ) : null}
-        {notice.length === 0 ? null : (
-          <div
-            className="planner-notice tactical-notice"
-            data-severity={/blocked|out of|unavailable|invalid/i.test(notice) ? "warning" : "info"}
-            role="status"
-            aria-live="polite"
-          >
-            <span>{notice}</span>
-            {notice === undoNotice && state.history.past.length > 0 ? (
-              <button
-                type="button"
-                className="tactical-notice-undo cursor-pointer"
-                onClick={() => changeHistory("undo")}
-              >
-                <Undo2 size={14} aria-hidden="true" /> Undo
-              </button>
-            ) : null}
-          </div>
-        )}
+              ) : null}
+            </div>
+          ) : hint === null ? null : (
+            <div className="tactical-hint" data-panel="message" role="status">
+              {hint}
+            </div>
+          )}
+        </div>
         <div className="tactical-track" ref={trackRef}>
           {rehearsing ? null : (
             <CommandBar
@@ -1649,6 +1725,8 @@ export function PlannerExperience({
             budgetTicks={budgetTicks}
             previewTick={previewTick}
             rehearsing={rehearsing}
+            lanes={orderCard === null ? lanes : "selected"}
+            {...(orderCard === null ? { onLanes: setChosenLanes } : {})}
             onPreviewTick={(tick) => {
               setRehearsing(false);
               setPreviewTick(tick);
@@ -1659,6 +1737,7 @@ export function PlannerExperience({
             onRemoveFrom={removeFrom}
           />
         </div>
+        {lockCheck}
       </main>
     );
   }
@@ -1668,28 +1747,7 @@ export function PlannerExperience({
       <div className="ambient-grid" aria-hidden="true" />
       <header className="planner-header">
         <div className="planner-header-lead">
-          <PlannerMenu alert={draftStorageStatus === "error"}>
-            <FieldGuideButton />
-            <Link className="planner-menu-item" href={`/room/${roomCode}`}>
-              Room {roomCode}
-            </Link>
-            <span className="planner-menu-item">
-              <ShieldCheck size={14} aria-hidden="true" /> Seat verified
-            </span>
-            <span className="planner-menu-item" role="status" aria-live="polite">
-              {draftStorageStatus === "saved" ? (
-                <Save size={14} aria-hidden="true" />
-              ) : (
-                <CloudOff size={14} aria-hidden="true" />
-              )}
-              {draftStorageStatus === "saved"
-                ? "Saved locally"
-                : "Memory only — storage unavailable"}
-            </span>
-            {onResign === undefined ? null : (
-              <ResignControl onResign={onResign} disabled={syncing} />
-            )}
-          </PlannerMenu>
+          {plannerMenu}
           <div className="planner-header-title">
             <p className="eyebrow">Turn {match.turnNumber} · Private draft</p>
             <h1>{team.name} command board</h1>
@@ -1712,7 +1770,7 @@ export function PlannerExperience({
                 type="button"
                 className="planner-lock-action"
                 disabled={syncing}
-                onClick={() => onLockOrders(orders)}
+                onClick={requestLock}
               >
                 <LockKeyhole size={14} aria-hidden="true" />
                 {syncing ? "Locking…" : "Lock orders"}
@@ -1723,24 +1781,7 @@ export function PlannerExperience({
         </div>
       </header>
       <FirstTimeHint />
-      {state.conflictRevision !== null && state.conflictOrders !== null ? (
-        <div className="planner-conflict" role="alert">
-          <AlertTriangle size={18} aria-hidden="true" />
-          <span>
-            {state.conflictOrders.turnNumber === match.turnNumber
-              ? "The server state changed while this browser has an unsent draft. Your work was preserved."
-              : `The server advanced to Turn ${match.turnNumber}. Your Turn ${state.conflictOrders.turnNumber} draft remains preserved for recovery.`}
-          </span>
-          <button type="button" onClick={keepOrRecoverConflict}>
-            {state.conflictOrders.turnNumber === match.turnNumber
-              ? "Keep local draft"
-              : "Recover compatible commands"}
-          </button>
-          <button type="button" onClick={acceptAuthoritative}>
-            Use server turn
-          </button>
-        </div>
-      ) : null}
+      {conflictBanner}
       <RobotSelector
         robots={team.robots}
         names={robotNames}
@@ -1754,7 +1795,7 @@ export function PlannerExperience({
         onClear={() =>
           edit(
             replaceTimeline(orders, selectedRobot.id, []),
-            `${robotNames.get(selectedRobot.id) ?? "Selected robot"} plan cleared. Undo remains available.`,
+            `${robotNames.get(selectedRobot.id) ?? "Selected robot"}'s plan cleared.`,
           )
         }
       />
@@ -1888,9 +1929,7 @@ export function PlannerExperience({
           {notice.length === 0 ? null : (
             <div
               className="planner-notice"
-              data-severity={
-                /blocked|out of|unavailable|invalid/i.test(notice) ? "warning" : "info"
-              }
+              data-severity={notice === warningNotice ? "warning" : "info"}
               role="status"
               aria-live="polite"
             >
@@ -1914,6 +1953,7 @@ export function PlannerExperience({
           />
         ) : null}
       </div>
+      {lockCheck}
     </main>
   );
 }

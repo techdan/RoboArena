@@ -8,6 +8,8 @@ import type {
   Posture,
   ResolutionEvent,
   RobotClass,
+  RobotState,
+  TeamState,
   TileCoord,
   TurnOrders,
 } from "../../engine/types";
@@ -23,10 +25,19 @@ import {
   type PlayerColor,
   type RoomConfig,
 } from "../setup/validate";
+import { completeObservedRobot } from "./observedRobot";
 
 export const PROTOCOL_VERSION = 1 as const;
 const requestIdSchema = z.string().min(1).max(64);
 const tokenSchema = z.string().min(32).max(128);
+const matchIdSchema = z.string().min(1).max(80);
+const playerIdSchema = z.string().min(1).max(80);
+/** Hand-typed, so spaces, dashes and lower case are forgiven. Same symbols as room codes. */
+export const seatCodeSchema = z
+  .string()
+  .max(32)
+  .transform((value) => value.replace(/[\s-]+/g, "").toUpperCase())
+  .pipe(z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/, "Seat codes have eight letters or numbers."));
 
 const envelope = {
   version: z.literal(PROTOCOL_VERSION),
@@ -37,6 +48,8 @@ const identity = {
   name: playerNameSchema,
   color: playerColorSchema,
 };
+
+const seat = { code: roomCodeSchema, token: tokenSchema };
 
 const tileCoordSchema = z.object({ x: z.number().int(), y: z.number().int() }).strict();
 const weaponIdSchema = z.enum([
@@ -232,6 +245,71 @@ export const clientMessageSchema = z.discriminatedUnion("kind", [
       tick: z.number().int().min(0).max(144_000),
     })
     .strict(),
+  z
+    .object({
+      ...envelope,
+      kind: z.literal("GetTurnMovie"),
+      ...seat,
+      matchId: matchIdSchema,
+      turnNumber: z.number().int().min(1),
+    })
+    .strict(),
+  z
+    .object({
+      ...envelope,
+      kind: z.literal("ProposePlayOn"),
+      ...seat,
+      matchId: matchIdSchema,
+      turnNumber: z.number().int().min(1),
+      /** The teams the player was shown, so nobody proposes something they did not read. */
+      absentPlayerIds: z.array(playerIdSchema).min(1).max(3),
+    })
+    .strict(),
+  z
+    .object({
+      ...envelope,
+      kind: z.literal("AgreePlayOn"),
+      ...seat,
+      matchId: matchIdSchema,
+      voteId: z.string().min(1).max(80),
+    })
+    .strict(),
+  z
+    .object({
+      ...envelope,
+      kind: z.literal("ClosePlayOn"),
+      ...seat,
+      matchId: matchIdSchema,
+      voteId: z.string().min(1).max(80),
+    })
+    .strict(),
+  z
+    .object({ ...envelope, kind: z.literal("OpenRematch"), ...seat, matchId: matchIdSchema })
+    .strict(),
+  z
+    .object({
+      ...envelope,
+      kind: z.literal("JoinRematch"),
+      code: roomCodeSchema,
+      rematchId: z.string().min(1).max(64),
+      config: roomConfigSchema,
+      ...identity,
+    })
+    .strict(),
+  z.object({ ...envelope, kind: z.literal("CreateSeatCode"), ...seat }).strict(),
+  z
+    .object({
+      ...envelope,
+      kind: z.literal("RedeemSeatCode"),
+      code: roomCodeSchema,
+      seatCode: seatCodeSchema,
+    })
+    .strict(),
+  z.object({ ...envelope, kind: z.literal("SignOutOtherDevices"), ...seat }).strict(),
+  z
+    .object({ ...envelope, kind: z.literal("RemovePlayer"), ...seat, playerId: playerIdSchema })
+    .strict(),
+  z.object({ ...envelope, kind: z.literal("LeaveRoom"), ...seat }).strict(),
 ]);
 
 type ParsedClientMessage = z.infer<typeof clientMessageSchema>;
@@ -258,12 +336,19 @@ export interface PublicRoom {
   readonly config: RoomConfig;
   readonly players: readonly PublicPlayer[];
   readonly matchId?: string;
+  /** Opened from a finished match, whose players see an invitation to it. */
+  readonly rematch?: true;
 }
 
 export interface ParticipantRoomStatus {
   readonly status: "planning" | "waiting" | "turn-ready" | "finished";
+  /** The turn to plan or, when a movie is ready, the first one not yet watched. */
   readonly turnNumber: number;
   readonly waitingForPlayers: number;
+  /** Knocked out or resigned while the match goes on. */
+  readonly spectating?: true;
+  /** Room code of the finished match's rematch. */
+  readonly rematchRoom?: string;
 }
 
 export interface RoomSnapshotMessage {
@@ -277,12 +362,66 @@ export interface RoomSnapshotMessage {
   readonly participantToken?: string;
 }
 
-export type SerializedMatchState = Omit<MatchState, "lastKnownMarkers"> & {
+/**
+ * What a player can see of another team's robot on the board. Ammunition, bombs
+ * and stagger counters never leave the server; `armor` is public class data.
+ */
+export interface ObservedRobotState {
+  readonly id: string;
+  readonly teamId: string;
+  readonly robotClass: RobotClass;
+  readonly armor: number;
+  readonly position: RobotState["position"];
+  readonly hp: number;
+  readonly posture: Posture;
+  readonly scanHeading: Heading;
+}
+
+export type SerializedTeamState = Omit<TeamState, "robots"> & {
+  readonly robots: readonly (RobotState | ObservedRobotState)[];
+};
+
+export type SerializedMatchState = Omit<MatchState, "lastKnownMarkers" | "teams"> & {
+  readonly teams: readonly SerializedTeamState[];
   readonly lastKnownMarkers: readonly {
     readonly teamId: string;
     readonly markers: readonly LastKnownMarker[];
   }[];
 };
+
+/**
+ * Playing a turn on without the teams that have not locked. `available` means
+ * this player may propose it; `open` means a proposal is waiting for agreement.
+ */
+export type PlayOnStatus =
+  | {
+      readonly status: "available";
+      readonly absentPlayerIds: readonly string[];
+      readonly voterIds: readonly string[];
+    }
+  | {
+      readonly status: "open";
+      readonly voteId: string;
+      readonly proposedBy: string;
+      readonly absentPlayerIds: readonly string[];
+      readonly voterIds: readonly string[];
+      readonly agreedPlayerIds: readonly string[];
+    };
+
+/** One turn that was played without this player's orders, about their own robots only. */
+export interface TurnPlayedWithoutYou {
+  readonly turnNumber: number;
+  /** Robots that had not deployed and were placed in the home corner. */
+  readonly placedRobots: number;
+  readonly lostRobots: number;
+}
+
+export interface RematchInvitation {
+  readonly id: string;
+  readonly code: string;
+  readonly config: RoomConfig;
+  readonly openedBy: string;
+}
 
 export interface MatchSnapshotMessage {
   readonly version: typeof PROTOCOL_VERSION;
@@ -300,7 +439,20 @@ export interface MatchSnapshotMessage {
   /** Public participation/readiness; never derived from visibility-filtered robots. */
   readonly requiredPlayerIds?: readonly string[];
   readonly needsOrderReview?: boolean;
+  /**
+   * The next movie to watch, at most one. Empty with `unseenTurnNumbers` set when
+   * this connection already received it.
+   */
   readonly unseenTurns: readonly ParticipantTurnResult[];
+  /** Every resolved turn still to watch, oldest first. */
+  readonly unseenTurnNumbers?: readonly number[];
+  /** Turns still to watch that were played without this player's orders. */
+  readonly playedWithoutYou?: readonly TurnPlayedWithoutYou[];
+  readonly resignedPlayerIds?: readonly string[];
+  /** This player is out of the match and follows it. */
+  readonly spectating?: true;
+  readonly playOn?: PlayOnStatus;
+  readonly rematch?: RematchInvitation;
   /** The host's arena look for the 3D movie; absent for rooms made before looks existed. */
   readonly arenaTheme?: ArenaThemeName;
   readonly outcome?: "won" | "draw";
@@ -355,6 +507,10 @@ export interface ParticipantTurnResult {
   readonly initialState: SerializedMatchState;
   readonly events: readonly ParticipantResolutionEvent[];
   readonly playbackTick: number;
+  /** Teams whose orders were not used because the others agreed to play on. */
+  readonly absentTeamIds?: readonly string[];
+  /** Shown to a player who was already out: only what every playing team could see. */
+  readonly spectated?: true;
 }
 
 export type ProtocolErrorCode =
@@ -374,6 +530,11 @@ export type ProtocolErrorCode =
   | "STALE_TURN"
   | "ORDERS_LOCKED"
   | "INVALID_ORDERS"
+  | "PLAY_ON_CHANGED"
+  | "SEAT_CODE_INVALID"
+  | "SEAT_LIMIT"
+  | "SEAT_REMOVED"
+  | "SIGNED_OUT"
   | "INTERNAL_ERROR";
 
 export interface ProtocolErrorMessage {
@@ -386,7 +547,41 @@ export interface ProtocolErrorMessage {
   readonly supportId?: string;
 }
 
-export type ServerMessage = RoomSnapshotMessage | MatchSnapshotMessage | ProtocolErrorMessage;
+/** One resolved turn as this player may see it, for rewatching on any device. */
+export interface TurnMovieMessage {
+  readonly version: typeof PROTOCOL_VERSION;
+  readonly requestId: string;
+  readonly kind: "TurnMovie";
+  readonly matchId: string;
+  readonly turn: ParticipantTurnResult;
+}
+
+/** A single-use code that opens the same seat on another device. Never stored in clear. */
+export interface SeatCodeMessage {
+  readonly version: typeof PROTOCOL_VERSION;
+  readonly requestId: string;
+  readonly kind: "SeatCode";
+  readonly seatCode: string;
+  readonly validForSeconds: number;
+  /** Devices holding this seat now, this one included. */
+  readonly devices: number;
+}
+
+/** The sender gave up their lobby seat. */
+export interface RoomLeftMessage {
+  readonly version: typeof PROTOCOL_VERSION;
+  readonly requestId: string;
+  readonly kind: "RoomLeft";
+  readonly code: string;
+}
+
+export type ServerMessage =
+  | RoomSnapshotMessage
+  | MatchSnapshotMessage
+  | TurnMovieMessage
+  | SeatCodeMessage
+  | RoomLeftMessage
+  | ProtocolErrorMessage;
 
 const publicPlayerSchema = z
   .object({
@@ -408,6 +603,7 @@ const publicRoomSchema = z
     config: roomConfigSchema,
     players: z.array(publicPlayerSchema).min(1).max(4),
     matchId: z.string().min(1).max(80).optional(),
+    rematch: z.literal(true).optional(),
   })
   .strict();
 const participantRoomStatusSchema = z
@@ -415,6 +611,8 @@ const participantRoomStatusSchema = z
     status: z.enum(["planning", "waiting", "turn-ready", "finished"]),
     turnNumber: z.number().int().min(1),
     waitingForPlayers: z.number().int().min(0).max(4),
+    spectating: z.literal(true).optional(),
+    rematchRoom: roomCodeSchema.optional(),
   })
   .strict();
 
@@ -453,6 +651,19 @@ const robotStateSchema = z
   })
   .strict()
   .refine((robot) => robot.hp <= robot.definition.armor, "Robot HP cannot exceed armor.");
+const observedRobotSchema = z
+  .object({
+    id: z.string().min(1),
+    teamId: z.string().min(1),
+    robotClass: robotClassSchema,
+    armor: z.number().int().positive(),
+    position: z.union([tileCoordSchema, z.literal("dock")]),
+    hp: z.number().int().nonnegative(),
+    posture: postureSchema,
+    scanHeading: headingSchema,
+  })
+  .strict()
+  .refine((robot) => robot.hp <= robot.armor, "Robot HP cannot exceed armor.");
 const teamStateSchema = z
   .object({
     id: z.string().min(1),
@@ -461,7 +672,7 @@ const teamStateSchema = z
     side: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
     homeSlot: homeSlotSchema,
     brain: z.enum(["human", "stupid"]),
-    robots: z.array(robotStateSchema),
+    robots: z.array(z.union([robotStateSchema, observedRobotSchema])),
     score: z.number().int(),
   })
   .strict();
@@ -475,7 +686,9 @@ const serializedMatchStateSchema = z
         arenaType: z.enum(["rubble", "suburbs", "computer"]),
         arenaSizeName: z.string().min(1),
         turnLengthSeconds: z.number().int().min(1).max(40),
-        rulesRevision: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(),
+        rulesRevision: z
+          .union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)])
+          .optional(),
         showEnemyPositions: z.literal(true).optional(),
         zapArmed: z.literal(true).optional(),
       })
@@ -756,6 +969,36 @@ const roomSnapshotSchema = z
     participantToken: tokenSchema.optional(),
   })
   .strict();
+const participantTurnSchema = z
+  .object({
+    turnNumber: z.number().int().min(1),
+    initialState: serializedMatchStateSchema,
+    events: z.array(participantEventSchema),
+    playbackTick: z.number().int().nonnegative(),
+    absentTeamIds: z.array(z.string().min(1)).max(4).optional(),
+    spectated: z.literal(true).optional(),
+  })
+  .strict();
+const playerIdsSchema = z.array(z.string().min(1)).max(4);
+const playOnSchema = z.discriminatedUnion("status", [
+  z
+    .object({
+      status: z.literal("available"),
+      absentPlayerIds: playerIdsSchema,
+      voterIds: playerIdsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("open"),
+      voteId: z.string().min(1),
+      proposedBy: z.string().min(1),
+      absentPlayerIds: playerIdsSchema,
+      voterIds: playerIdsSchema,
+      agreedPlayerIds: playerIdsSchema,
+    })
+    .strict(),
+]);
 const matchSnapshotSchema = z
   .object({
     version: z.literal(PROTOCOL_VERSION),
@@ -772,16 +1015,31 @@ const matchSnapshotSchema = z
     lockedPlayerIds: z.array(z.string().min(1)).max(4),
     requiredPlayerIds: z.array(z.string().min(1)).max(4).optional(),
     needsOrderReview: z.boolean().optional(),
-    unseenTurns: z.array(
-      z
-        .object({
-          turnNumber: z.number().int().min(1),
-          initialState: serializedMatchStateSchema,
-          events: z.array(participantEventSchema),
-          playbackTick: z.number().int().nonnegative(),
-        })
-        .strict(),
-    ),
+    unseenTurns: z.array(participantTurnSchema),
+    unseenTurnNumbers: z.array(z.number().int().min(1)).optional(),
+    playedWithoutYou: z
+      .array(
+        z
+          .object({
+            turnNumber: z.number().int().min(1),
+            placedRobots: z.number().int().nonnegative(),
+            lostRobots: z.number().int().nonnegative(),
+          })
+          .strict(),
+      )
+      .optional(),
+    resignedPlayerIds: playerIdsSchema.optional(),
+    spectating: z.literal(true).optional(),
+    playOn: playOnSchema.optional(),
+    rematch: z
+      .object({
+        id: z.string().min(1).max(64),
+        code: roomCodeSchema,
+        config: roomConfigSchema,
+        openedBy: z.string().min(1),
+      })
+      .strict()
+      .optional(),
     arenaTheme: arenaThemeSchema.optional(),
     outcome: z.enum(["won", "draw"]).optional(),
     winningSide: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
@@ -812,6 +1070,11 @@ const protocolErrorSchema = z
       "STALE_TURN",
       "ORDERS_LOCKED",
       "INVALID_ORDERS",
+      "PLAY_ON_CHANGED",
+      "SEAT_CODE_INVALID",
+      "SEAT_LIMIT",
+      "SEAT_REMOVED",
+      "SIGNED_OUT",
       "INTERNAL_ERROR",
     ]),
     message: z.string().min(1).max(500),
@@ -822,9 +1085,40 @@ const protocolErrorSchema = z
   })
   .strict();
 
+const turnMovieSchema = z
+  .object({
+    version: z.literal(PROTOCOL_VERSION),
+    requestId: requestIdSchema,
+    kind: z.literal("TurnMovie"),
+    matchId: matchIdSchema,
+    turn: participantTurnSchema,
+  })
+  .strict();
+const seatCodeMessageSchema = z
+  .object({
+    version: z.literal(PROTOCOL_VERSION),
+    requestId: requestIdSchema,
+    kind: z.literal("SeatCode"),
+    seatCode: z.string().length(8),
+    validForSeconds: z.number().int().positive(),
+    devices: z.number().int().positive(),
+  })
+  .strict();
+const roomLeftSchema = z
+  .object({
+    version: z.literal(PROTOCOL_VERSION),
+    requestId: requestIdSchema,
+    kind: z.literal("RoomLeft"),
+    code: roomCodeSchema,
+  })
+  .strict();
+
 export const serverMessageSchema = z.discriminatedUnion("kind", [
   roomSnapshotSchema,
   matchSnapshotSchema,
+  turnMovieSchema,
+  seatCodeMessageSchema,
+  roomLeftSchema,
   protocolErrorSchema,
 ]);
 
@@ -846,8 +1140,26 @@ export const serializeMatchState = (match: MatchState): SerializedMatchState => 
   lastKnownMarkers: [...match.lastKnownMarkers].map(([teamId, markers]) => ({ teamId, markers })),
 });
 
+/** Reduce one robot to what another team can see of it. */
+export const observeRobot = (robot: RobotState): ObservedRobotState => ({
+  id: robot.id,
+  teamId: robot.teamId,
+  robotClass: robot.definition.class,
+  armor: robot.definition.armor,
+  position: robot.position,
+  hp: robot.hp,
+  posture: robot.posture,
+  scanHeading: robot.scanHeading,
+});
+
 export const deserializeMatchState = (value: SerializedMatchState): MatchState => ({
   ...value,
+  teams: value.teams.map((team) => ({
+    ...team,
+    robots: team.robots.map((robot) =>
+      "definition" in robot ? robot : completeObservedRobot(robot, value.config),
+    ),
+  })),
   lastKnownMarkers: new Map(value.lastKnownMarkers.map((entry) => [entry.teamId, entry.markers])),
 });
 

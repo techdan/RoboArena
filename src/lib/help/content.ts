@@ -1,23 +1,14 @@
-import { ROBOT_CATALOG_DATA, WEAPON_CATALOG_DATA } from "../../engine/catalogData";
-import {
-  DEPLOY_COST_TICKS,
-  MOVE_DOUBLE_COST_TICKS,
-  MOVE_SINGLE_COST_TICKS,
-  BOMB_MAX_FUSE_SECONDS,
-  PLACE_BOMB_COST_TICKS,
-  SELF_DESTRUCT_COST_TICKS,
-  SELF_DESTRUCT_IMPACT_DELAY_TICKS,
-  POSTURE_CHANGE_COST_TICKS,
-  SCAN_DIRECTION_COST_TICKS,
-  WEAPON_MAX_RANGE,
-  TIME_BOMB_BLAST,
-  WEAPON_TIMING,
-  ZAP_COOLDOWN_TICKS,
-  ZAP_DAMAGE_ROLL,
-  ZAP_MAX_SECONDS,
-} from "../../engine/constants";
+/**
+ * The Field Guide's text. Every number is read from the rules of the room or
+ * match on screen, so the guide cannot disagree with the game being played.
+ */
+
+import { BOMB_MAX_FUSE_SECONDS, ZAP_MAX_SECONDS } from "../../engine/constants";
+import type { Ruleset } from "../../engine/ruleset";
 import { canTraverse, isFullSpeedTerrain } from "../../engine/traversal";
-import type { Posture, RobotClass, Terrain, WeaponId } from "../../engine/types";
+import type { Posture, RobotClass, Terrain, WeaponDefinition } from "../../engine/types";
+import { SCAN_EXAMPLE_DISTANCE, scanOdds } from "../../planner/scanOdds";
+import { SPREAD_RULE_TEXT } from "../../planner/scatter";
 import { formatGameTime } from "../formatTime";
 
 export type HelpTab = "robots" | "terrain" | "actions" | "formations";
@@ -72,13 +63,12 @@ const titleCase = (value: string): string =>
     .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
     .join(" ");
 
-const weaponSummary = (weaponId: WeaponId): string => {
-  const weapon = WEAPON_CATALOG_DATA[weaponId];
+const weaponSummary = (weapon: WeaponDefinition): string => {
   const ammo =
     weapon.startingAmmo === "unlimited"
       ? "unlimited ammo"
       : `${weapon.startingAmmo} match ammo; no turn refill`;
-  return `${weapon.displayName}, range ${WEAPON_MAX_RANGE}, ${ammo}`;
+  return `${weapon.displayName}, range ${weapon.maxRange}, ${ammo}`;
 };
 
 const robotRole: Readonly<Record<V1RobotClass, string>> = {
@@ -88,30 +78,34 @@ const robotRole: Readonly<Record<V1RobotClass, string>> = {
   missile: "Limited-ammo explosive support whose blast can also hurt friendlies.",
 };
 
-export const ROBOT_HELP: readonly HelpTopic[] = V1_ROBOT_CLASSES.map((robotClass) => {
-  const robot = ROBOT_CATALOG_DATA[robotClass];
-  const weapons = [robot.primaryWeapon, ...(robot.secondaryWeapons ?? [])];
-  return {
-    id: `robot:${robotClass}`,
-    tab: "robots",
-    title: `${titleCase(robotClass)} Robot`,
-    summary: robotRole[robotClass],
-    details: [
-      "Upright and ducking can cross passable terrain; crouching can move only on open ground.",
-      "Lower posture can improve endpoint cover, but posture changes consume timeline time.",
-    ],
-    facts: [
-      { label: "Armor", value: `${robot.armor} HP` },
-      { label: "Accuracy", value: `Tier ${robot.accuracy}` },
-      { label: "Rating", value: `${robot.rating}` },
-      { label: "Weapons", value: weapons.map(weaponSummary).join("; ") },
-    ],
-  } satisfies HelpTopic;
-});
+const robotHelp = (rules: Ruleset): readonly HelpTopic[] =>
+  V1_ROBOT_CLASSES.map((robotClass) => {
+    const robot = rules.robots[robotClass];
+    const weapons = [robot.primaryWeapon, ...(robot.secondaryWeapons ?? [])];
+    return {
+      id: `robot:${robotClass}`,
+      tab: "robots",
+      title: `${titleCase(robotClass)} Robot`,
+      summary: robotRole[robotClass],
+      details: [
+        "Upright and ducking can cross passable terrain; crouching can move only on open ground.",
+        "Lower posture can improve endpoint cover, but posture changes consume timeline time.",
+      ],
+      facts: [
+        { label: "Armor", value: `${robot.armor} HP` },
+        { label: "Accuracy", value: `Tier ${robot.accuracy}` },
+        { label: "Rating", value: `${robot.rating}` },
+        {
+          label: "Weapons",
+          value: weapons.map((weapon) => weaponSummary(rules.weapons[weapon])).join("; "),
+        },
+      ],
+    } satisfies HelpTopic;
+  });
 
 const terrainSummary: Readonly<Record<Terrain, string>> = {
   open: "Clear ground and the only terrain eligible for compressed two-tile movement.",
-  rough: "Passable slow ground that forces one-tile movement selectors.",
+  rough: "Passable but slow: robots cross it one tile at a time.",
   "low-wall": "Passable while upright or ducking and valuable as endpoint cover.",
   wall: "Solid terrain that blocks movement and line of sight.",
   bush: "Passable slow terrain that changes endpoint cover.",
@@ -129,7 +123,7 @@ const terrainCover: Readonly<Record<Terrain, string>> = {
   "outer-wall": "Blocks sight completely.",
 };
 
-export const TERRAIN_HELP: readonly HelpTopic[] = TERRAIN_TYPES.map((terrain) => ({
+const TERRAIN_HELP: readonly HelpTopic[] = TERRAIN_TYPES.map((terrain) => ({
   id: `terrain:${terrain}`,
   tab: "terrain",
   title: titleCase(terrain),
@@ -150,20 +144,27 @@ export const TERRAIN_HELP: readonly HelpTopic[] = TERRAIN_TYPES.map((terrain) =>
   ],
 }));
 
-const weaponCadences = (mode: "aim" | "scan"): string =>
-  (Object.keys(WEAPON_CATALOG_DATA) as WeaponId[])
-    .filter((weaponId) => weaponId !== "grenade-launcher")
+const weaponCadences = (rules: Ruleset, mode: "aim" | "scan"): string =>
+  Object.values(rules.weapons)
+    .filter((weapon) => weapon.id !== "grenade-launcher")
     .map(
-      (weaponId) =>
-        `${WEAPON_CATALOG_DATA[weaponId].displayName} ${formatGameTime(
-          mode === "aim"
-            ? WEAPON_TIMING[weaponId].firingIntervalTicks
-            : WEAPON_TIMING[weaponId].scanFiringIntervalTicks,
+      (weapon) =>
+        `${weapon.displayName} ${formatGameTime(
+          mode === "aim" ? weapon.firingIntervalTicks : weapon.scanFiringIntervalTicks,
         )}`,
     )
     .join(" · ");
 
-export const ACTION_HELP: readonly HelpTopic[] = [
+/** The same enemy at three scan distances, so the trade-off shows in numbers. */
+const scanExamples = (rules: Ruleset): string =>
+  [SCAN_EXAMPLE_DISTANCE, 12, rules.weapons.rifle.maxRange]
+    .map((maxDistance) => {
+      const odds = scanOdds("rifle", maxDistance);
+      return `Watching ${maxDistance} tiles: ${odds.standing}% standing, ${odds.crouching}% crouching`;
+    })
+    .join(" · ");
+
+const actionHelp = (rules: Ruleset): readonly HelpTopic[] => [
   {
     id: "action:movement",
     tab: "actions",
@@ -175,9 +176,9 @@ export const ACTION_HELP: readonly HelpTopic[] = [
       "Editing an earlier command removes later commands that no longer form a legal timeline.",
     ],
     facts: [
-      { label: "One tile", value: formatGameTime(MOVE_SINGLE_COST_TICKS) },
-      { label: "Two tiles", value: formatGameTime(MOVE_DOUBLE_COST_TICKS) },
-      { label: "Deploy", value: formatGameTime(DEPLOY_COST_TICKS) },
+      { label: "One tile", value: formatGameTime(rules.movement.singleTicks) },
+      { label: "Two tiles", value: formatGameTime(rules.movement.doubleTicks) },
+      { label: "Deploy", value: formatGameTime(rules.movement.deployTicks) },
     ],
   },
   {
@@ -189,7 +190,7 @@ export const ACTION_HELP: readonly HelpTopic[] = [
       "Posture affects movement permission, cover, and the projected state used by later commands.",
       "Upright to Crouching (and back) passes through Ducking and costs two changes.",
     ],
-    facts: [{ label: "Cost per level", value: formatGameTime(POSTURE_CHANGE_COST_TICKS) }],
+    facts: [{ label: "Cost per level", value: formatGameTime(rules.movement.postureTicks) }],
   },
   {
     id: "action:scan-direction",
@@ -200,7 +201,7 @@ export const ACTION_HELP: readonly HelpTopic[] = [
       "The two perpendicular boundary rays are included in the scan gate.",
       "The robot turns one eighth at a time the shortest way round; a half turn goes clockwise.",
     ],
-    facts: [{ label: "Cost per eighth", value: formatGameTime(SCAN_DIRECTION_COST_TICKS) }],
+    facts: [{ label: "Cost per eighth", value: formatGameTime(rules.movement.scanTurnTicks) }],
   },
   {
     id: "action:aim-fire",
@@ -210,9 +211,10 @@ export const ACTION_HELP: readonly HelpTopic[] = [
       "Target a tile immediately; a robot on another tile is never substituted as the target.",
     details: [
       "Repeat fire schedules another shot at the selected weapon cadence while time remains.",
+      `${SPREAD_RULE_TEXT["grenade-launcher"]} ${SPREAD_RULE_TEXT["missile-launcher"]} Throwing or launching to the side is less exact, so face the target first.`,
       "The authorized preview can explain range, sight, cover, and visible target state without exposing hidden contacts.",
     ],
-    facts: [{ label: "Cadence", value: weaponCadences("aim") }],
+    facts: [{ label: "Cadence", value: weaponCadences(rules, "aim") }],
   },
   {
     id: "action:scan-fire",
@@ -222,9 +224,16 @@ export const ACTION_HELP: readonly HelpTopic[] = [
       "Watch the forward scan gate for a visible eligible contact, then fire on acquisition.",
     details: [
       "You choose both engagement distance and duration. Command boundaries create deterministic acquisition opportunities.",
-      "The engagement distance is a player-set cap and does not change the weapon’s maximum range.",
+      "The distance you set also changes the aim: watching less far aims better, but the robot ignores anyone beyond it.",
+      `Grenades and missiles have no hit roll, so for them the distance only limits who they fire at. They hold fire on anyone closer than ${rules.scanFire.explosiveMinDistance} tiles.`,
     ],
-    facts: [{ label: "Repeat cadence", value: weaponCadences("scan") }],
+    facts: [
+      {
+        label: `Rifle hit chance, enemy ${SCAN_EXAMPLE_DISTANCE} tiles away in the open`,
+        value: scanExamples(rules),
+      },
+      { label: "Repeat cadence", value: weaponCadences(rules, "scan") },
+    ],
   },
   {
     id: "action:zap",
@@ -237,10 +246,10 @@ export const ACTION_HELP: readonly HelpTopic[] = [
     ],
     facts: [
       { label: "Duration", value: `1–${ZAP_MAX_SECONDS}s` },
-      { label: "Rate", value: `At most once per ${formatGameTime(ZAP_COOLDOWN_TICKS)}` },
+      { label: "Rate", value: `At most once per ${formatGameTime(rules.zap.cooldownTicks)}` },
       {
         label: "Damage",
-        value: `${ZAP_DAMAGE_ROLL.base}–${ZAP_DAMAGE_ROLL.base + ZAP_DAMAGE_ROLL.mask} HP, no cover`,
+        value: `${rules.zap.damageRoll.base}–${rules.zap.damageRoll.base + rules.zap.damageRoll.mask} HP, no cover`,
       },
     ],
   },
@@ -254,9 +263,9 @@ export const ACTION_HELP: readonly HelpTopic[] = [
       "In Standard each Team’s first robot carries one bomb. Only you can see where your bomb lies.",
     ],
     facts: [
-      { label: "Placing", value: formatGameTime(PLACE_BOMB_COST_TICKS) },
+      { label: "Placing", value: formatGameTime(rules.timeBomb.placeTicks) },
       { label: "Fuse", value: `0–${BOMB_MAX_FUSE_SECONDS}s after placing` },
-      { label: "Blast radius", value: `${TIME_BOMB_BLAST.radius} tiles` },
+      { label: "Blast radius", value: `${rules.timeBomb.blast.radius} tiles` },
     ],
   },
   {
@@ -266,12 +275,12 @@ export const ACTION_HELP: readonly HelpTopic[] = [
     summary: "Your last robot standing blows itself up, taking any robot in range with it.",
     details: [
       "Only offered when your Team has exactly one robot left alive, and only once that robot is deployed. Its own blast usually destroys it.",
-      `${formatGameTime(SELF_DESTRUCT_IMPACT_DELAY_TICKS)} after the command starts, the robot explodes on its own tile with the Time Bomb's blast. It hits every robot within ${TIME_BOMB_BLAST.radius} tiles, the robot itself included.`,
+      `${formatGameTime(rules.selfDestruct.impactTicks)} after the command starts, the robot explodes on its own tile with the Time Bomb's blast. It hits every robot within ${rules.timeBomb.blast.radius} tiles, the robot itself included.`,
     ],
     facts: [
-      { label: "Command", value: formatGameTime(SELF_DESTRUCT_COST_TICKS) },
-      { label: "Blast", value: `${formatGameTime(SELF_DESTRUCT_IMPACT_DELAY_TICKS)} after start` },
-      { label: "Blast radius", value: `${TIME_BOMB_BLAST.radius} tiles, every Side` },
+      { label: "Command", value: formatGameTime(rules.selfDestruct.commandTicks) },
+      { label: "Blast", value: `${formatGameTime(rules.selfDestruct.impactTicks)} after start` },
+      { label: "Blast radius", value: `${rules.timeBomb.blast.radius} tiles, every Side` },
     ],
   },
   {
@@ -298,7 +307,7 @@ export const ACTION_HELP: readonly HelpTopic[] = [
   },
 ];
 
-export const FORMATION_HELP: readonly HelpTopic[] = [
+const FORMATION_HELP: readonly HelpTopic[] = [
   {
     id: "formation:beginner",
     tab: "formations",
@@ -329,19 +338,15 @@ export const FORMATION_HELP: readonly HelpTopic[] = [
   },
 ];
 
-export const HELP_TOPICS: readonly HelpTopic[] = [
-  ...ROBOT_HELP,
+export const helpTopics = (rules: Ruleset): readonly HelpTopic[] => [
+  ...robotHelp(rules),
   ...TERRAIN_HELP,
-  ...ACTION_HELP,
+  ...actionHelp(rules),
   ...FORMATION_HELP,
 ];
-const HELP_BY_ID = new Map(HELP_TOPICS.map((topic) => [topic.id, topic]));
 
-export const helpTopic = (id: HelpTopicId): HelpTopic => {
-  const topic = HELP_BY_ID.get(id);
+export const helpTopic = (id: HelpTopicId, rules: Ruleset): HelpTopic => {
+  const topic = helpTopics(rules).find((candidate) => candidate.id === id);
   if (topic === undefined) throw new Error(`Unknown help topic: ${id}`);
   return topic;
 };
-
-export const helpTopicsForTab = (tab: HelpTab): readonly HelpTopic[] =>
-  HELP_TOPICS.filter((topic) => topic.tab === tab);

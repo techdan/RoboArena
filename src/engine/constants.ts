@@ -6,7 +6,7 @@
  * marked PROVISIONAL with their RE §20 item.
  */
 
-import type { WeaponId } from "./types.js";
+import type { WeaponId } from "./types";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Time
@@ -108,6 +108,12 @@ export const ORIGINAL_TIMING_RULES_REVISION = 4;
  * then stays busy for the remaining 120 ticks (seg6:0x4ABB, docs/re-map).
  */
 export const ORIGINAL_DEPLOY_RULES_REVISION = 5;
+
+/**
+ * Rules revision 6 plays by the same rules as revision 5 with RoboArena's own
+ * balance (`tunedRules.ts`). Revision 5 stays available as "Classic".
+ */
+export const TUNED_RULES_REVISION = 6;
 
 /**
  * A 1-tile move occupies its destination 15 ticks in; a 2-tile move occupies

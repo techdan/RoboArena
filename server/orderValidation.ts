@@ -3,9 +3,9 @@
  * Implements docs/spec.md §2's authoritative order contract. Conditional fire
  * reserves finite ammo conservatively, matching the planner's legal prefixes.
  */
-import { WEAPONS } from "../src/engine/catalog.js";
 import { moveStepSize } from "../src/engine/commandInterpreter.js";
 import { canTraverseTile, isFullSpeedTile } from "../src/engine/movement.js";
+import { rulesFor } from "../src/engine/tunedRules.js";
 import type {
   Arena,
   GameConfig,
@@ -24,6 +24,7 @@ export const validatePrivateTimeline = (
   teamRobots: readonly RobotState[] = [robot],
 ): string | null => {
   const formationRules = (config?.rulesRevision ?? 0) >= 3;
+  const { weapons } = rulesFor(config ?? {});
   let timeBombs = robot.timeBombs ?? 0;
   if (robot.hp <= 0 && segments.length > 0) return "Destroyed robots cannot receive commands.";
   let position = robot.position;
@@ -94,7 +95,7 @@ export const validatePrivateTimeline = (
         break;
       case "aim-and-fire":
       case "scan-and-fire": {
-        const weapon = WEAPONS[segment.weapon];
+        const weapon = weapons[segment.weapon];
         if (
           weapon === undefined ||
           (!weapon.damageRoll && !weapon.blast) ||

@@ -10,6 +10,7 @@ import { createReplayLog } from "../engine/replay";
 import { resolveTurn } from "../engine/resolver";
 import { createRng } from "../engine/rng";
 import { resolveSurvivalOutcome } from "../engine/survival";
+import { rulesFor } from "../engine/tunedRules";
 import type {
   CommandTimeline,
   GameConfig,
@@ -26,7 +27,7 @@ export interface CorpusCase {
   readonly name: string;
   readonly arena: ArenaName;
   readonly formation: "beginner" | "standard";
-  readonly revision: GameConfig["rulesRevision"] | null;
+  readonly revision: NonNullable<GameConfig["rulesRevision"]> | null;
   readonly teams: readonly (readonly RobotClass[])[];
   readonly turnLengthSeconds: number;
   readonly turns: number;
@@ -97,6 +98,15 @@ export const CORPUS_CASES: readonly CorpusCase[] = [
     turnLengthSeconds: 20,
     turns: 5,
   },
+  ...(["standard", "beginner"] as const).map((formation): CorpusCase => ({
+    name: `rev-6-${formation}`,
+    arena: "rubble-two",
+    formation,
+    revision: 6,
+    teams: [FULL, FULL],
+    turnLengthSeconds: 15,
+    turns: 5,
+  })),
 ];
 
 /** Adds the commands autoplay never plans, at the end of timelines that can take them. */
@@ -142,7 +152,11 @@ const withSpecialCommands = (state: MatchState, orders: TurnOrders, seed: string
 };
 
 export const playCorpusCase = async (corpusCase: CorpusCase) => {
+  const rules = rulesFor(
+    corpusCase.revision === null ? {} : { rulesRevision: corpusCase.revision },
+  );
   const base = createSurvivalMatchState({
+    rules,
     arena: await loadArena(corpusCase.arena),
     formation: corpusCase.formation,
     length: "melee",
@@ -168,16 +182,15 @@ export const playCorpusCase = async (corpusCase: CorpusCase) => {
   const initialState: MatchState = {
     ...base,
     config,
-    ...(corpusCase.stacked === true
-      ? {
-          teams: base.teams.map((team) => ({
-            ...team,
-            robots: team.robots.map((robot, index) =>
-              index === 0 ? { ...robot, position: stackTile } : robot,
-            ),
-          })),
-        }
-      : {}),
+    teams: base.teams.map((team) => ({
+      ...team,
+      robots: team.robots.map((robot, index) => ({
+        ...robot,
+        // The digests were recorded when every robot started scanning East.
+        scanHeading: "E" as const,
+        ...(corpusCase.stacked === true && index === 0 ? { position: stackTile } : {}),
+      })),
+    })),
   };
   const turns: { seed: string; orders: TurnOrders }[] = [];
   const kinds = new Set<string>();

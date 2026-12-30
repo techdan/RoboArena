@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { FieldGuideButton } from "../../../components/help/HelpProvider";
 import { MovieExperience } from "../../../components/MovieExperience";
 import { SiteHeader } from "../../../components/site/SiteHeader";
+import { SoundControl } from "../../../components/sound/SoundControl";
 import { createCannedMovie } from "../../../lib/replays/cannedMovie";
 
 export const metadata: Metadata = { title: "Replay demo" };
@@ -19,6 +20,7 @@ export default async function ReplayDemoPage({
     <main className="desktop-viewport-gate site-page site-dev-page">
       <SiteHeader label="Replay demo" rail>
         <FieldGuideButton />
+        <SoundControl />
       </SiteHeader>
       <div className="site-dev-head">
         <h1 className="site-display site-dev-title">After-action playback</h1>
@@ -29,6 +31,7 @@ export default async function ReplayDemoPage({
           <MovieExperience
             initialState={movie.initialState}
             events={movie.events}
+            viewerTeamId={null}
             initialTick={initialTick}
           />
         </div>

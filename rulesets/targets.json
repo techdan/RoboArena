@@ -1,0 +1,43 @@
+{
+  "targets": [
+    {
+      "cells": "all-maps/*",
+      "metric": "win",
+      "min": 0.45,
+      "max": 0.55,
+      "why": "On all 24 maps together, four of any class should be close to even with the mixed roster."
+    },
+    {
+      "cells": "rosters/*-vs-standard/*",
+      "metric": "win",
+      "min": 0.4,
+      "max": 0.6,
+      "why": "Four of one class should neither beat nor lose badly to the mixed roster."
+    },
+    {
+      "cells": "mirror/*",
+      "metric": "turns",
+      "min": 2.5,
+      "max": 10,
+      "why": "A match should leave room for plans and still end in one sitting."
+    },
+    {
+      "cells": "mirror/*",
+      "metric": "undecided",
+      "max": 0.1,
+      "why": "Few matches should end without a winner."
+    },
+    {
+      "cells": "mirror/*",
+      "metric": "friendly-blast-share",
+      "max": 0.25,
+      "why": "Explosives should mostly hurt the enemy."
+    },
+    {
+      "cells": "styles/*-vs-novice",
+      "metric": "win",
+      "min": 0.6,
+      "why": "Better play should win."
+    }
+  ]
+}

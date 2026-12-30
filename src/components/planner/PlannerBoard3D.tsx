@@ -6,10 +6,20 @@
  * props as the 2D `ArenaCanvas`, so the planner can swap between them.
  */
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { MatchState, TileCoord } from "../../engine/types";
 import { buildMovieTimeline } from "../../renderer/animations";
 import type { BattleScene3D, PlannedRobotPose } from "../../renderer3d/BattleScene3D";
+import type { GroundRect } from "../../renderer3d/cameraFraming";
+import type { PlannerOverlays3D } from "../../renderer3d/PlannerOverlays3D";
 import { headingYaw } from "../../renderer3d/kinematics";
 import {
   PLANNER_2D_CHOICE_ENABLED,
@@ -36,12 +46,38 @@ const CURSOR_HEX: Readonly<Record<ArenaCanvasProps["cursorState"], string>> = {
   "out-of-bounds": "#ff5a4f",
 };
 const CLICK_SLOP_PX = 6;
+/** A finger held this long looks at a tile instead of choosing it. */
+const HOLD_MS = 450;
 
 const VIEWS: readonly { readonly id: PlannerView; readonly label: string }[] = [
   { id: "top", label: "Top" },
   { id: "tilt", label: "Tilted" },
   { id: "orbit", label: "Orbit" },
 ];
+
+/**
+ * One extra set of floor markings. It redraws when its id or revision changes,
+ * together with the overlays it shares a group with, so `draw` must only add:
+ * never call `clear()` or `setCursor()`.
+ */
+export interface PlannerBoardLayer {
+  readonly id: string;
+  readonly revision: string | number;
+  /** Follows the hovered tile: drawn in the small group the aim marker uses. */
+  readonly live?: boolean;
+  readonly draw: (overlays: PlannerOverlays3D) => void;
+}
+
+const NO_LAYERS: readonly PlannerBoardLayer[] = [];
+
+/** Canvas pixels covered by panels, with the canvas size they were measured at. */
+export interface BoardInsets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly canvas: { readonly width: number; readonly height: number };
+}
 
 export interface PlannerBoard3DProps extends ArenaCanvasProps {
   readonly match: MatchState;
@@ -52,15 +88,33 @@ export interface PlannerBoard3DProps extends ArenaCanvasProps {
   readonly movingInteractionActive: boolean;
   /** Falls back to the 2D board (renderer failure or the player's choice). */
   readonly onUse2D: () => void;
-  /** CSS pixels of the board covered by overlaid UI; the camera frames around them. */
-  readonly insets?: { top: number; right: number; bottom: number; left: number };
+  /**
+   * CSS pixels of the board covered by overlaid UI; the camera frames around
+   * them. A panel that opens or closes never moves the camera: only a new
+   * canvas size reframes the board.
+   */
+  readonly insets?: BoardInsets;
   /** Content pinned above a tile that follows the camera (the orders ring). */
   readonly anchorTile?: TileCoord | null;
   readonly anchorContent?: ReactNode;
   /** Extra chrome laid over the board. */
   readonly children?: ReactNode;
-  /** Tile the default view centres on when the board overflows the screen. */
-  readonly focusTile?: TileCoord | null;
+  /** Buttons that change what the board shows, under the camera buttons. */
+  readonly viewToggles?: ReactNode;
+  /** Cards stacked under the camera buttons, in the one right-hand column. */
+  readonly side?: ReactNode;
+  /** The right-hand column, so its width can be kept clear of the board. */
+  readonly sideRef?: RefObject<HTMLDivElement | null>;
+  /** Key to the extra floor markings, in the row above the timeline. */
+  readonly legend?: ReactNode;
+  /** Extra floor markings, drawn after the board's own. */
+  readonly layers?: readonly PlannerBoardLayer[];
+  /** A live layer for the tile pointed at. Asked here, so hovering redraws only the board. */
+  readonly pointedLayer?: ((tile: TileCoord) => PlannerBoardLayer) | null;
+  /** Told when the hovered or tapped tile changes. Keep the work behind it small. */
+  readonly onHoverTile?: (tile: TileCoord | null) => void;
+  /** What the opening view must show: the home corner, or the squad on the field. */
+  readonly openingRegion?: GroundRect | null;
 }
 
 export function PlannerBoard3D(props: PlannerBoard3DProps) {
@@ -74,7 +128,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     bombs,
     homeAreas,
     route,
-    focusTile = null,
+    openingRegion = null,
     cursorStateAt,
     targetingOverlay,
     firingInteractionActive,
@@ -88,6 +142,13 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     anchorTile = null,
     anchorContent = null,
     children = null,
+    viewToggles = null,
+    side = null,
+    sideRef,
+    legend = null,
+    layers: givenLayers = NO_LAYERS,
+    pointedLayer = null,
+    onHoverTile,
   } = props;
   const anchorRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -98,6 +159,8 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
   const [quarter, setQuarter] = useState(0);
   const pressRef = useRef<{ x: number; y: number; id: number } | null>(null);
   const activePointers = useRef(new Set<number>());
+  const holdTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const hoverRef = useRef<string | null>(null);
   const [cursor, setCursor] = useState(props.cursor);
   const cursorState = cursorStateAt(cursor);
@@ -111,6 +174,9 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
   useEffect(() => {
     if (firingInteractionActive) onCursor(cursor);
   }, [cursor, firingInteractionActive, onCursor]);
+  useEffect(() => {
+    onHoverTile?.(cursor);
+  }, [cursor, onHoverTile]);
 
   // The scene is built once per arena and theme; everything else is synced.
   const sceneKey = `${arena.sizeName}:${arena.width}x${arena.height}:${theme}`;
@@ -138,7 +204,6 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
         }
         scene.setPlanningLook(true);
         scene.resize();
-        scene.planView(initialView, 0, false, focusRef.current);
         sceneRef.current = scene;
         // Automated visual checks find tiles on screen through this handle.
         if (new URLSearchParams(window.location.search).has("capture"))
@@ -195,6 +260,22 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     // just because React produced another array.
   }, [poseKey, status]);
 
+  const layers =
+    pointedLayer === null || cursor === null ? givenLayers : [...givenLayers, pointedLayer(cursor)];
+  // Extra layers redraw by id and revision; the array itself may be new each render.
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+  const layerKey = (live: boolean) =>
+    layers
+      .filter((layer) => (layer.live ?? false) === live)
+      .map((layer) => `${layer.id}@${layer.revision}`)
+      .join("|");
+  const drawLayers = (overlays: PlannerOverlays3D, live: boolean) => {
+    for (const layer of layersRef.current) if ((layer.live ?? false) === live) layer.draw(overlays);
+  };
+  const steadyLayerKey = layerKey(false);
+  const liveLayerKey = layerKey(true);
+
   // Floor overlays.
   const selected = robots.find((robot) => robot.selected);
   const targeting = targetingOverlay;
@@ -220,8 +301,10 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     for (const contact of contacts) overlays.contact(contact.position);
     for (const ghost of ghosts) overlays.lastKnown(ghost.at);
     for (const bomb of bombs ?? []) overlays.armedBomb(bomb.at);
+    drawLayers(overlays, false);
   }, [
     status,
+    steadyLayerKey,
     targeting === null,
     homeAreas,
     route,
@@ -272,26 +355,29 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     overlays.clear();
     if (targeting?.target != null)
       overlays.aim(targeting.origin, targeting.target, "#fde047", targeting.resolution === "blast");
-  }, [status, targeting?.origin, targeting?.target, targeting?.resolution]);
+    drawLayers(overlays, true);
+  }, [status, liveLayerKey, targeting?.origin, targeting?.target, targeting?.resolution]);
 
   useEffect(() => {
     if (status !== "ready") return;
     sceneRef.current?.overlays.setCursor(cursor, CURSOR_HEX[cursorState]);
   }, [cursor, cursorState, status]);
 
-  const viewRef = useRef({ view, quarter });
-  viewRef.current = { view, quarter };
-  const focusRef = useRef(focusTile);
-  focusRef.current = focusTile;
-  const insetKey =
-    insets === undefined ? "" : `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
-  useEffect(() => {
+  // Framing: the latest view, chrome and region, read only when the board
+  // reframes, so a panel opening or a robot moving never moves the camera.
+  const framing = useRef({ view, quarter, whole: false, insets, openingRegion });
+  framing.current = { ...framing.current, view, quarter, insets, openingRegion };
+  const reframe = (animate: boolean) => {
     const scene = sceneRef.current;
-    if (status !== "ready" || scene === null || insets === undefined) return;
-    scene.setViewInsets(insets);
-    scene.planView(viewRef.current.view, viewRef.current.quarter, false, focusRef.current);
-    // insetKey captures the inset values; the object identity may change every render.
-  }, [insetKey, status]);
+    if (scene === null) return;
+    const now = framing.current;
+    if (now.insets !== undefined) scene.setViewInsets(now.insets);
+    scene.planView(now.view, now.quarter, animate, now.whole ? null : now.openingRegion);
+  };
+  const canvasKey = insets === undefined ? "" : `${insets.canvas.width}x${insets.canvas.height}`;
+  useEffect(() => {
+    if (status === "ready") reframe(false);
+  }, [canvasKey, status]);
 
   // Keep anchored content glued to its tile as the camera pans and zooms.
   useEffect(() => {
@@ -335,13 +421,15 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     };
     follow();
     return () => cancelAnimationFrame(frame);
-  }, [anchorTile, status, insetKey]);
+  }, [anchorTile, status, insets]);
 
-  const changeView = (next: PlannerView, nextQuarter = quarter) => {
+  /** A new angle or rotation keeps the framing in use; Fit switches to the whole board. */
+  const changeView = (next: PlannerView, nextQuarter = quarter, whole = framing.current.whole) => {
     setView(next);
     setQuarter(nextQuarter);
     rememberPlannerView(next);
-    sceneRef.current?.planView(next, nextQuarter, true, focusRef.current);
+    framing.current = { ...framing.current, view: next, quarter: nextQuarter, whole };
+    reframe(true);
   };
 
   const tileAt = (event: PointerEvent<HTMLDivElement>): TileCoord | null =>
@@ -406,12 +494,22 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
         onPointerDown={(event) => {
           if (event.target !== sceneRef.current?.canvas) return;
           activePointers.current.add(event.pointerId);
+          window.clearTimeout(holdTimer.current);
           if (activePointers.current.size > 1) {
             pressRef.current = null;
             return;
           }
           if (event.button !== 0) return;
-          pressRef.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+          const press = { x: event.clientX, y: event.clientY, id: event.pointerId };
+          pressRef.current = press;
+          const held = event.pointerType === "mouse" ? null : tileAt(event);
+          if (held !== null)
+            holdTimer.current = window.setTimeout(() => {
+              // Moving, lifting or a second finger has already ended the press.
+              if (pressRef.current !== press) return;
+              pressRef.current = null;
+              moveCursor(held);
+            }, HOLD_MS);
         }}
         onPointerMove={(event) => {
           const press = pressRef.current;
@@ -460,29 +558,32 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
           </div>
         )}
         {children}
-        {cursor === null ? null : (
-          <div className="planner-coord-chip" data-state={cursorState} aria-hidden="true">
-            <strong>
-              {cursor.x},{cursor.y}
-            </strong>
-            <span>
-              {cursorState === "valid"
-                ? "OK"
-                : cursorState === "blocked"
-                  ? "Blocked"
-                  : cursorState === "out-of-home"
-                    ? "Out of home"
-                    : "Off board"}
-            </span>
-          </div>
-        )}
-        {targetingOverlay === null || targetingOverlay.previewOnly ? null : (
-          <TargetingLegend
-            overlay={targetingOverlay}
-            onAssumedPosture={onAssumedPosture}
-            onBlockBoardHover={() => moveCursor(null)}
-          />
-        )}
+        <div className="planner-board-footer">
+          {legend}
+          {targetingOverlay === null || targetingOverlay.previewOnly ? null : (
+            <TargetingLegend
+              overlay={targetingOverlay}
+              onAssumedPosture={onAssumedPosture}
+              onBlockBoardHover={() => moveCursor(null)}
+            />
+          )}
+          {cursor === null ? null : (
+            <div className="planner-coord-chip" data-state={cursorState} aria-hidden="true">
+              <strong>
+                {cursor.x},{cursor.y}
+              </strong>
+              <span>
+                {cursorState === "valid"
+                  ? "OK"
+                  : cursorState === "blocked"
+                    ? "Blocked"
+                    : cursorState === "out-of-home"
+                      ? "Outside home"
+                      : "Off board"}
+              </span>
+            </div>
+          )}
+        </div>
         {status !== "ready" ? (
           <div className="planner-canvas-loading" role="status">
             {status === "error" ? (
@@ -498,77 +599,81 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
           </div>
         ) : null}
       </div>
-      <div
-        ref={cameraControlsRef}
-        className="planner-camera-controls planner-view-controls"
-        aria-label="Board camera"
-      >
-        <div className="planner-view-segment" role="group" aria-label="Camera angle">
-          {VIEWS.map((option) => (
+      <div className="tactical-side" ref={sideRef}>
+        <div
+          ref={cameraControlsRef}
+          className="planner-camera-controls planner-view-controls"
+          aria-label="Board camera"
+        >
+          <div className="planner-view-segment" role="group" aria-label="Camera angle">
+            {VIEWS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className="cursor-pointer"
+                aria-pressed={view === option.id}
+                disabled={status !== "ready"}
+                onClick={() => changeView(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <div className="planner-view-segment" role="group" aria-label="Rotate and zoom">
             <button
-              key={option.id}
               type="button"
               className="cursor-pointer"
-              aria-pressed={view === option.id}
+              aria-label="Rotate board left"
               disabled={status !== "ready"}
-              onClick={() => changeView(option.id)}
+              onClick={() => changeView(view, (quarter + 3) % 4)}
             >
-              {option.label}
+              ⟲
             </button>
-          ))}
-        </div>
-        <div className="planner-view-segment" role="group" aria-label="Rotate and zoom">
-          <button
-            type="button"
-            className="cursor-pointer"
-            aria-label="Rotate board left"
-            disabled={status !== "ready"}
-            onClick={() => changeView(view, (quarter + 3) % 4)}
-          >
-            ⟲
-          </button>
-          <button
-            type="button"
-            className="cursor-pointer"
-            aria-label="Rotate board right"
-            disabled={status !== "ready"}
-            onClick={() => changeView(view, (quarter + 1) % 4)}
-          >
-            ⟳
-          </button>
-          <button
-            type="button"
-            className="cursor-pointer"
-            aria-label="Zoom out"
-            disabled={status !== "ready"}
-            onClick={() => sceneRef.current?.dolly(1.2)}
-          >
-            −
-          </button>
-          <button
-            type="button"
-            className="cursor-pointer"
-            aria-label="Zoom in"
-            disabled={status !== "ready"}
-            onClick={() => sceneRef.current?.dolly(1 / 1.2)}
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="cursor-pointer"
-            aria-label="Fit the whole arena"
-            disabled={status !== "ready"}
-            onClick={() => changeView(view)}
-          >
-            Fit
-          </button>
-          {PLANNER_2D_CHOICE_ENABLED ? (
-            <button type="button" className="cursor-pointer" onClick={onUse2D}>
-              2D
+            <button
+              type="button"
+              className="cursor-pointer"
+              aria-label="Rotate board right"
+              disabled={status !== "ready"}
+              onClick={() => changeView(view, (quarter + 1) % 4)}
+            >
+              ⟳
             </button>
-          ) : null}
+            <button
+              type="button"
+              className="cursor-pointer"
+              aria-label="Zoom out"
+              disabled={status !== "ready"}
+              onClick={() => sceneRef.current?.dolly(1.2)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer"
+              aria-label="Zoom in"
+              disabled={status !== "ready"}
+              onClick={() => sceneRef.current?.dolly(1 / 1.2)}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer"
+              aria-label="Fit the whole arena"
+              disabled={status !== "ready"}
+              onClick={() => changeView(view, quarter, true)}
+            >
+              Fit
+            </button>
+            {PLANNER_2D_CHOICE_ENABLED ? (
+              <button type="button" className="cursor-pointer" onClick={onUse2D}>
+                2D
+              </button>
+            ) : null}
+          </div>
+          {viewToggles}
         </div>
+        {side}
       </div>
     </div>
   );

@@ -6,7 +6,7 @@
  * seg61:0x02A7..0x03A3. RoboArena offers Beginner and Standard.
  */
 
-import type { Formation, GameLength, RobotClass } from "./types.js";
+import type { Formation, GameLength, RobotClass } from "./types";
 
 export type SupportedFormation = Extract<Formation, "beginner" | "standard">;
 

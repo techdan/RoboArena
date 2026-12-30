@@ -121,6 +121,166 @@ export interface HeatTile {
   readonly pattern: "none" | "hatch" | "reverse-hatch" | "dim";
 }
 
+/** Marks for whole areas of the floor: one small number per tile picks its style. */
+export interface FloorPatternOverlay {
+  readonly width: number;
+  readonly height: number;
+  /** 0 leaves the ground bare; n uses `styles[n - 1]`. Row by row from the top. */
+  readonly cells: Uint8Array;
+  readonly styles: readonly {
+    readonly color: string;
+    readonly tint: number;
+    readonly mark: "lines" | "cross" | "dots";
+    readonly perTile: number;
+    readonly strength: number;
+  }[];
+  /** Line width and dot radius as a share of the space between marks. */
+  readonly markSize: { readonly line: number; readonly dot: number };
+}
+
+const MARK_CODE = { lines: 0, cross: 1, dots: 2 } as const;
+
+/**
+ * Hatching drawn in world space, so it stays put as the camera moves. Marks too
+ * fine for the screen fade into their own average instead of shimmering.
+ */
+const floorPatternMaterial = (overlay: FloorPatternOverlay) => {
+  const { width, height, cells, styles, markSize } = overlay;
+  const texture = new THREE.DataTexture(cells, width, height, THREE.RedFormat);
+  // Rows are one byte per tile, so odd widths must not be padded to four.
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: {
+      uCells: { value: texture },
+      uSize: { value: new THREE.Vector2(width, height) },
+      uMark: { value: new THREE.Vector2(markSize.line, markSize.dot) },
+      uColor: { value: styles.map((style) => new THREE.Color(style.color)) },
+      uStyle: {
+        value: styles.map(
+          (style) =>
+            new THREE.Vector4(style.tint, style.perTile, style.strength, MARK_CODE[style.mark]),
+        ),
+      },
+    },
+    vertexShader: /* glsl */ `
+      uniform vec2 uSize;
+      varying vec2 vTile;
+      void main() {
+        vTile = vec2(position.x, -position.y) + uSize * 0.5;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uCells;
+      uniform vec2 uSize;
+      uniform vec2 uMark;
+      uniform vec3 uColor[${styles.length}];
+      uniform vec4 uStyle[${styles.length}];
+      varying vec2 vTile;
+      // Share of a pixel covered by a mark, and its average once marks get too fine.
+      float ink(float distance, float halfWidth, float average, float pixel) {
+        float sharp = clamp((halfWidth - distance) / max(pixel, 0.0001) + 0.5, 0.0, 1.0);
+        return mix(sharp, average, smoothstep(0.35, 0.7, pixel));
+      }
+      float line(float along, float pixel) {
+        return ink(abs(fract(along) - 0.5), uMark.x * 0.5, uMark.x, pixel);
+      }
+      void main() {
+        vec2 pixel = fwidth(vTile);
+        vec2 cell = clamp(floor(vTile), vec2(0.0), uSize - 1.0);
+        int id = int(texelFetch(uCells, ivec2(cell), 0).r * 255.0 + 0.5);
+        if (id == 0) discard;
+        vec4 style = uStyle[id - 1];
+        vec2 at = vTile * style.y;
+        vec2 fineness = pixel * style.y;
+        float marks;
+        if (style.w > 1.5) {
+          float across = length(fract(at) - 0.5);
+          marks = ink(across, uMark.y, 3.1416 * uMark.y * uMark.y, max(fineness.x, fineness.y));
+        } else {
+          marks = line(at.x + at.y, fineness.x + fineness.y);
+          if (style.w > 0.5) marks = max(marks, line(at.x - at.y, fineness.x + fineness.y));
+        }
+        gl_FragColor = vec4(uColor[id - 1], mix(style.x, max(style.x, style.z), marks));
+      }`,
+  });
+  // The texture belongs to this material alone.
+  material.addEventListener("dispose", () => texture.dispose());
+  return material;
+};
+
+/** One floor pattern: a sheet over the whole arena that can be filled again. */
+interface FloorSheet {
+  readonly mesh: THREE.Mesh;
+  readonly material: THREE.ShaderMaterial;
+  readonly shape: string;
+}
+
+const floorShape = ({ width, height, styles, markSize }: FloorPatternOverlay): string =>
+  JSON.stringify([width, height, styles, markSize]);
+
+const createFloorSheet = (overlay: FloorPatternOverlay): FloorSheet => {
+  const { width, height } = overlay;
+  const material = floorPatternMaterial(overlay);
+  const mesh = flat(new THREE.PlaneGeometry(width, height), material, FLOOR + 0.001);
+  mesh.position.x = width / 2;
+  mesh.position.z = height / 2;
+  // Under routes, rings and targeting, which carry the player's own orders.
+  mesh.renderOrder = 3;
+  return { mesh, material, shape: floorShape(overlay) };
+};
+
+const freeFloorSheet = ({ mesh, material }: FloorSheet): void => {
+  mesh.geometry.dispose();
+  material.dispose();
+};
+
+const solid = (color: THREE.ColorRepresentation, opacity: number) =>
+  new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+
+/**
+ * The border of a set of tiles as flat strips just inside it, laid out like
+ * `stripGeometry`. `mask` holds 1 for tiles in the set.
+ */
+const borderGeometry = (mask: Uint8Array, width: number, thickness: number, dashed: boolean) => {
+  const height = mask.length / width;
+  const inside = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < width && y < height && mask[y * width + x] === 1;
+  const positions: number[] = [];
+  const quad = (x0: number, y0: number, x1: number, y1: number) => {
+    positions.push(x0, -y0, 0, x1, -y0, 0, x1, -y1, 0, x0, -y0, 0, x1, -y1, 0, x0, -y1, 0);
+  };
+  const runs = dashed
+    ? [
+        [0.08, 0.42],
+        [0.58, 0.92],
+      ]
+    : [[0, 1]];
+  for (let y = 0; y < height; y += 1)
+    for (let x = 0; x < width; x += 1) {
+      if (!inside(x, y)) continue;
+      for (const [from, to] of runs as [number, number][]) {
+        if (!inside(x, y - 1)) quad(x + from, y, x + to, y + thickness);
+        if (!inside(x, y + 1)) quad(x + from, y + 1 - thickness, x + to, y + 1);
+        if (!inside(x - 1, y)) quad(x, y + from, x + thickness, y + to);
+        if (!inside(x + 1, y)) quad(x + 1 - thickness, y + from, x + 1, y + to);
+      }
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  return geometry;
+};
+
 export class PlannerOverlays3D {
   readonly group = new THREE.Group();
   /** Hover cursor lives apart from the rest so moving it never rebuilds overlays. */
@@ -128,6 +288,12 @@ export class PlannerOverlays3D {
   private cursorMesh: THREE.Mesh | null = null;
   private readonly animated: THREE.ShaderMaterial[] = [];
   private readonly pulses: { mesh: THREE.Object3D; phase: number }[] = [];
+  /**
+   * Kept through `clear()`. Freeing the last sheet frees its shader too, and
+   * building that again on every move of the pointer takes longer than a frame.
+   */
+  private readonly floorSheets: FloorSheet[] = [];
+  private sheetsInUse = 0;
   /** Bumped whenever what the overlays show changes, so the board knows to redraw. */
   version = 0;
 
@@ -195,6 +361,7 @@ export class PlannerOverlays3D {
     for (const child of [...this.group.children]) {
       if (child === this.cursorGroup) continue;
       this.group.remove(child);
+      if (this.floorSheets.some((sheet) => sheet.mesh === child)) continue;
       child.traverse((node) => {
         if (node instanceof THREE.Mesh || node instanceof THREE.Line) {
           if (node instanceof THREE.InstancedMesh) node.dispose();
@@ -204,6 +371,7 @@ export class PlannerOverlays3D {
         }
       });
     }
+    this.sheetsInUse = 0;
     this.animated.length = 0;
     this.pulses.length = 0;
   }
@@ -218,6 +386,7 @@ export class PlannerOverlays3D {
 
   dispose(): void {
     this.clear();
+    this.floorSheets.splice(0).forEach(freeFloorSheet);
     if (this.cursorMesh !== null) {
       this.cursorMesh.geometry.dispose();
       (this.cursorMesh.material as THREE.Material).dispose();
@@ -442,5 +611,79 @@ export class PlannerOverlays3D {
     group.add(flat(new THREE.RingGeometry(0.3, 0.36, 32), additive(color, 0.95), 0));
     this.group.add(group);
     this.pulses.push({ mesh: group, phase: 0.4 });
+  }
+
+  /** Whole-map marks such as the danger view, drawn as one sheet over the floor. */
+  floorPattern(overlay: FloorPatternOverlay): void {
+    const place = this.sheetsInUse;
+    this.sheetsInUse += 1;
+    let sheet = this.floorSheets[place];
+    if (sheet?.shape === floorShape(overlay)) {
+      const texture = sheet.material.uniforms.uCells!.value as THREE.DataTexture;
+      texture.image = { data: overlay.cells, width: overlay.width, height: overlay.height };
+      texture.needsUpdate = true;
+    } else {
+      if (sheet !== undefined) freeFloorSheet(sheet);
+      sheet = createFloorSheet(overlay);
+      this.floorSheets[place] = sheet;
+    }
+    this.group.add(sheet.mesh);
+  }
+
+  /** Border around a set of tiles; `mask` holds 1 for each tile in it, row by row. */
+  areaOutline(mask: Uint8Array, width: number, color: string, dashed = false): void {
+    const geometry = borderGeometry(mask, width, 0.09, dashed);
+    if (geometry.getAttribute("position").count === 0) {
+      geometry.dispose();
+      return;
+    }
+    this.group.add(flat(geometry, solid(color, 0.9), FLOOR + 0.007));
+  }
+
+  /** Where a shell can come down: a disc per tile, larger where it is likelier. */
+  landings(
+    spots: readonly { readonly tile: TileCoord; readonly chance: number }[],
+    color: string,
+  ): void {
+    if (spots.length === 0) return;
+    const likeliest = Math.max(...spots.map((spot) => spot.chance));
+    const mesh = new THREE.InstancedMesh(
+      new THREE.CircleGeometry(0.34, 20),
+      solid(color, 0.8),
+      spots.length,
+    );
+    const matrix = new THREE.Matrix4();
+    const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+    spots.forEach(({ tile, chance }, index) => {
+      const c = centre(tile);
+      // Area follows the chance; the smallest disc still shows.
+      const size = Math.max(0.28, Math.sqrt(chance / likeliest));
+      matrix.compose(
+        new THREE.Vector3(c.x, FLOOR + 0.009, c.y),
+        rotation,
+        new THREE.Vector3(size, size, 1),
+      );
+      mesh.setMatrixAt(index, matrix);
+    });
+    mesh.renderOrder = 5;
+    this.group.add(mesh);
+  }
+
+  /** One of the player's own robots inside a blast: a broken ring with inward teeth. */
+  blastVictim(tile: TileCoord, color: string): void {
+    const c = centre(tile);
+    const group = new THREE.Group();
+    group.position.set(c.x, FLOOR + 0.016, c.y);
+    for (let i = 0; i < 4; i += 1) {
+      const middle = (i * Math.PI) / 2 + Math.PI / 4;
+      group.add(
+        flat(new THREE.RingGeometry(0.58, 0.68, 16, 1, middle - 0.55, 1.1), solid(color, 0.95), 0),
+      );
+      const tooth = flat(new THREE.CircleGeometry(0.13, 3), solid(color, 0.95), 0);
+      tooth.position.set(Math.cos(middle) * 0.5, 0, -Math.sin(middle) * 0.5);
+      tooth.rotation.z = middle + Math.PI;
+      group.add(tooth);
+    }
+    this.group.add(group);
   }
 }

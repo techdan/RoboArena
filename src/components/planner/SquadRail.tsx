@@ -1,6 +1,7 @@
 "use client";
 
 import { Eraser } from "lucide-react";
+import type { ReactNode } from "react";
 import type { RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
 import { timelineForRobot, timelineTiming } from "../../planner/segments";
@@ -19,6 +20,10 @@ export interface SquadRailProps {
   readonly orders: TurnOrders;
   readonly selectedRobotId: string;
   readonly budgetTicks: number;
+  /** Two-line cards for short windows, so the whole squad shows without scrolling. */
+  readonly compact?: boolean;
+  /** Short facts about how a robot's turn ends, shown on its card. */
+  readonly notesFor?: (robotId: string) => ReactNode;
   readonly onSelect: (robotId: string) => void;
   readonly onClear: () => void;
 }
@@ -30,11 +35,13 @@ export function SquadRail({
   orders,
   selectedRobotId,
   budgetTicks,
+  compact = false,
+  notesFor,
   onSelect,
   onClear,
 }: SquadRailProps) {
   return (
-    <nav className="squad-rail" aria-label="Your squad">
+    <nav className="squad-rail" aria-label="Your squad" data-compact={compact}>
       {robots.map((robot, index) => {
         const segments = timelineForRobot(orders, robot.id).segments;
         const used = timelineTiming(robot, segments, budgetTicks).at(-1)?.endTick ?? 0;
@@ -85,10 +92,13 @@ export function SquadRail({
                 {destroyed
                   ? "Destroyed"
                   : robot.position === "dock" && segments.length === 0
-                    ? "Waiting to deploy"
+                    ? compact
+                      ? "Not deployed"
+                      : "Not deployed yet"
                     : `${formatGameTime(used)} / ${formatGameTime(budgetTicks)}`}
               </span>
             </button>
+            {notesFor?.(robot.id)}
             {selected && segments.length > 0 ? (
               <button
                 type="button"

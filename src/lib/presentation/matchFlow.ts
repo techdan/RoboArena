@@ -88,7 +88,7 @@ export const matchFlowCopy = (
         eyebrow: `Turn ${turnNumber}`,
         heading: "Orders locked",
         detail: `Turn ${turnNumber} plays out as soon as every team has locked. This page updates by itself, and you can close it: your orders are saved.`,
-        primaryAction: "Check now",
+        primaryAction: "Return home",
       };
     case "turn-ready":
       return {
@@ -117,21 +117,46 @@ export const movieHandoffCopy = (
 ): { readonly question: string; readonly detail: string; readonly action: string } => ({
   question: `Finished watching Turn ${turnNumber}?`,
   detail: spectating
-    ? "Your team is out. Continue to follow the remaining teams; other players move on independently."
-    : `Next comes your Turn ${turnNumber + 1} planner, or the results if the match is over. Other players continue on their own.`,
+    ? "Your team is out. The next movie appears here once the remaining teams have played it, or the results if the match is over."
+    : `Next comes your Turn ${turnNumber + 1} planner if your team is still standing, or the results if the match is over. Other players continue on their own.`,
   action: `Done watching Turn ${turnNumber}`,
 });
+
+/**
+ * What a spectated movie leaves out. Often no robot was in view of every team, and
+ * an empty arena without a word about it looks like a fault.
+ */
+export const spectatedMovieCopy = (turn: {
+  readonly turnNumber: number;
+  readonly events: readonly { readonly kind: string }[];
+  readonly initialState: {
+    readonly teams: readonly { readonly robots: readonly { readonly hp: number }[] }[];
+  };
+}): { readonly title: string; readonly detail: string } => {
+  const shows =
+    turn.events.some((event) => event.kind !== "turn-start" && event.kind !== "turn-end") ||
+    turn.initialState.teams.some((team) => team.robots.some((robot) => robot.hp > 0));
+  return {
+    title: shows
+      ? `Watching Turn ${turn.turnNumber}`
+      : `Nothing to show for Turn ${turn.turnNumber}`,
+    detail: shows
+      ? "This movie shows only what every team still playing could see, so nobody can learn a hidden position from you."
+      : "No robot was in view of every team still playing, so the arena looks empty.",
+  };
+};
 
 /** Browser tab title for each match phase. */
 export const matchTabTitle = (
   status: MatchSnapshotMessage["status"] | "checking" | "denied",
   turnNumber: number,
+  spectating = false,
 ): string => {
   switch (status) {
     case "planning":
       return `Turn ${turnNumber} · Plan`;
     case "waiting":
-      return `Turn ${turnNumber} · Locked`;
+      return `Turn ${turnNumber} · ${spectating ? "Following" : "Locked"}`;
     case "turn-ready":
       return `Turn ${turnNumber} · Movie`;
     case "finished":
@@ -141,4 +166,14 @@ export const matchTabTitle = (
     case "denied":
       return "Match unavailable";
   }
+};
+
+/** Turns whose movie this player has finished, oldest first: the ones to offer again. */
+export const watchedTurns = (
+  snapshot: Pick<MatchSnapshotMessage, "unseenTurnNumbers"> & {
+    readonly match: { readonly turnNumber: number };
+  },
+): readonly number[] => {
+  const next = snapshot.unseenTurnNumbers?.[0] ?? snapshot.match.turnNumber;
+  return Array.from({ length: Math.max(0, next - 1) }, (_, index) => index + 1);
 };

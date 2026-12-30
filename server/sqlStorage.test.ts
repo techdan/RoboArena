@@ -93,12 +93,12 @@ describe("Durable Object room storage", () => {
     const storage = new SqlRoomStorage(nodeSqlExecutor(new DatabaseSync(":memory:")));
     const service = new RoomService(storage);
     const sent: ServerMessage[] = [];
-    const states = new Map<string, ConnectionState>();
+    const states = new Map<object, ConnectionState>();
     const handler = createRoomMessageHandler(
       service,
       storage,
       {
-        send: (_socket: string, payload) => sent.push(JSON.parse(payload) as ServerMessage),
+        send: (_socket: object, payload) => sent.push(JSON.parse(payload) as ServerMessage),
         state: (socket) => states.get(socket),
         setState: (socket, state) => states.set(socket, state),
         sockets: () => states.keys(),
@@ -112,8 +112,8 @@ describe("Durable Object room storage", () => {
       name: "Host",
       color: "red",
     });
-    await handler.handleMessage("a", create);
-    await handler.handleMessage("b", create);
+    await handler.handleMessage({}, create);
+    await handler.handleMessage({}, create);
     const created = sent.filter((message) => message.requestId === "create-1");
     expect(created).toHaveLength(2);
     expect(created.every((message) => message.kind === "RoomSnapshot")).toBe(true);
@@ -123,7 +123,7 @@ describe("Durable Object room storage", () => {
     expect(retry!.participantToken).toBe(first!.participantToken);
 
     await handler.handleMessage(
-      "c",
+      {},
       JSON.stringify({
         version: PROTOCOL_VERSION,
         requestId: "join-elsewhere",

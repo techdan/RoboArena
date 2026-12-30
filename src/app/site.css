@@ -1431,11 +1431,20 @@
   font: 700 13px/1 var(--site-mono);
 }
 
+/* One group, so that a full bar wraps it whole and the sound panel stays on screen. */
+.site-matchbar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: inherit;
+  margin-left: auto;
+}
+
 .site-matchbar-saved {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   color: var(--site-ink-3);
   font-size: 12.5px;
 }
@@ -1667,6 +1676,7 @@
 
 .site-movie-stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   padding: 18px var(--site-gutter) 0;
 }
@@ -1890,10 +1900,6 @@
 @media (max-width: 900px) {
   .site-after-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .site-matchbar-saved {
-    margin-left: 0;
   }
 
   .site-scoreboard li {
@@ -2226,25 +2232,14 @@
   list-style: none;
 }
 
+/* One accent for all four: colour belongs to teams, never to robot classes. */
 .site-squad-card {
+  --site-team: var(--site-flood);
   display: grid;
   overflow: hidden;
   border: 1px solid var(--site-line-2);
   border-radius: 16px;
   background: var(--site-deck);
-}
-
-.site-squad-card[data-class="rifle"] {
-  --site-team: var(--site-team-red);
-}
-.site-squad-card[data-class="burst"] {
-  --site-team: var(--site-team-blue);
-}
-.site-squad-card[data-class="auto"] {
-  --site-team: var(--site-team-green);
-}
-.site-squad-card[data-class="missile"] {
-  --site-team: var(--site-team-yellow);
 }
 
 .site-squad-portrait {
