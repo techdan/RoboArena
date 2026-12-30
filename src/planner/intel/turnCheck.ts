@@ -54,6 +54,29 @@ export const hazardMoment = (hazard: BlastHazard, tick: number): string => {
   return `${hazard.turnsAhead} turns from now`;
 };
 
+/** "62% chance of 25–40 damage, 8% destroyed": what one blast can do to one robot. */
+export const exposureOutcome = (exposure: BlastExposure): string => {
+  const chance =
+    exposure.anyDamageChance >= 1 ? "" : `${chanceText(exposure.anyDamageChance)} chance of `;
+  const destroyed =
+    exposure.destroyChance > 0 ? `, ${chanceText(exposure.destroyChance)} destroyed` : "";
+  return `${chance}${damageText(exposure.damage)} damage${destroyed}`;
+};
+
+/** "Rifle's grenade, at 4.58s": which blast is meant, and when it goes off. */
+export const blastTitle = (
+  hazard: BlastHazard,
+  nameOf: (robotId: string) => string,
+  /** The enemy a Scan & Fire shot would be aimed at. */
+  enemyName: string | null,
+): string => {
+  const blast = `${nameOf(hazard.sourceRobotId)}'s ${BLAST_SOURCE_LABELS[hazard.source]}`;
+  if (hazard.certainty === "possible")
+    return enemyName === null ? blast : `${blast}, if it picks ${enemyName}`;
+  const many = hazard.shots > 1 ? `${hazard.shots} shots, ` : "";
+  return `${blast}, ${many}${hazardMoment(hazard, hazard.firstTick)}`;
+};
+
 export const exposureText = (
   hazard: BlastHazard,
   exposure: BlastExposure,
@@ -62,11 +85,7 @@ export const exposureText = (
   const own = hazard.sourceRobotId === exposure.robotId;
   const blast = `${own ? "own" : `${nameOf(hazard.sourceRobotId)}'s`} ${BLAST_SOURCE_LABELS[hazard.source]}`;
   const moment = hazard.certainty === "possible" ? "" : ` ${hazardMoment(hazard, exposure.tick)}`;
-  const chance =
-    exposure.anyDamageChance >= 1 ? "" : `${chanceText(exposure.anyDamageChance)} chance of `;
-  const destroyed =
-    exposure.destroyChance > 0 ? `, ${chanceText(exposure.destroyChance)} destroyed` : "";
-  return `In the blast of ${blast}${moment}: ${chance}${damageText(exposure.damage)} damage${destroyed}`;
+  return `In the blast of ${blast}${moment}: ${exposureOutcome(exposure)}`;
 };
 
 export const turnNotes = (input: {

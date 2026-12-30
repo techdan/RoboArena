@@ -9,7 +9,7 @@
 import { floorEuclideanDistance, isWithinScanCone } from "../../engine/geometry";
 import type { ArmedBomb, RobotState, TileCoord, WeaponId } from "../../engine/types";
 import { blastDamageAt, explosiveShotDamage } from "./blast";
-import { tileIndex, type IntelBoard } from "./board";
+import type { IntelBoard } from "./board";
 import { damageAfterEachShot, damageRange, type DamageOdds, type DamageOutcome } from "./damage";
 import { isSeen, type KnownEnemy, type SeenEnemy } from "./knowledge";
 import { isExplosiveWeapon, landingOdds, type ExplosiveShot, type Landing } from "./landing";
@@ -208,14 +208,13 @@ const scanHazards = (input: BlastSafetyInput, track: RobotTrack): readonly Blast
     const definition = board.rules.weapons[weapon];
     const blast = definition.blast;
     if (blast === undefined) return [];
-    const sight = board.sightFrom(scan.from);
     const inReach = (enemy: SeenEnemy): boolean => {
       const distance = floorEuclideanDistance(scan.from, enemy.at);
       return (
         distance >= board.rules.scanFire.explosiveMinDistance &&
         distance <= Math.min(scan.maxDistance, definition.maxRange) &&
         isWithinScanCone(scan.from, scan.heading, enemy.at) &&
-        sight[tileIndex(board.arena, enemy.at)]! > 0
+        board.sightBetween(scan.from, enemy.at) > 0
       );
     };
     return enemies.filter(inReach).map((enemy): BlastHazard => {

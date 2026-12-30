@@ -59,6 +59,8 @@ export interface TileReport {
   /** Sides where a neighbouring tile covers better than the tile alone. */
   readonly sides: readonly CoverSide[];
   readonly travel: TravelReport | null;
+  /** The posture the fire odds are worked out for. */
+  readonly posture: Posture;
   /** Known enemies that could fire here now or after turning, best chance first. */
   readonly fire: readonly EnemyFire[];
 }
@@ -150,6 +152,7 @@ export const tileReport = (input: {
   return {
     tile,
     terrain,
+    posture,
     ground: blocked ? "blocked" : isFullSpeedTerrain(terrain) ? "normal" : "slow",
     crouchingAllowed: terrain === "open",
     cover,

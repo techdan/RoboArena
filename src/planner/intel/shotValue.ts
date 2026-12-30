@@ -7,7 +7,7 @@
 
 import type { AccuracyTier, Heading, Posture, TileCoord, WeaponId } from "../../engine/types";
 import { explosiveShotDamage } from "./blast";
-import type { IntelBoard } from "./board";
+import { sameTile, type IntelBoard } from "./board";
 import {
   damageAfterEachShot,
   damageRange,
@@ -15,6 +15,7 @@ import {
   type DamageOdds,
   type DamageOutcome,
 } from "./damage";
+import { isSeen, type KnownEnemy, type SeenEnemy } from "./knowledge";
 import { isExplosiveWeapon } from "./landing";
 import { shotOdds, type FireMode, type ShotStatus } from "./odds";
 
@@ -87,3 +88,35 @@ export const shotValue = (input: ShotValueInput): ShotValue => {
     targetHp: input.target.hp,
   };
 };
+
+/**
+ * The known enemy these shots are most likely to hurt and what they are worth
+ * against it. A direct shot counts only against a robot on the aimed tile; a
+ * shell can also reach one beside it. Null when no enemy in sight is in the way.
+ */
+export const shotValueOnEnemies = (
+  input: Omit<ShotValueInput, "target" | "aimAt"> & {
+    readonly aimAt: TileCoord;
+    readonly enemies: readonly KnownEnemy[];
+  },
+): { readonly enemy: SeenEnemy; readonly value: ShotValue } | null => {
+  const { enemies, ...shot } = input;
+  const reach = isExplosiveWeapon(shot.weapon) ? enemies : enemies.filter(isOn(shot.aimAt));
+  let best: { readonly enemy: SeenEnemy; readonly value: ShotValue } | null = null;
+  let mostLikely = 0;
+  for (const enemy of reach) {
+    if (!isSeen(enemy)) continue;
+    const value = shotValue({ ...shot, target: enemy });
+    if (value.status !== "eligible") {
+      // Say why there is no shot at a robot standing on the very tile.
+      if (isOn(shot.aimAt)(enemy)) return { enemy, value };
+      continue;
+    }
+    if (value.hitChance <= mostLikely) continue;
+    mostLikely = value.hitChance;
+    best = { enemy, value };
+  }
+  return best;
+};
+
+const isOn = (tile: TileCoord) => (enemy: KnownEnemy) => sameTile(enemy.at, tile);

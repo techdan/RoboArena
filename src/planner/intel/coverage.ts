@@ -53,3 +53,17 @@ export const coverageAt = (
   }
   return { watchers, firing };
 };
+
+/** Changes only when what the squad watches changes, so scrubbing redraws rarely. */
+export const coverageKey = (tracks: readonly RobotTrack[], tick: number): string =>
+  tracks
+    .map((track) => {
+      const state = stateAtTick(track, tick);
+      const scanning = track.scans.findIndex(
+        (entry) => entry.startTick <= tick && tick < entry.endTick,
+      );
+      return state.position === "dock"
+        ? "dock"
+        : `${state.position.x},${state.position.y},${state.heading},${scanning}`;
+    })
+    .join(";");

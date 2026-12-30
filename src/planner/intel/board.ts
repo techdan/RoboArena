@@ -21,6 +21,8 @@ export interface IntelBoard {
   readonly tileAt: (tile: TileCoord) => ArenaTile | undefined;
   /** Sight value 0..16 from one tile to every tile, by tile index. 0 is blocked. */
   readonly sightFrom: (from: TileCoord) => Uint8Array;
+  /** The same value for one tile, without working out the whole field. */
+  readonly sightBetween: (from: TileCoord, to: TileCoord) => number;
   /** Ticks to walk from one tile to every tile, by tile index. -1 is unreachable. */
   readonly travelFrom: (from: TileCoord, posture: Posture) => Int32Array;
   /** Remembers any other field worked out from this board. */
@@ -66,12 +68,16 @@ export const createIntelBoard = (
     if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
     return field;
   };
+  const sightKey = (from: TileCoord) => `sight:${tileIndex(arena, from)}`;
   return {
     arena,
     rules,
     tileCount: arena.width * arena.height,
     tileAt: (tile) => arena.tiles[tile.y]?.[tile.x],
-    sightFrom: (from) => remember(`sight:${tileIndex(arena, from)}`, () => sightField(arena, from)),
+    sightFrom: (from) => remember(sightKey(from), () => sightField(arena, from)),
+    sightBetween: (from, to) =>
+      (cache.get(sightKey(from)) as Uint8Array | undefined)?.[tileIndex(arena, to)] ??
+      scanSightStrength(arena, from, to),
     travelFrom: (from, posture) =>
       // Only crouching changes which terrain may be entered.
       remember(`travel:${posture === "crouching"}:${tileIndex(arena, from)}`, () =>

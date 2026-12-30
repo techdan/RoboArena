@@ -19,7 +19,7 @@ import type {
   TileCoord,
   WeaponDefinition,
 } from "../../engine/types";
-import { tileIndex, type IntelBoard } from "./board";
+import type { IntelBoard } from "./board";
 
 /** Every engine hit table is a chance out of this many. */
 export const CHANCE_SCALE = 256;
@@ -62,7 +62,7 @@ export const shotOdds = (input: ShotInput, mode: FireMode): ShotOdds => {
   // The original validator order is cone, sight, then range.
   if (heading !== null && !isWithinScanCone(from, heading, to))
     return { status: "angle-blocked", distance };
-  const sight = board.sightFrom(from)[tileIndex(board.arena, to)] ?? 0;
+  const sight = board.sightBetween(from, to);
   if (sight === 0) return { status: "sight-blocked", distance };
   const reach =
     mode.fireMode === "scan" ? Math.min(mode.maxDistance, weapon.maxRange) : weapon.maxRange;

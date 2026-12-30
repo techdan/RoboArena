@@ -73,6 +73,8 @@ const enemyField = (board: IntelBoard, enemy: KnownEnemy, posture: Posture): Ene
   const heading = isSeen(enemy) ? enemy.heading : "any";
   const key = `danger:${tileIndex(board.arena, enemy.at)}:${heading}:${kind?.robotClass}:${posture}`;
   return board.remember(key, () => {
+    // Every tile is about to be asked for, and the other postures share the answer.
+    board.sightFrom(enemy.at);
     const chance = new Uint16Array(board.tileCount);
     const eligible = new Uint8Array(board.tileCount);
     for (let index = 0; index < board.tileCount; index += 1) {
