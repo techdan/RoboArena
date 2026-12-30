@@ -41,7 +41,7 @@ interface MovieControlsProps {
   readonly onRecap: (() => void) | null;
 }
 
-const SPEEDS: readonly MovieSpeed[] = [0.5, 1, 2, 4];
+export const SPEEDS: readonly MovieSpeed[] = [0.5, 1, 2, 4];
 
 export function MovieControls(props: MovieControlsProps) {
   return (

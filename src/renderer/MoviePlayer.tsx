@@ -13,7 +13,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { MovieControls, type MovieSpeed } from "../components/MovieControls";
+import { MovieControls, SPEEDS, type MovieSpeed } from "../components/MovieControls";
 import { LeadInCard, PlayCard } from "../components/replay/MovieCards";
 import { MovieOverlay } from "../components/replay/MovieOverlay";
 import { TurnLog } from "../components/replay/TurnLog";
@@ -412,7 +412,7 @@ export function MoviePlayer({
   publishRef.current = publish;
   useEffect(() => publish(currentIndexRef.current, false), [publish]);
 
-  // Space plays and pauses, the arrows step, unless a control has the keyboard.
+  // Space plays and pauses, the arrows step, comma and full stop change speed, unless a control has the keyboard.
   useEffect(() => {
     if (rendererStatus !== "ready") return;
     const onKey = (event: KeyboardEvent) => {
@@ -427,6 +427,8 @@ export function MoviePlayer({
       if (event.key === " ") (playingRef.current ? pause : play)();
       else if (event.key === "ArrowLeft") step(-1);
       else if (event.key === "ArrowRight") step(1);
+      else if (event.key === ",") setSpeed((now) => SPEEDS[SPEEDS.indexOf(now) - 1] ?? now);
+      else if (event.key === ".") setSpeed((now) => SPEEDS[SPEEDS.indexOf(now) + 1] ?? now);
       else return;
       event.preventDefault();
     };
