@@ -53,8 +53,17 @@ describe("the planner menu", () => {
     const status = /<div class="planner-menu-status".*?<\/div>/s.exec(html)?.[0] ?? "";
     for (const line of ["Room ABC123", "RoboArena rules", "Seat verified", "Saved locally"])
       expect(status).toContain(line);
-    expect(status).not.toMatch(/<(a|button)\b/);
-    expect(html).not.toMatch(/<a\b/);
+    expect(status).not.toMatch(/<button\b/);
+    // The room code is the one thing to press here: the way back to the room.
+    expect(status.match(/<a\b[^>]*>[^<]*<\/a>/g)).toHaveLength(1);
+    expect(status).toMatch(/<a\b[^>]*href="\/room\/ABC123"[^>]*>Room ABC123<\/a>/);
+  });
+
+  it("announces how the plan is saved, also when it cannot be", () => {
+    expect(markup()).toMatch(/role="status" aria-live="polite"[^>]*>.*?Saved locally/);
+    expect(markup({ savedLocally: false })).toMatch(
+      /role="status" aria-live="polite"[^>]*>.*?Memory only — storage unavailable/,
+    );
   });
 
   it("keeps every action together, with Resign last", () => {
