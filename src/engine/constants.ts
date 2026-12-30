@@ -111,7 +111,8 @@ export const ORIGINAL_DEPLOY_RULES_REVISION = 5;
 
 /**
  * Rules revision 6 plays by the same rules as revision 5 with RoboArena's own
- * balance (`tunedRules.ts`). Revision 5 stays available as "Classic".
+ * balance (`tunedRules.ts`), and its last-known markers depend only on what
+ * their Team saw (spec §7). Revision 5 stays available as "Classic".
  */
 export const TUNED_RULES_REVISION = 6;
 

@@ -8,14 +8,11 @@
  * trigger") to the data it summarizes.
  */
 
-import { ROBOT_CATALOG_DATA } from "../../engine/catalogData";
 import {
   ARENA_DIMENSIONS,
   COVER_CLASS_BULLET_DAMAGE_ADJUST,
   COVER_CLASS_HIT_SCORE,
   DEPLOY_COST_TICKS,
-  fireControlAccuracyAdjustment,
-  LIVE_FIRE_HIT_THRESHOLDS,
   MOVE_DOUBLE_COST_TICKS,
   POSTURE_CHANGE_COST_TICKS,
   ROBOTS_PER_TEAM_BY_LENGTH,
@@ -24,11 +21,8 @@ import {
   TURN_DURATION_TICKS_DEFAULT,
   WEAPON_MAX_RANGE,
 } from "../../engine/constants";
-import {
-  calculateLiveFireBreakdownFromFactors,
-  distanceScoreAdjustment,
-} from "../../engine/liveFireMath";
-import type { Ruleset } from "../../engine/ruleset";
+import { calculateLiveFireBreakdownFromFactors } from "../../engine/liveFireMath";
+import { RULES_TABLE_MAX_DISTANCE, tableAt, type Ruleset } from "../../engine/ruleset";
 import type {
   CoverClass,
   Posture,
@@ -440,25 +434,36 @@ export const coverClassFor = (posture: Posture, spot: CoverSpot): CoverClass =>
  * arc). Scan & Fire uses the full 18-tile Maximum Distance unless given one;
  * a tighter Maximum Distance aims better.
  */
-export const hitChancePercent = (input: {
-  readonly robotClass: V1RobotClass;
-  readonly distance: number;
-  readonly coverClass: CoverClass;
-  readonly fireMode?: "aim" | "scan";
-  readonly scanMaxDistance?: number;
-}): number => {
-  const robot = ROBOT_CATALOG_DATA[input.robotClass];
+export const hitChancePercent = (
+  input: {
+    readonly robotClass: V1RobotClass;
+    readonly distance: number;
+    readonly coverClass: CoverClass;
+    readonly fireMode?: "aim" | "scan";
+    readonly scanMaxDistance?: number;
+  },
+  rules: Ruleset,
+): number => {
+  const { directFire } = rules;
+  const { accuracy } = rules.robots[input.robotClass];
   const fireMode = input.fireMode ?? "aim";
+  const scanMaxDistance = input.scanMaxDistance ?? RULES_TABLE_MAX_DISTANCE;
+  // Full scan sight (clear line): Scan & Fire takes no sight-strength penalty.
+  const scanStrength = 16;
   return calculateLiveFireBreakdownFromFactors({
     fireMode,
-    coverAdjustment: COVER_CLASS_HIT_SCORE[input.coverClass],
-    distanceAccuracyAdjustment: distanceScoreAdjustment(input.distance, robot.accuracy + 4),
-    fireControlAdjustment: fireControlAccuracyAdjustment(fireMode, input.scanMaxDistance),
-    // Full scan sight (clear line): Scan & Fire takes no sight-strength penalty.
-    scanStrength: 16,
+    coverAdjustment: directFire.coverScore[input.coverClass],
+    distanceAccuracyAdjustment: tableAt(directFire.distanceScore[accuracy], input.distance),
+    fireControlAdjustment: tableAt(
+      directFire.fireControlAdd,
+      fireMode === "aim" ? 0 : scanMaxDistance,
+    ),
+    scanStrength,
+    scanPenalty: tableAt(directFire.scanPenaltyBySight, scanStrength),
     damageStaggered: false,
     targetInFrontArc: true,
-    hitThresholds: LIVE_FIRE_HIT_THRESHOLDS,
+    hitThresholds: directFire.hitThresholds,
+    offArcScoreDivisor: directFire.offArcScoreDivisor,
   }).chancePercent;
 };
 
@@ -475,17 +480,13 @@ export interface CoverMatrixRow {
   }[];
 }
 
-export const coverMatrix = (): CoverMatrixRow[] =>
+export const coverMatrix = (rules: Ruleset): CoverMatrixRow[] =>
   POSTURES.map((posture) => ({
     posture,
     cells: COVER_SPOTS.map(({ id: spot }) => {
       const coverClass = coverClassFor(posture, spot);
       const chance = (distance: number) =>
-        hitChancePercent({
-          robotClass: COVER_EXAMPLE.shooter,
-          distance,
-          coverClass,
-        });
+        hitChancePercent({ robotClass: COVER_EXAMPLE.shooter, distance, coverClass }, rules);
       return {
         spot,
         coverClass,
@@ -496,17 +497,14 @@ export const coverMatrix = (): CoverMatrixRow[] =>
   }));
 
 /** Aim vs Scan hit chance per class at one distance; Scan's Maximum Distance is set to that distance. */
-export const fireModeComparison = (distance: number, coverClass: CoverClass) =>
+export const fireModeComparison = (distance: number, coverClass: CoverClass, rules: Ruleset) =>
   V1_CLASSES.map((robotClass) => ({
     robotClass,
-    aim: hitChancePercent({ robotClass, distance, coverClass, fireMode: "aim" }),
-    scan: hitChancePercent({
-      robotClass,
-      distance,
-      coverClass,
-      fireMode: "scan",
-      scanMaxDistance: distance,
-    }),
+    aim: hitChancePercent({ robotClass, distance, coverClass, fireMode: "aim" }, rules),
+    scan: hitChancePercent(
+      { robotClass, distance, coverClass, fireMode: "scan", scanMaxDistance: distance },
+      rules,
+    ),
   }));
 
 // ──────────────────────────────────────────────────────────────────────────

@@ -79,8 +79,10 @@ export const createMatch = (
     ...state,
     config: {
       ...state.config,
+      // Only a label here: revisions 5 and 6 differ in `rules` alone. Compared by
+      // name because a worker process gets a copy of the rules.
       rulesRevision:
-        rules === ORIGINAL_RULES ? ORIGINAL_DEPLOY_RULES_REVISION : TUNED_RULES_REVISION,
+        rules.name === ORIGINAL_RULES.name ? ORIGINAL_DEPLOY_RULES_REVISION : TUNED_RULES_REVISION,
     },
     ...(spec.explosives
       ? {}

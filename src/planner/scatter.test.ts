@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { floorEuclideanDistance } from "../engine/geometry";
 import { scatterGrenade, scatterMissile } from "../engine/originalTiming";
+import { ORIGINAL_RULES, type Ruleset } from "../engine/ruleset";
+import { TUNED_RULES } from "../engine/tunedRules";
 import type { TileCoord } from "../engine/types";
 import { explosiveSpread, SPREAD_RULE_TEXT, spreadText } from "./scatter";
 
@@ -11,9 +13,10 @@ const everyLanding = (
   scatter: typeof scatterGrenade,
   heading: "E" | "SE",
   target: TileCoord,
+  rules: Ruleset,
 ): readonly TileCoord[] => {
   let used = 0;
-  scatter({ shooter, heading, target, draw: () => (used++, 0) });
+  scatter({ shooter, heading, target, draw: () => (used++, 0), rules });
   const landings: TileCoord[] = [];
   for (let code = 0; code < 8 ** used; code += 1) {
     let rest = code;
@@ -22,7 +25,7 @@ const everyLanding = (
       rest = Math.floor(rest / 8);
       return value;
     };
-    landings.push(scatter({ shooter, heading, target, draw }));
+    landings.push(scatter({ shooter, heading, target, draw, rules }));
   }
   return landings;
 };
@@ -60,14 +63,19 @@ describe("explosive spread", () => {
     ),
   );
 
+  // `scatter.ts` holds its own copy of these distances, so every ruleset a
+  // match can have must agree with it.
   it.each(cases)("matches the engine: $weapon facing $heading at $target", (entry) => {
-    const landings = everyLanding(
-      entry.weapon === "grenade-launcher" ? scatterGrenade : scatterMissile,
-      entry.heading,
-      entry.target,
-    );
     const spread = explosiveSpread({ ...entry, shooter });
-    expect(spread.tiles).toBe(worstMiss(landings, entry.target));
+    for (const rules of [ORIGINAL_RULES, TUNED_RULES]) {
+      const landings = everyLanding(
+        entry.weapon === "grenade-launcher" ? scatterGrenade : scatterMissile,
+        entry.heading,
+        entry.target,
+        rules,
+      );
+      expect(spread.tiles, rules.name).toBe(worstMiss(landings, entry.target));
+    }
   });
 
   it("says long or short only where the range itself is off", () => {

@@ -147,7 +147,7 @@ describe.each(BOTH_RULES)("Boot Camp squad stats under $name rules", (rules) => 
       expect(byClass(robotClass).ammo).toBe("unlimited");
     // Rifle is the best Scan & Fire shooter against covered targets.
     for (const distance of [4, 8, 13]) {
-      const rows = fireModeComparison(distance, 1);
+      const rows = fireModeComparison(distance, 1, ORIGINAL_RULES);
       const rifle = rows.find((row) => row.robotClass === "rifle")!.scan;
       for (const row of rows) expect(rifle).toBeGreaterThanOrEqual(row.scan);
       const burst = rows.find((row) => row.robotClass === "burst")!;
@@ -216,7 +216,7 @@ describe("Boot Camp combat facts", () => {
   });
 
   it("builds a posture × cover matrix where lower posture never raises hit chance", () => {
-    const matrix = coverMatrix();
+    const matrix = coverMatrix(ORIGINAL_RULES);
     expect(matrix.map((row) => row.posture)).toEqual(POSTURES);
     for (const row of matrix)
       expect(row.cells.map((cell) => cell.spot)).toEqual(COVER_SPOTS.map((spot) => spot.id));
@@ -230,9 +230,13 @@ describe("Boot Camp combat facts", () => {
   });
 
   it("matches the engine for representative hit chances", () => {
-    expect(hitChancePercent({ robotClass: "rifle", distance: 8, coverClass: 4 })).toBe(94);
-    expect(hitChancePercent({ robotClass: "auto", distance: 13, coverClass: 1 })).toBeLessThan(
-      hitChancePercent({ robotClass: "rifle", distance: 13, coverClass: 1 }),
+    expect(
+      hitChancePercent({ robotClass: "rifle", distance: 8, coverClass: 4 }, ORIGINAL_RULES),
+    ).toBe(94);
+    expect(
+      hitChancePercent({ robotClass: "auto", distance: 13, coverClass: 1 }, ORIGINAL_RULES),
+    ).toBeLessThan(
+      hitChancePercent({ robotClass: "rifle", distance: 13, coverClass: 1 }, ORIGINAL_RULES),
     );
   });
 
@@ -290,13 +294,16 @@ describe("Boot Camp browser-safe engine mirrors", () => {
                 fireMode,
                 scanMaxDistance,
               }).chancePercent;
-              const mirrored = hitChancePercent({
-                robotClass,
-                distance,
-                coverClass,
-                fireMode,
-                scanMaxDistance,
-              });
+              const mirrored = hitChancePercent(
+                {
+                  robotClass,
+                  distance,
+                  coverClass,
+                  fireMode,
+                  scanMaxDistance,
+                },
+                ORIGINAL_RULES,
+              );
               expect(mirrored).toBe(engine);
             }
           }

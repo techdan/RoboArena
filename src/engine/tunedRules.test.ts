@@ -21,6 +21,7 @@ describe("tuned rules", () => {
       "name",
       "weapons.rifle.damageRoll.base",
       "robots.missile.armor",
+      "lastKnown.deathsNeedWitness",
     ]);
     expect(TUNED_RULES.weapons.rifle.damageRoll).toEqual({ base: 22, mask: 7 });
     expect(TUNED_RULES.robots.missile.armor).toBe(120);

@@ -16,8 +16,10 @@ import { TICKS_PER_SECOND } from "../engine/constants";
 import { floorEuclideanDistance } from "../engine/geometry";
 import { resolveTurn } from "../engine/resolver";
 import { createRng, type Rng } from "../engine/rng";
+import type { Ruleset } from "../engine/ruleset";
 import { resolveSurvivalOutcome } from "../engine/survival";
 import { canTraverse } from "../engine/traversal";
+import { rulesFor } from "../engine/tunedRules";
 import type {
   Arena,
   CommandTimeline,
@@ -35,12 +37,7 @@ import type {
   WeaponId,
 } from "../engine/types";
 import { createSurvivalMatchState } from "../lib/setup/matchState";
-import {
-  availableWeapons,
-  PLANNER_WEAPON_RANGE,
-  previewAim,
-  projectedWeaponAmmo,
-} from "../planner/firingHelpers";
+import { availableWeapons, previewAim, projectedWeaponAmmo } from "../planner/firingHelpers";
 import { findPath, tileAt } from "../planner/pathfind";
 import {
   planMovement,
@@ -155,9 +152,10 @@ const projection = (
   robot: RobotState,
   segments: readonly RobotCommandSegment[],
   budgetTicks: number,
+  rules: Ruleset,
 ): Projection => {
-  const end = projectRobotAtTick(robot, segments);
-  const timing = timelineTiming(robot, segments, budgetTicks);
+  const end = projectRobotAtTick(robot, segments, undefined, rules);
+  const timing = timelineTiming(robot, segments, budgetTicks, rules);
   return { ...end, tick: timing.at(-1)?.endTick ?? 0 };
 };
 
@@ -189,6 +187,7 @@ const nearestTraversable = (arena: Arena, goal: TileCoord, posture: Posture): Ti
 
 interface BotContext {
   readonly state: MatchState;
+  readonly rules: Ruleset;
   readonly team: TeamState;
   readonly rng: Rng;
   readonly budgetTicks: number;
@@ -240,10 +239,10 @@ const moveToward = (
   const arena = context.state.arena;
   const target = nearestTraversable(arena, goal, posture);
   if (target === null) return null;
-  const route = findPath(arena, from, target, posture);
+  const route = findPath(arena, from, target, posture, context.rules);
   if (route.kind === "error" || route.steps.length === 0) return null;
   const destination = route.steps[Math.min(maxSteps, route.steps.length) - 1]!;
-  const plan = planMovement(arena, from, destination, posture);
+  const plan = planMovement(arena, from, destination, posture, context.rules);
   return plan.kind === "move" ? plan.segment : null;
 };
 
@@ -276,13 +275,16 @@ const fireSegments = (
       y: enemy.position.y,
     };
     const offTileLegal =
-      previewAim({
-        arena: context.state.arena,
-        shooter: shooterAt(robot, projected),
-        target: offTile,
-        weapon,
-        authorizedContacts: [],
-      }).status === "eligible";
+      previewAim(
+        {
+          arena: context.state.arena,
+          shooter: shooterAt(robot, projected),
+          target: offTile,
+          weapon,
+          authorizedContacts: [],
+        },
+        context.rules,
+      ).status === "eligible";
     const target = offTileLegal ? offTile : enemy.position;
     const ammo = projectedWeaponAmmo(robot, segments, weapon);
     const shots = Math.min(rng.intInRange(1, 3), ammo === "unlimited" ? 3 : ammo);
@@ -300,7 +302,10 @@ const fireSegments = (
     {
       kind: "scan-and-fire",
       weapon,
-      maxDistance: rng.intInRange(Math.min(distance + 1, 18), PLANNER_WEAPON_RANGE[weapon]),
+      maxDistance: rng.intInRange(
+        Math.min(distance + 1, 18),
+        context.rules.weapons[weapon].maxRange,
+      ),
       seconds: rng.intInRange(1, Math.max(1, Math.min(remainingSeconds, 6))),
     },
   ];
@@ -320,7 +325,7 @@ const planRobot = (context: BotContext, robot: RobotState): readonly RobotComman
   // Occasionally program past the budget to exercise greyed-out commands.
   const horizon = budgetTicks + (rng.chance(0.15) ? 240 : 0);
   for (let guard = 0; guard < 12; guard += 1) {
-    const projected = projection(robot, segments, budgetTicks);
+    const projected = projection(robot, segments, budgetTicks, context.rules);
     if (projected.tick >= horizon || projected.position === "dock") break;
     const position = projected.position;
     const enemy = nearestEnemy(context, position);
@@ -352,13 +357,16 @@ const planRobot = (context: BotContext, robot: RobotState): readonly RobotComman
     }
 
     if (enemy !== null) {
-      const preview = previewAim({
-        arena,
-        shooter: shooterAt(robot, projected),
-        target: enemy.position,
-        weapon: robot.definition.primaryWeapon,
-        authorizedContacts: [],
-      });
+      const preview = previewAim(
+        {
+          arena,
+          shooter: shooterAt(robot, projected),
+          target: enemy.position,
+          weapon: robot.definition.primaryWeapon,
+          authorizedContacts: [],
+        },
+        context.rules,
+      );
       const distance = floorEuclideanDistance(position, enemy.position);
       const closeIn = distance > 9 && rng.chance(0.5);
       if (preview.status === "eligible" && !closeIn) {
@@ -392,7 +400,7 @@ const planRobot = (context: BotContext, robot: RobotState): readonly RobotComman
       segments.push({
         kind: "scan-and-fire",
         weapon,
-        maxDistance: PLANNER_WEAPON_RANGE[weapon],
+        maxDistance: context.rules.weapons[weapon].maxRange,
         seconds: Math.max(1, Math.min(remaining, 40)),
       });
       break;
@@ -427,6 +435,7 @@ export const planTeamOrders = (
   const rng = createRng(`${seed}:plan:${state.turnNumber}:${teamId}`);
   const context: BotContext = {
     state,
+    rules: rulesFor(state.config),
     team,
     rng,
     budgetTicks: Math.round(state.config.turnLengthSeconds * TICKS_PER_SECOND),
@@ -442,7 +451,7 @@ export const planTeamOrders = (
     // Some robots occasionally idle for a turn (or stay docked).
     if (rng.chance(0.05)) continue;
     const raw = planRobot(context, robot);
-    const validated = validatedTimelinePrefix(state.arena, robot, team.homeSlot, raw);
+    const validated = validatedTimelinePrefix(state.arena, robot, team.homeSlot, raw, state.config);
     droppedSegments += validated.droppedCount;
     if (validated.droppedCount > 0) {
       drops.push({ robotId: robot.id, raw, keptCount: validated.segments.length });

@@ -224,7 +224,7 @@ class LabBot implements Bot {
         robot,
         team.homeSlot,
         program.segments,
-        undefined,
+        view.config,
         this.rules,
       );
       this.dropped += validated.droppedCount;
