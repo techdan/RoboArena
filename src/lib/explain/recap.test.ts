@@ -95,6 +95,35 @@ describe("turn recap", () => {
           ).toBe(false);
   });
 
+  it("keeps a robot caught in its own blast out of the list of its attackers", () => {
+    const { initialState } = shotStory();
+    const hit = (seq: number, sourceId: string, damage: number) =>
+      ({
+        tick: 60 + seq,
+        seq,
+        kind: "damaged",
+        damageKind: "blast",
+        sourceId,
+        shotIndex: 0,
+        targetId: "me-r1",
+        damage,
+      }) as const;
+    const momentOf = (hits: readonly ReturnType<typeof hit>[]) =>
+      buildRecap(buildTurnStory(initialState, hits, "team-1")).moments[0];
+    expect(momentOf([hit(1, "foe-r2", 80), hit(2, "me-r1", 30)])).toMatchObject({
+      title: "Team-2 R2 hit your Rifle",
+      detail:
+        "2 hits for 110 in 1 s, 30 of it from your Rifle's own blast. Only 30 of 140 health left.",
+    });
+    expect(momentOf([hit(1, "me-r1", 30), hit(2, "me-r1", 40)])).toMatchObject({
+      title: "Your Rifle hurt itself",
+      detail: "2 hits for 70 in 1 s. Left with 70 of 140 health.",
+    });
+    for (const { label, story } of turns)
+      for (const { title } of buildRecap(story).moments)
+        expect(title, label).not.toMatch(/(your [\w ]+) (?:destroyed|hit) .*\1(?: and|,|$)/i);
+  });
+
   it("says a turn was quiet when nothing happened", () => {
     const { initialState } = shotStory();
     const recap = buildRecap(buildTurnStory(initialState, [], "team-1"));

@@ -112,7 +112,10 @@ interface Beating {
   readonly total: number;
   readonly hpAfter: number;
   readonly armor: number;
+  /** The robot itself is among these only when nobody else hit it. */
   readonly attackers: readonly (string | undefined)[];
+  /** Damage from its own blast, when others hit it too. */
+  readonly ownBlast: number;
   /** Done entirely by its own team. */
   readonly friendly: boolean;
   readonly kill: KillEntry | undefined;
@@ -152,6 +155,7 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
     const last = hits.at(-1);
     if (first === undefined || last === undefined) return [];
     const victim = roster.get(first.robotId);
+    const others = hits.filter((hit) => hit.sourceId !== first.robotId);
     return [
       {
         robotId: first.robotId,
@@ -161,7 +165,11 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
         total: sum(hits.map((hit) => hit.amount)),
         hpAfter: last.hpAfter,
         armor: Math.max(1, victim?.armor ?? 100),
-        attackers: attackersOf(hits),
+        attackers: attackersOf(others.length > 0 ? others : hits),
+        ownBlast:
+          others.length > 0
+            ? sum(hits.filter((hit) => !others.includes(hit)).map((hit) => hit.amount))
+            : 0,
         friendly: hits.every((hit) => teamOf(hit.sourceId) === victim?.teamId),
         kill: last.hpAfter === 0 ? kills.get(first.robotId) : undefined,
       },
@@ -199,20 +207,25 @@ const buildMoments = (story: TurnStory): readonly Moment[] => {
       story,
       parts.flatMap((part) => part.attackers),
     );
-    const names = (some: readonly Beating[]) =>
-      sayRobots(
-        roster,
-        some.map((part) => part.robotId),
-      );
-    const itself = lead.attackers.length === 1 && lead.attackers[0] === lead.robotId;
+    const hitItself = (part: Beating) => part.attackers[0] === part.robotId;
+    const names = (some: readonly Beating[]) => {
+      const others = some.filter((part) => !hitItself(part)).map((part) => part.robotId);
+      const said = others.length === 0 ? [] : [sayRobots(roster, others)];
+      return listNames(some.some(hitItself) ? ["itself", ...said] : said);
+    };
+    const itself = hitItself(lead);
     const friendly = parts.every((part) => part.friendly);
     const blewUp = lead.kill?.selfDestruct === true && parts.length === 1;
     const involvement = mine(...parts.flatMap((part) => [part.robotId, ...part.attackers]));
     const seconds = Math.max(1, Math.round((lead.to - lead.from) / 60));
+    const ownBlast =
+      lead.ownBlast === 0
+        ? ""
+        : `, ${lead.ownBlast} of it from ${sayRobots(roster, [lead.robotId])}'s own blast`;
     const alone =
       lead.hits === 1
         ? `One hit for ${lead.total}.`
-        : `${plural(lead.hits, "hit")} for ${lead.total} in ${seconds} s.`;
+        : `${plural(lead.hits, "hit")} for ${lead.total} in ${seconds} s${ownBlast}.`;
     const nearlyLost = lead.hpAfter / lead.armor <= 0.25;
     const left =
       lead.kill !== undefined
