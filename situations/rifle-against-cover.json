@@ -1,0 +1,27 @@
+{
+  "name": "Rifle against cover",
+  "question": "How often does a Rifle in Scan & Fire hit a robot behind a low wall at 6 tiles?",
+  "map": { "size": [20, 16], "tiles": { "10,8": "low-wall" } },
+  "turnLengthSeconds": 8,
+  "trials": 1000,
+  "teams": [
+    {
+      "robots": [
+        {
+          "id": "shooter",
+          "class": "rifle",
+          "at": [5, 8],
+          "heading": "E",
+          "orders": [
+            [{ "kind": "scan-and-fire", "weapon": "rifle", "maxDistance": 8, "seconds": 8 }]
+          ]
+        }
+      ]
+    },
+    {
+      "robots": [{ "id": "target", "class": "rifle", "at": [11, 8], "heading": "W", "hp": 2000 }]
+    }
+  ],
+  "vary": { "target.posture": ["upright", "ducking", "crouching"] },
+  "measure": ["shooter.hit-rate", "shooter.shots", "target.damage-taken", "target.spotted"]
+}
