@@ -79,6 +79,7 @@ async function connect(path: string) {
 
   return {
     next,
+    reply,
     room: async (message: Outgoing) => (await reply(message)) as RoomSnapshotMessage,
     match: async (message: Outgoing) => (await reply(message)) as MatchSnapshotMessage,
     close: () => socket.close(1000, "done"),
@@ -215,6 +216,164 @@ describe("room Worker", () => {
     reloaded.close();
     guest.close();
     host.close();
+  });
+
+  it("plays on without a missing player, moves a seat and opens one rematch", async () => {
+    const host = await connect("/rooms/new/create-3");
+    const created = await host.room({
+      requestId: "create-3",
+      kind: "CreateRoom",
+      name: "Alpha",
+      color: "red",
+    });
+    const { code } = created.room;
+    const join = async (name: string, color: "blue" | "green") => {
+      const player = await connect(`/rooms/${code}`);
+      const joined = await player.room({
+        requestId: `join-${name}`,
+        kind: "JoinRoom",
+        code,
+        name,
+        color,
+      });
+      return { ...player, auth: { code, token: joined.participantToken! } };
+    };
+    const alpha = { ...host, auth: { code, token: created.participantToken! } };
+    const beta = await join("Beta", "blue");
+    const gamma = await join("Gamma", "green");
+    for (const [index, player] of [alpha, beta, gamma].entries())
+      await player.room({
+        requestId: `ready-${index}`,
+        kind: "SetReady",
+        ...player.auth,
+        ready: true,
+      });
+    const started = await alpha.room({
+      requestId: "start-3",
+      kind: "StartMatch",
+      ...alpha.auth,
+    });
+    const matchId = started.room.matchId!;
+    const view = (player: typeof alpha, requestId: string) =>
+      player.match({ requestId, kind: "GetMatchState", ...player.auth });
+    const gammaId = (await view(gamma, "view-gamma")).selfPlayerId;
+
+    for (const [index, player] of [alpha, beta].entries())
+      await player.match({
+        requestId: `lock-${index}`,
+        kind: "LockOrders",
+        ...player.auth,
+        matchId,
+        orders: deployOrders(await view(player, `view-${index}`)),
+      });
+    const asked = await alpha.match({
+      requestId: "ask",
+      kind: "ProposePlayOn",
+      ...alpha.auth,
+      matchId,
+      turnNumber: 1,
+      absentPlayerIds: [gammaId],
+    });
+    const vote = asked.playOn!;
+    if (vote.status !== "open") throw new Error("The vote did not open.");
+
+    // The vote waits in SQLite, not in the object's memory.
+    const assertWake = await hibernate(code);
+    const played = await beta.match({
+      requestId: "agree",
+      kind: "AgreePlayOn",
+      ...beta.auth,
+      matchId,
+      voteId: vote.voteId,
+    });
+    await assertWake();
+    expect(played.match.turnNumber).toBe(2);
+    // Gamma has sent nothing since the wake and is told anyway.
+    const told = (await gamma.next(
+      (message) => message.kind === "MatchSnapshot" && message.playedWithoutYou !== undefined,
+    )) as MatchSnapshotMessage;
+    expect(told.playedWithoutYou!.map((turn) => turn.turnNumber)).toEqual([1]);
+    expect(own(told).robots.every((robot) => robot.position !== null)).toBe(true);
+
+    // The same seat on a second device, across another hibernation.
+    const offered = await gamma.reply({
+      requestId: "code",
+      kind: "CreateSeatCode",
+      ...gamma.auth,
+    });
+    if (offered.kind !== "SeatCode") throw new Error(offered.kind);
+    await (
+      await hibernate(code)
+    )();
+    const tablet = await connect(`/rooms/${code}`);
+    const redeem = { kind: "RedeemSeatCode" as const, code, seatCode: offered.seatCode };
+    const opened = await tablet.room({ requestId: "redeem", ...redeem });
+    expect(opened.participantToken).not.toBe(gamma.auth.token);
+    await expect(tablet.reply({ requestId: "redeem-again", ...redeem })).rejects.toThrow(
+      "SEAT_CODE_INVALID",
+    );
+    const tabletView = await tablet.match({
+      requestId: "view-tablet",
+      kind: "GetMatchState",
+      code,
+      token: opened.participantToken!,
+    });
+    expect(tabletView.selfPlayerId).toBe(gammaId);
+
+    // Results wait until a player has seen the last movie, so Alpha watches it.
+    await alpha.match({
+      requestId: "watched-a",
+      kind: "TurnResultAcknowledged",
+      ...alpha.auth,
+      matchId,
+      turnNumber: 1,
+    });
+    // Two resignations end it. Two players press Rematch at once.
+    await alpha.match({ requestId: "out-a", kind: "ResignMatch", ...alpha.auth, matchId });
+    const over = await beta.match({
+      requestId: "out-b",
+      kind: "ResignMatch",
+      ...beta.auth,
+      matchId,
+    });
+    expect(over).toMatchObject({ status: "finished", outcome: "won" });
+    const invitations = await Promise.all(
+      [alpha, beta].map((player, index) =>
+        player.match({
+          requestId: `rematch-${index}`,
+          kind: "OpenRematch",
+          ...player.auth,
+          matchId,
+        }),
+      ),
+    );
+    const { rematch } = invitations[0]!;
+    expect(invitations[1]!.rematch).toEqual(rematch);
+    expect(rematch!.code).not.toBe(code);
+
+    // A separate Durable Object, created by whichever of the two arrives first.
+    const arrive = async (name: string, color: "red" | "blue") => {
+      const player = await connect(`/rooms/${rematch!.code}`);
+      await player.room({
+        requestId: `arrive-${name}`,
+        kind: "JoinRematch",
+        code: rematch!.code,
+        rematchId: rematch!.id,
+        config: started.room.config,
+        name,
+        color,
+      });
+      return player;
+    };
+    const arrivals = await Promise.all([arrive("Alpha", "red"), arrive("Beta", "blue")]);
+    const both = (await arrivals[0].next(
+      (message) => message.kind === "RoomSnapshot" && message.room.players.length === 2,
+    )) as RoomSnapshotMessage;
+    expect(both.room.players.map((player) => player.name).sort()).toEqual(["Alpha", "Beta"]);
+    expect(both.room.players.filter((player) => player.id === both.room.hostPlayerId)).toHaveLength(
+      1,
+    );
+    for (const player of [alpha, beta, gamma, tablet, ...arrivals]) player.close();
   });
 
   it("keeps presence right when a closing socket is what wakes the object", async () => {

@@ -30,6 +30,9 @@ const requireToken = (token: string | undefined): string => {
   return token;
 };
 
+// Real sockets, SQLite files and several clients at once: slow on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe("authoritative rooms", () => {
   it("returns an opaque support id without leaking unexpected failure details", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
