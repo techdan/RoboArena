@@ -2,10 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Ruleset } from "../../../engine/ruleset";
-import type { MatchState, Posture, RobotCommandSegment, TurnOrders } from "../../../engine/types";
+import type {
+  LastKnownMarker,
+  MatchState,
+  Posture,
+  RobotCommandSegment,
+  TurnOrders,
+} from "../../../engine/types";
 import { loadArchivedTurn } from "../../../lib/replays/turnArchive";
 import type { BlastHazard } from "../../../planner/intel/blastSafety";
 import { createIntelBoard, type IntelBoard } from "../../../planner/intel/board";
+import { lastSeenMarks, type LastSeenMark } from "../../../planner/intel/knowledge";
 import {
   EMPTY_SIGHTINGS,
   loadSightings,
@@ -49,6 +56,8 @@ export interface PlannerIntelViews {
   readonly preferences: IntelPreferences;
   readonly toggle: (view: IntelView) => void;
   readonly layers: readonly IntelBoardLayer[];
+  /** The X marks: where enemies now out of sight were last seen. */
+  readonly marks: readonly LastSeenMark[];
   readonly inspected: InspectedTile;
   readonly dangerPosture: Posture;
   readonly setDangerPosture: (posture: Posture) => void;
@@ -120,10 +129,22 @@ export const usePlannerIntel = (input: PlannerIntelInput): PlannerIntelViews => 
     // The state a turn is planned from stays the same until the next turn.
   }, [matchId, playerId, turnNumber]);
 
-  const intel = useMemo(
-    () => planIntel({ board, match, playerId, orders, memory, draft }),
-    [board, draft, match, memory, orders, playerId],
+  // The server's marker goes missing when an enemy dies unseen. Going by the
+  // markers until this device's own record is read would give the death away.
+  const known = useMemo(
+    () =>
+      memory.snapshotTurn === turnNumber
+        ? match
+        : { ...match, lastKnownMarkers: new Map<string, readonly LastKnownMarker[]>() },
+    [match, memory, turnNumber],
   );
+  const intel = useMemo(
+    () => planIntel({ board, match: known, playerId, orders, memory, draft }),
+    [board, draft, known, memory, orders, playerId],
+  );
+  // The board redraws its floor for a new list, so hand over the same one until it changes.
+  const markText = JSON.stringify(lastSeenMarks(intel.enemies));
+  const marks = useMemo(() => JSON.parse(markText) as readonly LastSeenMark[], [markText]);
   const revision = useRef({ intel, count: 0 });
   if (revision.current.intel !== intel)
     revision.current = { intel, count: revision.current.count + 1 };
@@ -181,6 +202,7 @@ export const usePlannerIntel = (input: PlannerIntelInput): PlannerIntelViews => 
     preferences,
     toggle,
     layers,
+    marks,
     inspected,
     dangerPosture,
     setDangerPosture,

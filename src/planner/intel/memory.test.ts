@@ -6,7 +6,7 @@ import type { MatchState } from "../../engine/types";
 import { loadArena } from "../../lib/arenas";
 import { runAutoplayMatch } from "../../sim/autoplay";
 import { enemyCards } from "./enemyCards";
-import { knownEnemies, ticksSinceSeen } from "./knowledge";
+import { knownEnemies, lastSeenMarks, ticksSinceSeen } from "./knowledge";
 import {
   EMPTY_SIGHTINGS,
   loadSightings,
@@ -114,6 +114,63 @@ describe("remembering where enemies were last seen", () => {
     expect(dated).toBeGreaterThan(5);
     expect(wrecks).toBeGreaterThan(0);
     expect(diedUnseen).toBeGreaterThan(0);
+  });
+
+  it("marks where an enemy that died unseen was last seen, but not one destroyed in view", () => {
+    let diedUnseen = 0;
+    let givenAway = 0;
+    let destroyedInView = 0;
+    for (const { states, views, movies } of matches) {
+      let memory = rememberSnapshot(EMPTY_SIGHTINGS, views[0]!, PLAYER);
+      movies.forEach((movie, index) => {
+        const view = views[index + 1]!;
+        memory = rememberSnapshot(rememberTurn(memory, movie, PLAYER), view, PLAYER);
+        const marks = lastSeenMarks(knownEnemies(view, PLAYER, memory));
+        const serverMarks = view.lastKnownMarkers.get(PLAYER) ?? [];
+        for (const { enemyId, at } of Object.values(memory.sightings)) {
+          expect(marks.map((mark) => mark.at)).toContainEqual(at);
+          if (robotOf(states[index + 1]!, enemyId).hp > 0) continue;
+          diedUnseen += 1;
+          // Drawing the server's own marker would have shown this death.
+          const marker = serverMarks.find((candidate) => candidate.enemyId === enemyId);
+          if (marker === undefined || marker.at.x !== at.x || marker.at.y !== at.y) givenAway += 1;
+        }
+        for (const { enemyId, at } of serverMarks) {
+          if (!memory.destroyed.includes(enemyId)) continue;
+          destroyedInView += 1;
+          const another = Object.values(memory.sightings).some(
+            (sighting) => sighting.at.x === at.x && sighting.at.y === at.y,
+          );
+          if (!another) expect(marks.map((mark) => mark.at)).not.toContainEqual(at);
+        }
+      });
+    }
+    expect(diedUnseen).toBeGreaterThan(0);
+    expect(givenAway).toBeGreaterThan(0);
+    expect(destroyedInView).toBeGreaterThan(0);
+  });
+
+  it("draws one mark on a tile, dated by the latest sighting there", () => {
+    const at = { x: 4, y: 4 };
+    const sighting = { at, tick: 0, robotClass: null, hp: null, posture: null };
+    const memory = {
+      ...EMPTY_SIGHTINGS,
+      snapshotTurn: 5,
+      sightings: {
+        "p2-r1": { ...sighting, enemyId: "p2-r1", turn: 4 },
+        "p2-r2": { ...sighting, enemyId: "p2-r2", turn: 2 },
+        "p2-r3": { ...sighting, enemyId: "p2-r3", at: { x: 9, y: 9 }, turn: null },
+      },
+    };
+    const unseen = {
+      ...views[0]!,
+      turnNumber: 5,
+      teams: views[0]!.teams.map((team) => (team.id === PLAYER ? team : { ...team, robots: [] })),
+    };
+    expect(lastSeenMarks(knownEnemies(unseen, PLAYER, memory))).toEqual([
+      { at, label: "Last seen turn 4" },
+      { at: { x: 9, y: 9 }, label: "Last seen" },
+    ]);
   });
 
   const withMarker = (turnNumber: number) =>
