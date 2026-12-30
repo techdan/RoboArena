@@ -30,34 +30,10 @@
   background: var(--site-deck-2);
 }
 
-.sound-button[aria-pressed="true"],
-.sound-opener[data-silent="true"] {
+.sound-button[aria-pressed="true"] {
   color: var(--site-rail);
 }
 
-/* Sits in the movie's panel, where there is no mute button outside it. */
-.sound-mute {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  cursor: pointer;
-  border: 1px solid var(--site-line-2);
-  border-radius: 8px;
-  background: var(--site-deck-2);
-  font-size: 14px;
-}
-
-.sound-mute:hover {
-  border-color: var(--site-ink-3);
-}
-
-.sound-mute[data-silent="true"] {
-  color: var(--site-rail);
-}
-
-.sound-mute:focus-visible,
 .sound-button:focus-visible,
 .sound-level input:focus-visible {
   outline: 2px solid var(--site-go);
@@ -71,6 +47,8 @@
 
 .sound-panel {
   position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
   z-index: 60;
   display: grid;
   gap: 14px;
@@ -83,22 +61,6 @@
   background: var(--site-deck);
   box-shadow: 0 18px 40px rgb(0 0 0 / 50%);
   outline: none;
-}
-
-.sound-panel[data-opens="down"] {
-  top: calc(100% + 8px);
-}
-
-.sound-panel[data-opens="up"] {
-  bottom: calc(100% + 8px);
-}
-
-.sound-panel[data-align="start"] {
-  left: 0;
-}
-
-.sound-panel[data-align="end"] {
-  right: 0;
 }
 
 .sound-level {

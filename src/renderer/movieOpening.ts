@@ -21,6 +21,23 @@ export const openingFor = (input: {
   return input.reducedMotion || input.pausedEarlier ? "wait" : "play";
 };
 
+/** Where the movie is, and which showing of it this is. */
+export interface Playhead {
+  readonly index: number;
+  readonly playing: boolean;
+  /** Goes up with every "Watch from the start". */
+  readonly showing: number;
+}
+
+/**
+ * Whether the movie has just set off from its first moment, which is when the
+ * robots drop in. The first moment has no beat before it, so nothing else plays it.
+ */
+export const setsOff = (before: Playhead, now: Playhead): boolean =>
+  now.playing &&
+  now.index === 0 &&
+  (!before.playing || before.index !== 0 || before.showing !== now.showing);
+
 const PAUSED_KEY = "roboarena.moviePaused";
 
 /** Whether the viewer left this movie paused; only the latest one is remembered. */

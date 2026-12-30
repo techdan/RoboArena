@@ -28,6 +28,7 @@ import { copyText, shareLink, usesShareSheet } from "../match/share";
 import { ArenaSchematic, type SchematicHome } from "../site/ArenaSchematic";
 import { RoomCode } from "../site/RoomCode";
 import { SiteHeader } from "../site/SiteHeader";
+import { SoundControl } from "../sound/SoundControl";
 import { TeamColorPicker } from "../site/TeamColorPicker";
 import { ClaimSeat } from "./ClaimSeat";
 import { OpenSeat, TeamRow } from "./TeamRow";
@@ -312,6 +313,7 @@ function Lobby({
         >
           <LogOut size={15} aria-hidden="true" /> Leave room…
         </button>
+        <SoundControl />
       </SiteHeader>
 
       {leaving ? (

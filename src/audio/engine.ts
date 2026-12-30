@@ -244,9 +244,9 @@ export class SoundEngine implements SoundOutput {
     };
   }
 
-  /** Plays a button or notice sound now. */
-  playInterface(effect: EffectId): void {
-    this.play({ effect, gain: 1, when: this.now() });
+  /** Plays a button or notice sound now; tells whether it can be heard. */
+  playInterface(effect: EffectId): boolean {
+    return this.play({ effect, gain: 1, when: this.now() }) !== null;
   }
 
   stopAll(fadeSeconds = FADE_SECONDS): void {

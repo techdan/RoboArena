@@ -1431,11 +1431,20 @@
   font: 700 13px/1 var(--site-mono);
 }
 
+/* One group, so that a full bar wraps it whole and the sound panel stays on screen. */
+.site-matchbar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: inherit;
+  margin-left: auto;
+}
+
 .site-matchbar-saved {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   color: var(--site-ink-3);
   font-size: 12.5px;
 }
@@ -1891,10 +1900,6 @@
 @media (max-width: 900px) {
   .site-after-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .site-matchbar-saved {
-    margin-left: 0;
   }
 
   .site-scoreboard li {

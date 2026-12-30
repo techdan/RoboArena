@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { FieldGuideButton } from "../../../components/help/HelpProvider";
 import { MovieExperience } from "../../../components/MovieExperience";
 import { SiteHeader } from "../../../components/site/SiteHeader";
+import { SoundControl } from "../../../components/sound/SoundControl";
 import {
   createLineupMovie,
   createShowcaseMovie,
@@ -40,6 +41,7 @@ export default async function SheetPage({ params, searchParams }: MoviePageProps
     <main className="site-page site-dev-page">
       <SiteHeader label={sheet.title} rail>
         <FieldGuideButton />
+        <SoundControl />
       </SiteHeader>
       <div className="site-dev-head">
         <div className="site-field">

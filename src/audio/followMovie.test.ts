@@ -70,6 +70,24 @@ describe("sound follows the movie player", () => {
     expect(book.played).toHaveLength(2);
   });
 
+  it("plays the opening again when the movie is sent back to the start while playing", () => {
+    const { book, feed, wait } = setUp(cuesAt(cue(0, 0.3), cue(15, 0.3)));
+    feed.update(showing(0, "playing"));
+    wait(1);
+    feed.update(showing(15, "playing"));
+    wait(0.1);
+    feed.update(showing(0, "playing"), true);
+    wait(1);
+    // The opening twice; the beat that was cut off is never heard.
+    expect(book.heard()).toHaveLength(2);
+    // Starting over during the opening begins it afresh.
+    feed.update(showing(0, "playing"), true);
+    wait(0.1);
+    feed.update(showing(0, "playing"), true);
+    wait(1);
+    expect(book.heard()).toHaveLength(3);
+  });
+
   it("plays the opening again when it was paused there, as the picture does", () => {
     const { book, feed, wait } = setUp(cuesAt(cue(0, 0.7)));
     feed.update(showing(0, "playing"));
