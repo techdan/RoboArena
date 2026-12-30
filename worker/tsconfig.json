@@ -6,5 +6,5 @@
     "plugins": []
   },
   "include": ["./**/*.ts"],
-  "exclude": ["./**/*.test.ts"]
+  "exclude": ["./**/*.test.ts", "./test/**"]
 }
