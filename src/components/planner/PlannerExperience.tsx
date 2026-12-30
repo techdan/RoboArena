@@ -79,7 +79,8 @@ import {
   type CoachStepId,
 } from "../../planner/firstTurnCoach";
 import { RobotSelector } from "./RobotSelector";
-import { PlannerBoard3D, type BoardInsets, type PlannerBoardLayer } from "./PlannerBoard3D";
+import { PlannerBoard3D, type BoardInsets } from "./PlannerBoard3D";
+import { useTacticalPanels, type OrderInHand } from "./intel/useTacticalPanels";
 import { CommandBar, type CommandMode } from "./CommandBar";
 import { ShotCard } from "./ShotCard";
 import { ScanCard } from "./ScanCard";
@@ -158,7 +159,6 @@ const MESSAGE_LINE = 20;
 /** Where the squad rail starts and how tall its full cards are, in CSS pixels. */
 const RAIL_TOP = 90;
 const FULL_CARD = 105;
-const NO_BOARD_LAYERS: readonly PlannerBoardLayer[] = [];
 
 /** Short names for a posture order, as the command bar shows them. */
 const POSTURE_ORDERS: Readonly<Record<Posture, string>> = {
@@ -1011,6 +1011,22 @@ export function PlannerExperience({
     [targetingBase, match.arena, projected.position, projected.posture, homeTiles, reachable],
   );
   const cursorState = cursorStateAt(cursor);
+  // The order whose card is open, for the tactical views to weigh up.
+  const orderInHand: OrderInHand | null =
+    aimTool || aimDialog !== null
+      ? { kind: "aim", target: aimDialog?.target ?? cursor, weapon: aimWeapon, shots: aimShots }
+      : scanDialog !== null
+        ? { kind: "scan", ...scanDialog }
+        : specialDialog;
+  const tactics = useTacticalPanels({
+    match,
+    matchId,
+    playerId: selfPlayerId,
+    orders,
+    robot: projectedShooter,
+    previewTick,
+    order: orderInHand,
+  });
   const targetingOverlay = useMemo<PlannerTargetingOverlay | null>(
     () =>
       targetingBase === null
@@ -1454,6 +1470,7 @@ export function PlannerExperience({
           firingIntervalTicks={WEAPON_TIMING[aimWeapon].firingIntervalTicks}
           assumedPosture={targetingPosture}
           authorizedContacts={authorizedContacts}
+          facts={tactics.orderFacts}
           onWeapon={chooseWeapon}
           onShots={setAimShots}
           onConfirm={confirmAim}
@@ -1469,6 +1486,7 @@ export function PlannerExperience({
           maxDistance={scanDialog.maxDistance}
           seconds={scanDialog.seconds}
           secondsLeft={Math.ceil((budgetTicks - selectedEndTick) / TICKS_PER_SECOND)}
+          facts={tactics.orderFacts}
           onWeapon={chooseWeapon}
           onDistance={(maxDistance) =>
             setScanDialog((current) => (current === null ? null : { ...current, maxDistance }))
@@ -1484,6 +1502,7 @@ export function PlannerExperience({
           kind={specialDialog.kind}
           robotName={selectedName}
           seconds={specialDialog.seconds}
+          facts={tactics.orderFacts}
           onSeconds={(seconds) =>
             setSpecialDialog((current) => (current === null ? null : { ...current, seconds }))
           }
@@ -1514,13 +1533,6 @@ export function PlannerExperience({
           Tap the floor to move <strong>{selectedName}</strong>, or pick an order below.
         </span>
       );
-    // Tactics: buttons that switch what the board shows go here, and come out
-    // under the camera buttons.
-    const viewToggles: ReactNode = null;
-    // Tactics: the tapped-tile card goes here, the last card in the right column.
-    const tileInspector: ReactNode = null;
-    // Tactics: extra floor markings go here, drawn after the board's own.
-    const boardLayers: readonly PlannerBoardLayer[] = NO_BOARD_LAYERS;
     return (
       <main
         className="tactical-planner desktop-viewport-gate"
@@ -1551,8 +1563,10 @@ export function PlannerExperience({
           onCursor={setCursor}
           onChooseTile={chooseBoardTile}
           onChooseRobot={pickRobotOnBoard}
-          viewToggles={viewToggles}
-          layers={boardLayers}
+          viewToggles={tactics.viewToggles}
+          legend={tactics.legend}
+          layers={tactics.layers}
+          onHoverTile={tactics.onHoverTile}
           sideRef={sideRef}
           side={
             <>
@@ -1568,7 +1582,7 @@ export function PlannerExperience({
                 />
               )}
               {orderCard}
-              {tileInspector}
+              {tactics.side}
             </>
           }
         />
@@ -1623,6 +1637,7 @@ export function PlannerExperience({
             compact={
               boardInsets.canvas.height - boardInsets.bottom < RAIL_TOP + squadSize * FULL_CARD
             }
+            notesFor={tactics.notesFor}
             onSelect={selectRobot}
             onClear={() =>
               edit(replaceTimeline(orders, selectedRobot.id, []), `${selectedName}'s plan cleared.`)

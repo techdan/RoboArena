@@ -69,7 +69,7 @@ const views = {
       onPosture={nothing}
       anySeen
       anyRemembered
-      unbounded={1}
+      anyBounded
     />
   ),
   coverage: <IntelLegend view="coverage" tick={300} scanning />,
@@ -78,15 +78,13 @@ const views = {
     <TileInspector
       report={intel.inspect({ x: 8, y: 7 }, "team-1-r1")!}
       robotName={nameOf("team-1-r1")}
-      sightOn={false}
-      onToggleSight={nothing}
       onClose={nothing}
     />
   ),
   shots: <ShotValuePanel value={value.value} targetName={value.enemy.label} />,
   blasts: <BlastWarnings hazards={intel.hazards} nameOf={nameOf} enemyName={nameOf} />,
   notes: <RobotNotes notes={intel.notes} />,
-  enemies: <EnemyCards cards={intel.cards} onFocus={nothing} startOpen />,
+  enemies: <EnemyCards cards={intel.cards} onFocus={nothing} open onOpen={nothing} />,
 } as const;
 const markup = Object.fromEntries(
   Object.entries(views).map(([name, view]) => [name, renderToStaticMarkup(view)]),
@@ -97,7 +95,8 @@ describe("tactical views", () => {
   it("states what the danger view takes for granted", () => {
     expect(text(markup.danger)).toContain("They may move and turn.");
     expect(text(markup.danger)).toContain("ducking");
-    expect(text(markup.danger)).toContain("One enemy seen too long ago");
+    expect(text(markup.danger)).toContain("Last seen there: under 50%, 50% or more");
+    expect(text(markup.danger)).toContain("As far as it could be by now");
   });
 
   it("says so when there is no known enemy to shade for", () => {
@@ -108,7 +107,7 @@ describe("tactical views", () => {
         onPosture={nothing}
         anySeen={false}
         anyRemembered={false}
-        unbounded={0}
+        anyBounded={false}
       />,
     );
     expect(text(html)).toContain("Unseen ones may be anywhere.");
@@ -180,7 +179,7 @@ describe("tactical views", () => {
     expect(sizes.length).toBeGreaterThan(5);
     for (const size of sizes) expect(size).toBeGreaterThanOrEqual(12);
     const touch = css.slice(css.indexOf("(pointer: coarse)"));
-    for (const target of [".intel-toggle-row button", ".intel-action", ".enemy-card"])
+    for (const target of [".intel-toggle-row button", ".intel-postures button", ".enemy-card"])
       expect(touch).toContain(target);
     expect(touch).toContain("min-height: 44px");
   });
@@ -257,17 +256,18 @@ describe("board layers", () => {
 });
 
 describe("inspected tile", () => {
-  it("tells listeners once per new tile and keeps the last one off the board", () => {
+  it("tells listeners once per change and lets go when the pointer leaves the board", () => {
     const inspected = createInspectedTile();
     const listener = vi.fn();
     const stop = inspected.subscribe(listener);
     inspected.point({ x: 2, y: 3 });
     inspected.point({ x: 2, y: 3 });
-    inspected.point(null);
     expect(inspected.get()).toEqual({ x: 2, y: 3 });
     expect(listener).toHaveBeenCalledTimes(1);
-    inspected.clear();
+    inspected.point(null);
     expect(inspected.get()).toBeNull();
+    inspected.clear();
+    expect(listener).toHaveBeenCalledTimes(2);
     stop();
     inspected.point({ x: 4, y: 4 });
     expect(listener).toHaveBeenCalledTimes(2);

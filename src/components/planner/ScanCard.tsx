@@ -1,7 +1,7 @@
 "use client";
 
 import { Radar } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { RobotClass, WeaponId } from "../../engine/types";
 import { V1_CLASSES } from "../../lib/help/bootCamp";
 import { PLANNER_WEAPON_RANGE } from "../../planner/firingHelpers";
@@ -19,6 +19,8 @@ export interface ScanCardProps {
   readonly seconds: number;
   /** Seconds left in the turn after this robot's other orders. */
   readonly secondsLeft: number;
+  /** Which of the player's own robots a blast could catch. */
+  readonly facts?: ReactNode;
   readonly onWeapon: (weapon: WeaponId) => void;
   readonly onDistance: (distance: number) => void;
   readonly onSeconds: (seconds: number) => void;
@@ -97,6 +99,7 @@ export function ScanCard(props: ScanCardProps) {
         inline
         onChange={props.onSeconds}
       />
+      {props.facts}
       {props.ammo === "unlimited" ? null : (
         <p className="order-card-cost">
           {props.ammo} shot{props.ammo === 1 ? "" : "s"} left, all kept for this scan

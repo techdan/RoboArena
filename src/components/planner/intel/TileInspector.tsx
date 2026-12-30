@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Footprints, X } from "lucide-react";
+import { Footprints, X } from "lucide-react";
 import type { CoverClass, Posture, Terrain } from "../../../engine/types";
 import { formatGameTime } from "../../../lib/formatTime";
 import type { EnemyFire } from "../../../planner/intel/danger";
@@ -57,7 +57,7 @@ const FireLine = ({ fire }: { readonly fire: EnemyFire }) => {
       <strong>{now ?? fire.afterTurning?.chancePercent ?? 0}%</strong>
       <small>
         {remembered
-          ? "if still where last seen"
+          ? "if still there"
           : now === null
             ? "only after turning"
             : fire.explosives
@@ -72,15 +72,11 @@ const FireLine = ({ fire }: { readonly fire: EnemyFire }) => {
 export function TileInspector({
   report,
   robotName,
-  sightOn,
-  onToggleSight,
   onClose,
 }: {
   readonly report: TileReport;
   readonly robotName: string | null;
-  readonly sightOn: boolean;
-  readonly onToggleSight: () => void;
-  /** Present when the card was opened by a tap and needs a way out. */
+  /** The way out after a long press; with only a mouse, leaving the board does it. */
   readonly onClose?: () => void;
 }) {
   const { tile, cover, sides, travel, fire, posture } = report;
@@ -134,8 +130,12 @@ export function TileInspector({
               </div>
             ))}
           </dl>
-          {covered.length === 0 ? null : <p>More cover against fire from {covered.join(", ")}</p>}
-          {walled.length === 0 ? null : <p>Wall to the {walled.join(", ")}</p>}
+          {covered.length === 0 ? null : (
+            <p className="tile-sides">More cover against fire from {covered.join(", ")}</p>
+          )}
+          {walled.length === 0 ? null : (
+            <p className="tile-sides">Wall to the {walled.join(", ")}</p>
+          )}
         </>
       )}
       {travel === null || robotName === null ? null : (
@@ -148,7 +148,7 @@ export function TileInspector({
         <p>No known enemy could fire here from where it stands.</p>
       ) : (
         <>
-          <p>Known enemies against a {POSTURE_WORDS[posture]} robot here:</p>
+          <p>Chance to hit a {POSTURE_WORDS[posture]} robot here:</p>
           <ul className="tile-fire">
             {fire.slice(0, FIRE_LINES).map((entry) => (
               <FireLine key={entry.enemy.id} fire={entry} />
@@ -156,17 +156,6 @@ export function TileInspector({
           </ul>
           {fire.length > FIRE_LINES ? <p>and {fire.length - FIRE_LINES} more</p> : null}
         </>
-      )}
-      {cover === null ? null : (
-        <button
-          type="button"
-          className="intel-action cursor-pointer"
-          aria-pressed={sightOn}
-          onClick={onToggleSight}
-        >
-          <Eye size={15} aria-hidden="true" />
-          {sightOn ? "Hide what a robot here sees" : "Show what a robot here sees"}
-        </button>
       )}
     </section>
   );

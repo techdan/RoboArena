@@ -8,16 +8,8 @@ import { FloorSwatch, keepFromBoard, POSTURE_WORDS } from "./shared";
 
 const POSTURES: readonly Posture[] = ["upright", "ducking", "crouching"];
 
-const Key = ({
-  style,
-  wide = false,
-  children,
-}: {
-  readonly style: FloorStyleId;
-  readonly wide?: boolean;
-  readonly children: string;
-}) => (
-  <li data-wide={wide}>
+const Key = ({ style, children }: { readonly style: FloorStyleId; readonly children: string }) => (
+  <li>
     <FloorSwatch style={style} />
     {children}
   </li>
@@ -31,8 +23,8 @@ export type IntelLegendProps =
       /** Whether any enemy is in sight, and whether any is only remembered. */
       readonly anySeen: boolean;
       readonly anyRemembered: boolean;
-      /** Remembered enemies that could be anywhere by now. */
-      readonly unbounded: number;
+      /** Whether the board outlines how far a remembered enemy could have got. */
+      readonly anyBounded: boolean;
     }
   | { readonly view: "coverage"; readonly tick: number; readonly scanning: boolean }
   | { readonly view: "sight"; readonly tile: TileCoord | null };
@@ -75,16 +67,12 @@ function DangerKey({
   onPosture,
   anySeen,
   anyRemembered,
-  unbounded,
+  anyBounded,
 }: Extract<IntelLegendProps, { view: "danger" }>) {
   if (!anySeen && !anyRemembered)
     return <p>No known enemies yet, so there is nothing to shade. Unseen ones may be anywhere.</p>;
   return (
     <>
-      <p>
-        Best chance to hit a {POSTURE_WORDS[posture]} robot, from where known enemies stand and face
-        now. They may move and turn.
-      </p>
       <div className="intel-postures" role="group" aria-label="Posture to judge by">
         {POSTURES.map((option) => (
           <button
@@ -100,6 +88,10 @@ function DangerKey({
           </button>
         ))}
       </div>
+      <p>
+        Best chance to hit a {POSTURE_WORDS[posture]} robot, from where known enemies stand and face
+        now. They may move and turn.
+      </p>
       <ul>
         {anySeen ? (
           <>
@@ -111,25 +103,20 @@ function DangerKey({
         ) : null}
         {anyRemembered ? (
           <>
-            <Key style="remembered-low" wide>
-              From a last-seen spot, under 50%
-            </Key>
-            <Key style="remembered-high" wide>
-              From a last-seen spot, 50% or more
-            </Key>
-            <li data-wide="true">
-              <i className="intel-swatch" data-outline="" aria-hidden="true" />
-              As far as it could be by now
+            <li>
+              <FloorSwatch style="remembered-low" />
+              <FloorSwatch style="remembered-high" />
+              Last seen there: under 50%, 50% or more
             </li>
+            {anyBounded ? (
+              <li>
+                <i className="intel-swatch" data-outline="" aria-hidden="true" />
+                As far as it could be by now
+              </li>
+            ) : null}
           </>
         ) : null}
       </ul>
-      {unbounded > 0 ? (
-        <p>
-          {unbounded === 1 ? "One enemy" : `${unbounded} enemies`} seen too long ago to say how far
-          {unbounded === 1 ? " it" : " they"} got.
-        </p>
-      ) : null}
     </>
   );
 }

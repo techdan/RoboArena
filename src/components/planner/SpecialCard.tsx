@@ -1,6 +1,7 @@
 "use client";
 
 import { Bomb, Skull, Zap } from "lucide-react";
+import type { ReactNode } from "react";
 import { TIME_BOMB_BLAST } from "../../engine/constants";
 import { SPECIAL_COMMAND_SECONDS } from "./FireControlStrip";
 import { CardSlider, OrderCard } from "./OrderCard";
@@ -9,6 +10,8 @@ export interface SpecialCardProps {
   readonly kind: "zap" | "place-bomb" | "self-destruct";
   readonly robotName: string;
   readonly seconds: number;
+  /** Which of the player's own robots the blast would catch. */
+  readonly facts?: ReactNode;
   readonly onSeconds: (seconds: number) => void;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -72,6 +75,7 @@ export function SpecialCard(props: SpecialCardProps) {
           onChange={props.onSeconds}
         />
       )}
+      {props.facts}
     </OrderCard>
   );
 }

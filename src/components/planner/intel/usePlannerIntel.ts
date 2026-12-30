@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Ruleset } from "../../../engine/ruleset";
 import type { MatchState, Posture, RobotCommandSegment, TurnOrders } from "../../../engine/types";
+import { loadArchivedTurn } from "../../../lib/replays/turnArchive";
 import type { BlastHazard } from "../../../planner/intel/blastSafety";
 import { createIntelBoard, type IntelBoard } from "../../../planner/intel/board";
 import {
   EMPTY_SIGHTINGS,
   loadSightings,
   rememberSnapshot,
+  rememberTurn,
   saveSightings,
   sightingsKey,
 } from "../../../planner/intel/memory";
@@ -26,6 +28,7 @@ import { intelBoardLayers, type IntelBoardLayer } from "./boardLayers";
 import { createInspectedTile, type InspectedTile } from "./inspectedTile";
 
 export interface PlannerIntelInput {
+  readonly board: IntelBoard;
   /** The participant's own projected state. */
   readonly match: MatchState;
   /** Tells one match's remembered sightings from another's. */
@@ -39,11 +42,9 @@ export interface PlannerIntelInput {
     readonly robotId: string;
     readonly segments: readonly RobotCommandSegment[];
   } | null;
-  readonly rules?: Ruleset;
 }
 
 export interface PlannerIntelViews {
-  readonly board: IntelBoard;
   readonly intel: PlanIntel;
   readonly preferences: IntelPreferences;
   readonly toggle: (view: IntelView) => void;
@@ -67,12 +68,22 @@ const deviceStorage = (): Storage | null => {
   }
 };
 
+/**
+ * The match's board, with the sight lines worked out so far.
+ *
+ * A match keeps its arena, but the page hands over a new copy of it on every
+ * redraw. Holding on to the first one keeps that work.
+ */
+export const useIntelBoard = (
+  { arena }: Pick<MatchState, "arena">,
+  matchId: string,
+  rules?: Ruleset,
+): IntelBoard => useMemo(() => createIntelBoard(arena, rules), [matchId, rules]);
+
 /** Everything the tactical views need, worked out from what this player may know. */
 export const usePlannerIntel = (input: PlannerIntelInput): PlannerIntelViews => {
-  const { match, matchId, playerId, orders, draft = null, selectedRobotId, previewTick } = input;
-  const { rules } = input;
-  const { arena } = match;
-  const board = useMemo(() => createIntelBoard(arena, rules), [arena, rules]);
+  const { board, match, matchId, playerId, orders, selectedRobotId, previewTick } = input;
+  const { draft = null } = input;
 
   // Read after mounting: the server has no device storage to read from.
   const [preferences, setPreferences] = useState(DEFAULT_INTEL_PREFERENCES);
@@ -86,14 +97,28 @@ export const usePlannerIntel = (input: PlannerIntelInput): PlannerIntelViews => 
   }, []);
 
   const [memory, setMemory] = useState(EMPTY_SIGHTINGS);
+  const { turnNumber } = match;
   useEffect(() => {
+    let current = true;
     const storage = deviceStorage();
     const key = sightingsKey(matchId, playerId);
-    const known = storage === null ? EMPTY_SIGHTINGS : loadSightings(storage, key);
-    const next = rememberSnapshot(known, match, playerId);
-    if (storage !== null) saveSightings(storage, key, next);
-    setMemory(next);
-  }, [match, matchId, playerId]);
+    void (async () => {
+      let known = storage === null ? EMPTY_SIGHTINGS : loadSightings(storage, key);
+      // The page keeps every finished turn it was sent, already limited to what
+      // this player saw. It tells when each enemy was last seen, and in what state.
+      const movie =
+        known.movieTurn >= turnNumber - 1 ? null : await loadArchivedTurn(matchId, turnNumber - 1);
+      if (!current) return;
+      if (movie !== null) known = rememberTurn(known, movie, playerId);
+      const next = rememberSnapshot(known, match, playerId);
+      if (storage !== null) saveSightings(storage, key, next);
+      setMemory(next);
+    })();
+    return () => {
+      current = false;
+    };
+    // The state a turn is planned from stays the same until the next turn.
+  }, [matchId, playerId, turnNumber]);
 
   const intel = useMemo(
     () => planIntel({ board, match, playerId, orders, memory, draft }),
@@ -160,7 +185,6 @@ export const usePlannerIntel = (input: PlannerIntelInput): PlannerIntelViews => 
     hazards: draftHazards,
   });
   return {
-    board,
     intel,
     preferences,
     toggle,

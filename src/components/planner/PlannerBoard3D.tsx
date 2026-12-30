@@ -46,6 +46,8 @@ const CURSOR_HEX: Readonly<Record<ArenaCanvasProps["cursorState"], string>> = {
   "out-of-bounds": "#ff5a4f",
 };
 const CLICK_SLOP_PX = 6;
+/** A finger held this long looks at a tile instead of choosing it. */
+const HOLD_MS = 450;
 
 const VIEWS: readonly { readonly id: PlannerView; readonly label: string }[] = [
   { id: "top", label: "Top" },
@@ -103,6 +105,8 @@ export interface PlannerBoard3DProps extends ArenaCanvasProps {
   readonly side?: ReactNode;
   /** The right-hand column, so its width can be kept clear of the board. */
   readonly sideRef?: RefObject<HTMLDivElement | null>;
+  /** Key to the extra floor markings, in the row above the timeline. */
+  readonly legend?: ReactNode;
   /** Extra floor markings, drawn after the board's own. */
   readonly layers?: readonly PlannerBoardLayer[];
   /** Told when the hovered or tapped tile changes. Keep the work behind it small. */
@@ -139,6 +143,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
     viewToggles = null,
     side = null,
     sideRef,
+    legend = null,
     layers = NO_LAYERS,
     onHoverTile,
   } = props;
@@ -151,6 +156,8 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
   const [quarter, setQuarter] = useState(0);
   const pressRef = useRef<{ x: number; y: number; id: number } | null>(null);
   const activePointers = useRef(new Set<number>());
+  const holdTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const hoverRef = useRef<string | null>(null);
   const [cursor, setCursor] = useState(props.cursor);
   const cursorState = cursorStateAt(cursor);
@@ -482,12 +489,22 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
         onPointerDown={(event) => {
           if (event.target !== sceneRef.current?.canvas) return;
           activePointers.current.add(event.pointerId);
+          window.clearTimeout(holdTimer.current);
           if (activePointers.current.size > 1) {
             pressRef.current = null;
             return;
           }
           if (event.button !== 0) return;
-          pressRef.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+          const press = { x: event.clientX, y: event.clientY, id: event.pointerId };
+          pressRef.current = press;
+          const held = event.pointerType === "mouse" ? null : tileAt(event);
+          if (held !== null)
+            holdTimer.current = window.setTimeout(() => {
+              // Moving, lifting or a second finger has already ended the press.
+              if (pressRef.current !== press) return;
+              pressRef.current = null;
+              moveCursor(held);
+            }, HOLD_MS);
         }}
         onPointerMove={(event) => {
           const press = pressRef.current;
@@ -537,6 +554,7 @@ export function PlannerBoard3D(props: PlannerBoard3DProps) {
         )}
         {children}
         <div className="planner-board-footer">
+          {legend}
           {targetingOverlay === null || targetingOverlay.previewOnly ? null : (
             <TargetingLegend
               overlay={targetingOverlay}

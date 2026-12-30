@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronUp, Navigation } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { Heading } from "../../../engine/types";
 import { WEAPON_LABELS } from "../../../planner/firingHelpers";
 import type { EnemyCard } from "../../../planner/intel/enemyCards";
@@ -30,15 +30,16 @@ export function EnemyCards({
   cards,
   focusedId = null,
   onFocus,
-  startOpen = false,
+  open,
+  onOpen,
 }: {
   readonly cards: readonly EnemyCard[];
   /** The enemy picked out on the board. */
   readonly focusedId?: string | null;
   readonly onFocus: (enemyId: string | null) => void;
-  readonly startOpen?: boolean;
+  readonly open: boolean;
+  readonly onOpen: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(startOpen);
   const listId = useId();
   if (cards.length === 0) return null;
   const inSight = cards.filter((card) => card.certainty === "seen").length;
@@ -49,9 +50,9 @@ export function EnemyCards({
         className="enemy-cards-head cursor-pointer"
         aria-expanded={open}
         aria-controls={listId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => onOpen(!open)}
       >
-        <strong>Known enemies</strong>
+        <strong>Enemies</strong>
         <span>
           {inSight} in sight
           {cards.length > inSight ? ` · ${cards.length - inSight} earlier` : ""}

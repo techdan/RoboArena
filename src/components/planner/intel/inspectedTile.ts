@@ -7,7 +7,7 @@ import type { TileCoord } from "../../../engine/types";
 
 export interface InspectedTile {
   readonly get: () => TileCoord | null;
-  /** Leaving the board keeps the last tile, so its card can be read and used. */
+  /** A mouse leaving the board gives null. A held finger never does, so its tile stays. */
   readonly point: (tile: TileCoord | null) => void;
   readonly clear: () => void;
   readonly subscribe: (listener: () => void) => () => void;
@@ -23,9 +23,7 @@ export const createInspectedTile = (): InspectedTile => {
   };
   return {
     get: () => current,
-    point: (tile) => {
-      if (tile !== null) change(tile);
-    },
+    point: change,
     clear: () => change(null),
     subscribe: (listener) => {
       listeners.add(listener);
