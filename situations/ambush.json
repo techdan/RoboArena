@@ -1,0 +1,52 @@
+{
+  "name": "Walking into an ambush",
+  "question": "Does ducking help an Auto that walks 10 tiles across the front of a waiting Rifle?",
+  "map": { "size": [24, 20] },
+  "turnLengthSeconds": 8,
+  "trials": 1000,
+  "teams": [
+    {
+      "robots": [
+        {
+          "id": "walker",
+          "class": "auto",
+          "at": [6, 5],
+          "heading": "S",
+          "orders": [
+            [
+              {
+                "kind": "move",
+                "posture": "upright",
+                "path": [
+                  { "via": { "x": 7, "y": 5 }, "to": { "x": 8, "y": 5 } },
+                  { "via": { "x": 9, "y": 5 }, "to": { "x": 10, "y": 5 } },
+                  { "via": { "x": 11, "y": 5 }, "to": { "x": 12, "y": 5 } },
+                  { "via": { "x": 13, "y": 5 }, "to": { "x": 14, "y": 5 } },
+                  { "via": { "x": 15, "y": 5 }, "to": { "x": 16, "y": 5 } }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "robots": [
+        {
+          "id": "guard",
+          "class": "rifle",
+          "at": [11, 13],
+          "heading": "N",
+          "orders": [
+            [{ "kind": "scan-and-fire", "weapon": "rifle", "maxDistance": 10, "seconds": 8 }]
+          ]
+        }
+      ]
+    }
+  ],
+  "vary": {
+    "walker.posture + walker.orders.0.0.posture": ["upright", "ducking"],
+    "guard.orders.0.0.maxDistance": [10, 18]
+  },
+  "measure": ["walker.destroyed", "walker.damage-taken", "guard.hit-rate"]
+}
