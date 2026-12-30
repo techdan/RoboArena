@@ -65,6 +65,8 @@ export function MovieScreen({
   // Whether the team was out before this turn. Its own last turn must not say so early.
   const spectated = turn.spectated === true;
   const handoff = movieHandoffCopy(turn.turnNumber, spectated);
+  // `match` is how things stand now. Before a later movie is watched, that gives it away.
+  const newest = (snapshot.unseenTurnNumbers ?? []).every((later) => later <= turn.turnNumber);
   const missed = snapshot.playedWithoutYou ?? [];
   const showsRewatch = rewatch !== null && rewatch.turnNumber !== turn.turnNumber;
   const shown = showsRewatch ? rewatch : turn;
@@ -118,7 +120,7 @@ export function MovieScreen({
         </h2>
         <div className="site-after-grid">
           <div className="site-after-side">
-            {spectated ? null : (
+            {spectated || !newest ? null : (
               <TeamDataPanel match={match} selfPlayerId={snapshot.selfPlayerId} />
             )}
             <div className="site-match-actions">
