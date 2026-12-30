@@ -583,33 +583,6 @@ button.planner-menu-item:focus-visible {
   font-size: 0.7rem;
 }
 
-.planner-editing {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  border: 1px solid rgb(251 191 36 / 30%);
-  border-radius: 0.55rem;
-  padding: 0.5rem 0.6rem;
-  color: #fde68a;
-  background: rgb(120 53 15 / 24%);
-  font-size: 0.62rem;
-  font-weight: 800;
-}
-.planner-editing button {
-  display: grid;
-  cursor: pointer;
-  place-items: center;
-  border: 0;
-  border-radius: 0.3rem;
-  color: inherit;
-  background: transparent;
-}
-.planner-editing button:hover,
-.planner-editing button:focus-visible {
-  outline: 1px solid currentColor;
-}
-
 .planner-canvas {
   position: relative;
   flex: 1 1 auto;
@@ -1344,52 +1317,6 @@ button.planner-menu-item:focus-visible {
   cursor: not-allowed;
   opacity: 0.25;
 }
-.posture-grid,
-.heading-grid {
-  display: grid;
-  gap: 0.35rem;
-}
-.posture-grid {
-  grid-template-columns: repeat(3, 1fr);
-}
-.heading-grid {
-  grid-template-columns: repeat(4, 1fr);
-}
-.posture-grid button,
-.heading-grid button {
-  min-height: 2rem;
-  cursor: pointer;
-  border: 1px solid rgb(255 255 255 / 8%);
-  border-radius: 0.45rem;
-  color: rgb(255 255 255 / 48%);
-  background: rgb(0 0 0 / 18%);
-  font-size: 0.56rem;
-  font-weight: 850;
-  text-transform: uppercase;
-}
-.posture-grid button[data-active="true"],
-.heading-grid button[data-active="true"] {
-  border-color: rgb(238 242 248 / 42%);
-  color: var(--site-ink);
-  background: rgb(238 242 248 / 8%);
-}
-
-.fire-box {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.35rem;
-}
-.action-with-help {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.75rem;
-  gap: 0.25rem;
-}
-.action-with-help > button:first-child {
-  width: 100%;
-}
-.fire-box > small {
-  grid-column: 1 / -1;
-}
 
 .turn-explanation li {
   display: grid;
@@ -1405,50 +1332,6 @@ button.planner-menu-item:focus-visible {
   color: rgb(255 255 255 / 76%);
 }
 
-.fire-box button {
-  display: inline-flex;
-  min-height: 2.25rem;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  border: 1px solid rgb(255 255 255 / 9%);
-  border-radius: 0.5rem;
-  color: rgb(255 255 255 / 60%);
-  background: rgb(0 0 0 / 18%);
-  font-size: 0.58rem;
-  font-weight: 850;
-}
-.fire-box button[data-active="true"] {
-  border-color: rgb(238 242 248 / 55%);
-  color: var(--site-ink);
-  background: rgb(238 242 248 / 10%);
-}
-.fire-box button:focus-visible {
-  outline: 2px solid var(--site-go);
-  outline-offset: 2px;
-}
-.fire-box button:disabled {
-  cursor: not-allowed;
-  opacity: 0.35;
-}
-.fire-box small {
-  grid-column: 1 / -1;
-  min-height: 2.8em;
-  color: rgb(255 255 255 / 30%);
-  font-size: 0.55rem;
-  line-height: 1.4;
-}
-.planner-dialog-backdrop {
-  position: fixed;
-  z-index: 80;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 2rem;
-  background: rgb(11 17 28 / 76%);
-  backdrop-filter: blur(8px);
-}
 .aim-review-backdrop {
   position: absolute;
   z-index: 70;
@@ -1475,32 +1358,6 @@ button.planner-menu-item:focus-visible {
   color: white;
   background: linear-gradient(145deg, var(--site-line), var(--site-deck));
   box-shadow: 0 32px 90px rgb(0 0 0 / 65%);
-}
-.robot-command-dialog {
-  width: min(28rem, 100%);
-}
-.robot-command-sections {
-  display: grid;
-  gap: 0.85rem;
-}
-.robot-command-section {
-  border-top: 1px solid rgb(255 255 255 / 8%);
-  padding-top: 0.75rem;
-}
-.robot-command-section h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0 0 0.5rem;
-  color: rgb(255 255 255 / 42%);
-  font-size: 0.6rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.posture-icon-grid button {
-  display: grid;
-  min-height: 3rem;
-  place-items: center;
 }
 .planner-dialog > header,
 .planner-dialog > footer,
@@ -1745,9 +1602,6 @@ button.planner-menu-item:focus-visible {
     min-width: 44px;
     height: 44px;
   }
-  .posture-grid button,
-  .heading-grid button,
-  .fire-box button,
   .transport-button,
   .speed-button {
     min-height: 44px;
@@ -2761,9 +2615,6 @@ button.planner-menu-item:focus-visible {
   overflow: hidden;
   border-radius: 0.8rem;
 }
-.tactical-history {
-  flex-shrink: 0;
-}
 .planner-board-3d:focus-visible {
   outline: 2px solid var(--site-go);
   outline-offset: -3px;
@@ -2772,12 +2623,6 @@ button.planner-menu-item:focus-visible {
   max-height: calc(100% - var(--tactical-track-h, 14rem) - 13rem);
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-.tactical-planner .shot-card footer {
-  position: sticky;
-  bottom: 0;
-  background: var(--site-deck);
-  z-index: 1;
 }
 .squad-card {
   position: relative;
@@ -2872,25 +2717,6 @@ button.planner-menu-item:focus-visible {
   color: white;
   background: rgb(255 255 255 / 10%);
 }
-.tactical-history {
-  display: flex;
-  gap: 0.35rem;
-}
-.tactical-history button {
-  display: grid;
-  width: 2.75rem;
-  height: 2.5rem;
-  place-items: center;
-  cursor: pointer;
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 0.65rem;
-  background: rgb(11 17 28 / 72%);
-  color: white;
-}
-.tactical-history button:disabled {
-  cursor: default;
-  opacity: 0.35;
-}
 .tactical-hint {
   position: absolute;
   z-index: 16;
@@ -2953,16 +2779,6 @@ button.planner-menu-item:focus-visible {
   border-radius: 0.5rem;
   color: rgb(255 255 255 / 60%);
 }
-.scan-card {
-  border-color: rgb(103 232 249 / 30%);
-}
-.scan-card header .eyebrow {
-  color: rgb(165 243 252 / 85%);
-}
-.scan-card .fire-inline {
-  flex-wrap: wrap;
-  margin-top: 0.6rem;
-}
 .shot-card-weapons {
   display: flex;
   gap: 0.3rem;
@@ -2980,12 +2796,6 @@ button.planner-menu-item:focus-visible {
 .shot-card-weapons button[aria-pressed="true"] {
   border-color: #fcd34d;
   color: #fde68a;
-}
-.shot-card-empty {
-  margin: 0.6rem 0 0;
-  color: rgb(255 255 255 / 62%);
-  font-size: 0.8rem;
-  line-height: 1.45;
 }
 .shot-card-target {
   margin: 0.55rem 0 0;
@@ -3018,30 +2828,6 @@ button.planner-menu-item:focus-visible {
   color: #fca5a5;
   font-size: 0.82rem;
 }
-.shot-card-facts {
-  display: grid;
-  gap: 0.3rem;
-  margin: 0.7rem 0 0;
-  font-size: 0.76rem;
-}
-.shot-card-facts div {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.shot-card-facts dt {
-  color: rgb(255 255 255 / 48%);
-}
-.shot-card-facts dd {
-  margin: 0;
-  font-weight: 700;
-  text-align: right;
-}
-.shot-card footer {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.9rem;
-}
 .shot-card-stepper {
   display: flex;
   flex: 1;
@@ -3062,18 +2848,6 @@ button.planner-menu-item:focus-visible {
 .shot-card-stepper output {
   font-size: 0.75rem;
   font-weight: 800;
-}
-.shot-card-confirm {
-  padding: 0 1rem;
-  border-radius: 0.6rem;
-  background: #fcd34d;
-  color: #111;
-  font-size: 0.8rem;
-  font-weight: 900;
-}
-.shot-card-confirm:disabled {
-  cursor: default;
-  opacity: 0.35;
 }
 .tactical-track {
   position: absolute;
