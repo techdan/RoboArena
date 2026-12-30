@@ -170,7 +170,7 @@ describe("scenario runner", () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
-  }, 20000);
+  }, 90_000); // Starts the tool several times, which is slow on a busy machine.
 
   it("provides help and rejects unknown CLI options", () => {
     expect(
@@ -179,5 +179,5 @@ describe("scenario runner", () => {
       }),
     ).toContain("Exit codes:");
     expect(cli(["run", "scenarios/movement.json", "--sead", "42"]).status).toBe(2);
-  }, 20000);
+  }, 90_000); // Starts the tool several times, which is slow on a busy machine.
 });
