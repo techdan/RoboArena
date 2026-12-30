@@ -66,7 +66,10 @@ export const cuesForBeat = (timeline: MovieTimeline, index: number): readonly Ti
   const missed = new Map<string, string>();
   for (const event of events) {
     if (event.kind === "projectile-launched") {
-      flights.set(`${event.shooterId}#${event.shotIndex}`, flightSeconds(timeline, event));
+      // Shot numbers repeat, so a round that lands on a later beat must not
+      // delay the hit of the one landing now.
+      if (landsBy(timeline, event.projectileId, tick))
+        flights.set(`${event.shooterId}#${event.shotIndex}`, flightSeconds(timeline, event));
       byProjectile.set(event.projectileId, event);
     } else if (event.kind === "shot-missed") {
       missed.set(`${event.shooterId}#${event.shotIndex}`, event.reason);
@@ -196,6 +199,10 @@ export const cuesForBeat = (timeline: MovieTimeline, index: number): readonly Ti
   }
   return cues.sort((left, right) => left.delay - right.delay);
 };
+
+/** False for a round that is still in the air after `tick`. */
+export const landsBy = (timeline: MovieTimeline, projectileId: string, tick: number): boolean =>
+  (timeline.projectileImpactTicks.get(projectileId) ?? tick) <= tick;
 
 /** A shot landing now left on an earlier beat, a second or so back. */
 const findLaunch = (

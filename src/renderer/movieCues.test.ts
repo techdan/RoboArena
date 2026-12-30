@@ -35,6 +35,29 @@ describe("movie cues", () => {
     expect(checked).toBeGreaterThan(0);
   }, 60_000);
 
+  it("does not hold back a hit for the next round, fired as it lands", async () => {
+    let together = 0;
+    for (const { label, story } of await watchedTurns(4, "recap-b", 4))
+      story.timeline.ticks.forEach((tick, index) => {
+        const events = story.timeline.eventsByTick.get(tick) ?? [];
+        const fired = events.flatMap((event) =>
+          event.kind === "projectile-launched" ? [event] : [],
+        );
+        for (const { cue, delay } of cuesForBeat(story.timeline, index)) {
+          if (cue.kind !== "damage" || cue.sourceId === undefined) continue;
+          const next = fired.filter((launch) => launch.shooterId === cue.sourceId);
+          const landsNow = next.some(
+            (launch) =>
+              (story.timeline.projectileImpactTicks.get(launch.projectileId) ?? tick) <= tick,
+          );
+          if (next.length === 0 || landsNow) continue;
+          together += 1;
+          expect(delay, `${label} tick ${tick}`).toBe(0);
+        }
+      });
+    expect(together).toBeGreaterThan(0);
+  }, 60_000);
+
   it("carries one damage cue for each hit the viewer was sent, sized by share", async () => {
     for (const { label, story } of await watchedTurns(2, "recap-a", 3)) {
       const cues = allCues(story).flatMap(({ cue }) => (cue.kind === "damage" ? [cue] : []));

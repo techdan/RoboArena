@@ -38,7 +38,7 @@ import { buildImpactForces, TYPICAL_IMPACT, type ImpactForces } from "../rendere
 import { killHoldSeconds, mayHold } from "../renderer/killHold";
 import { planMovement } from "../renderer/motion";
 import { MovieClock } from "../renderer/movieClock";
-import { cuesForBeat, DEPLOY_DROP_SECONDS } from "../renderer/movieCues";
+import { cuesForBeat, DEPLOY_DROP_SECONDS, landsBy } from "../renderer/movieCues";
 import type { MovieCue } from "../renderer/movieFeed";
 import type { ScreenAnchor } from "../renderer/movieStage";
 import { buildArena, type ArenaBuild } from "./ArenaBuilder";
@@ -1016,7 +1016,9 @@ export class BattleScene3D {
             ? grenadeFlightSeconds(tiles)
             : tracerFlightSeconds(tiles));
       launches.set(event.projectileId, secs(seconds));
-      flightByShot.set(`${event.shooterId}#${event.shotIndex}`, secs(seconds));
+      // Shot numbers repeat: only a round that also lands now delays its result.
+      if (landsBy(this.timeline, event.projectileId, event.tick))
+        flightByShot.set(`${event.shooterId}#${event.shotIndex}`, secs(seconds));
     }
 
     for (const event of events) {
