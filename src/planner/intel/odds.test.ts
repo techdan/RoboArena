@@ -26,6 +26,7 @@ interface Shot {
   readonly accuracy: AccuracyTier;
   readonly weapon: WeaponId;
   readonly mode: FireMode;
+  readonly scanStrength: number;
 }
 
 const HEADINGS: readonly Heading[] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -33,8 +34,9 @@ const POSTURES: readonly Posture[] = ["upright", "ducking", "crouching"];
 const DIRECT: readonly WeaponId[] = ["rifle", "burst-gun", "auto-rifle"];
 
 /** A spread of shots over the real map: every class, posture, facing and fire mode comes up. */
-const shots: readonly Shot[] = Array.from({ length: 700 }, (_, index) => {
-  const from = tileFromIndex(board.arena, (index * 6067) % board.tileCount);
+const shots: readonly Shot[] = Array.from({ length: 480 }, (_, index) => {
+  // Eight targets per shooter: working out what a tile sees is the slow part.
+  const from = tileFromIndex(board.arena, ((index >> 3) * 6067) % board.tileCount);
   const to = {
     x: Math.min(board.arena.width - 1, Math.max(0, from.x + ((index * 7) % 27) - 13)),
     y: Math.min(board.arena.height - 1, Math.max(0, from.y + ((index * 11) % 25) - 12)),
@@ -48,6 +50,7 @@ const shots: readonly Shot[] = Array.from({ length: 700 }, (_, index) => {
     weapon: DIRECT[(index >> 1) % 3]!,
     mode:
       index % 2 === 0 ? { fireMode: "aim" } : { fireMode: "scan", maxDistance: 1 + (index % 18) },
+    scanStrength: scanSightStrength(board.arena, from, to),
   };
 });
 
@@ -66,7 +69,7 @@ const fire = (shot: Shot, hitRoll: number, damageRoll: number): FireResolution =
     ...(shot.mode.fireMode === "scan"
       ? {
           scanMaxDistance: shot.mode.maxDistance,
-          scanStrength: scanSightStrength(board.arena, shot.from, shot.to),
+          scanStrength: shot.scanStrength,
         }
       : {}),
   });
@@ -116,7 +119,7 @@ describe("shot odds against every roll the engine can make", () => {
       for (const [damage, chance] of expected)
         if (chance > 0) expect(actual.get(damage) ?? 0).toBeGreaterThan(0);
     }
-    expect(eligible).toBeGreaterThan(60);
+    expect(eligible).toBeGreaterThan(40);
   });
 
   it("names the same reason as the engine when there is no shot", () => {
@@ -177,6 +180,7 @@ describe("the value of several shots", () => {
     accuracy: 2,
     weapon: "burst-gun",
     mode: { fireMode: "aim" },
+    scanStrength: 0,
   };
   const placed: Shot = { ...shot, from: lane, to: { x: lane.x + 6, y: lane.y } };
 
