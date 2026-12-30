@@ -49,3 +49,24 @@ describe("Phase 11.5 help content", () => {
     ]);
   });
 });
+
+describe("rules the planner cards rely on", () => {
+  const topic = (id: string) => {
+    const found = ACTION_HELP.find((entry) => entry.id === id)!;
+    return [found.summary, ...found.details, ...found.facts.map((fact) => fact.value)].join(" ");
+  };
+
+  it("states that a shorter Scan & Fire distance aims better, with the engine's numbers", () => {
+    const scan = topic("action:scan-fire");
+    expect(scan).toContain("watching less far aims better");
+    expect(scan).toContain("Watching 6 tiles: 94% standing, 81% crouching");
+    expect(scan).toContain("Watching 12 tiles: 94% standing, 56% crouching");
+    expect(scan).toContain("Watching 18 tiles: 69% standing, 31% crouching");
+  });
+
+  it("states how far grenades and missiles can land from their target", () => {
+    const aim = topic("action:aim-fire");
+    expect(aim).toContain("Grenades land exactly up to 4 tiles away");
+    expect(aim).toContain("Missiles land exactly up to 12 tiles away");
+  });
+});

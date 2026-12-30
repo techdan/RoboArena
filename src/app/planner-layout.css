@@ -1,0 +1,711 @@
+/*
+ * The 3D planner's panels (planner fixes, 2026-12). One squad rail on the
+ * left, one column on the right, one message line under the top bar and one
+ * row above the timeline. Nothing else is placed on its own, so panels cannot
+ * land on top of each other. Loaded after globals.css and planner-bar.css.
+ */
+
+.tactical-planner {
+  --edge: 1rem;
+  --rail-w: 14.5rem;
+  --side-w: 16.5rem;
+  --panels-top: 4.1rem;
+  --panels-bottom: calc(var(--tactical-track-h, 14rem) + 0.65rem);
+}
+
+@media (max-width: 1180px) {
+  .tactical-planner {
+    --edge: 0.75rem;
+    --rail-w: 12.5rem;
+    --side-w: 15.5rem;
+  }
+}
+
+.tactical-planner .tactical-rail {
+  top: var(--panels-top);
+  bottom: var(--panels-bottom);
+  left: var(--edge);
+  width: var(--rail-w);
+  max-height: none;
+  pointer-events: none;
+}
+
+.tactical-planner .squad-rail {
+  max-height: 100%;
+  pointer-events: auto;
+}
+
+.tactical-planner .tactical-track {
+  right: var(--edge);
+  bottom: var(--edge);
+  left: var(--edge);
+}
+
+/* ── Right-hand column: camera buttons, guide, order card ───────────────── */
+
+.tactical-side {
+  position: absolute;
+  z-index: 18;
+  top: var(--panels-top);
+  right: var(--edge);
+  bottom: var(--panels-bottom);
+  display: flex;
+  width: var(--side-w);
+  flex-direction: column;
+  gap: 0.6rem;
+  /* The empty part of the column is still board. */
+  pointer-events: none;
+}
+
+.tactical-side > * {
+  pointer-events: auto;
+}
+
+.tactical-planner .planner-camera-controls {
+  position: static;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+
+.tactical-planner .planner-camera-controls > * {
+  pointer-events: auto;
+}
+
+.tactical-planner .planner-view-segment button {
+  font-size: 0.75rem;
+}
+
+.tactical-planner .first-turn-coach {
+  position: static;
+  width: 100%;
+  flex: 0 1 auto;
+  overflow-y: auto;
+  padding: 0.7rem 0.85rem 0.75rem;
+}
+
+.tactical-planner .first-turn-coach p:not(.eyebrow) {
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.tactical-planner .first-turn-coach-dots {
+  margin-top: 0.55rem;
+}
+/* The taller hit area grows upward, clear of the buttons underneath. */
+.tactical-planner .first-turn-coach-dots li {
+  position: relative;
+}
+.tactical-planner .first-turn-coach-dots li button {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  height: 1.1rem;
+  margin: 0;
+  padding: 0;
+}
+.tactical-planner .first-turn-coach footer {
+  margin-top: 0.5rem;
+}
+
+.tactical-planner .first-turn-coach .eyebrow,
+.tactical-planner .first-turn-coach-done {
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+
+.tactical-planner .first-turn-coach[data-compact="true"] {
+  flex: none;
+  overflow: hidden;
+  padding: 0.45rem 0.75rem;
+}
+
+.tactical-planner .first-turn-coach .first-turn-coach-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: rgb(255 255 255 / 72%);
+  font-size: 0.78rem;
+}
+
+.first-turn-coach-line svg {
+  flex: none;
+  color: var(--site-rail);
+}
+
+.first-turn-coach-line strong {
+  color: white;
+}
+
+/* ── Order cards: fixed header and footer, the middle scrolls if it must ── */
+
+.tactical-planner .tactical-card {
+  position: static;
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  flex: 0 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.tactical-planner .order-card header {
+  flex: none;
+  padding: 0.35rem 0.4rem 0.2rem 0.85rem;
+}
+
+.tactical-planner .order-card header .eyebrow {
+  min-width: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+
+.order-card header .eyebrow span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tactical-planner .order-card[data-tone="scan"] {
+  border-color: rgb(103 232 249 / 30%);
+}
+.tactical-planner .order-card[data-tone="scan"] header .eyebrow {
+  color: rgb(165 243 252 / 90%);
+}
+.tactical-planner .order-card[data-tone="danger"] {
+  border-color: rgb(251 113 133 / 45%);
+}
+.tactical-planner .order-card[data-tone="danger"] header .eyebrow {
+  color: #fecdd3;
+}
+
+.order-card-body {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 0.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.1rem 0.85rem 0.45rem;
+}
+
+.order-card-body > * {
+  flex: none;
+  margin: 0;
+}
+
+.order-card-note {
+  color: rgb(255 255 255 / 68%);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.order-card-cost {
+  color: rgb(255 255 255 / 58%);
+  font-family: var(--site-mono);
+  font-size: 0.75rem;
+}
+
+.tactical-planner .order-card footer {
+  position: static;
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  margin: 0;
+  border-top: 1px solid rgb(255 255 255 / 9%);
+  padding: 0.45rem 0.7rem;
+  background: rgb(11 17 28 / 60%);
+}
+
+.order-card-confirm {
+  flex: 1 1 auto;
+  min-height: 2.5rem;
+  border-radius: 0.6rem;
+  padding: 0 0.9rem;
+  color: #111;
+  background: #fcd34d;
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+.order-card[data-tone="scan"] .order-card-confirm {
+  background: #a5f3fc;
+}
+.order-card[data-tone="danger"] .order-card-confirm {
+  background: #fda4af;
+}
+.order-card-confirm:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.tactical-planner .shot-card-weapons {
+  margin: 0;
+}
+.tactical-planner .shot-card-weapons button {
+  min-height: 2.1rem;
+  font-size: 0.75rem;
+}
+.tactical-planner .order-card[data-tone="scan"] .shot-card-weapons button[aria-pressed="true"] {
+  border-color: #67e8f9;
+  color: #a5f3fc;
+}
+.tactical-planner .shot-card-target,
+.tactical-planner .shot-card-big,
+.tactical-planner .shot-card-blocked {
+  margin: 0;
+}
+.tactical-planner .shot-card-big {
+  align-items: center;
+  gap: 0.65rem;
+}
+.tactical-planner .shot-card-big strong {
+  font-size: 2.3rem;
+}
+.tactical-planner .shot-card-big[data-kind="blast"] strong {
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+}
+.tactical-planner .shot-card-big span {
+  color: rgb(255 255 255 / 68%);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.tactical-planner .shot-card-stepper {
+  flex: 1 1 8rem;
+}
+.tactical-planner .shot-card-stepper output {
+  white-space: nowrap;
+}
+
+.card-slider {
+  display: grid;
+  gap: 0.1rem;
+}
+/* Short values fit beside their slider. */
+.card-slider[data-inline] {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+}
+.card-slider span {
+  color: rgb(255 255 255 / 72%);
+  font-size: 0.8rem;
+}
+.card-slider strong {
+  color: white;
+  font-weight: 800;
+}
+.card-slider input {
+  width: 100%;
+  height: 1.6rem;
+  margin: 0;
+  accent-color: #a5f3fc;
+}
+.order-card[data-tone="special"] .card-slider input {
+  accent-color: #fcd34d;
+}
+
+.scan-odds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.scan-odds div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  border: 1px solid rgb(103 232 249 / 18%);
+  border-radius: 0.6rem;
+  padding: 0.15rem 0.4rem;
+  background: rgb(103 232 249 / 6%);
+}
+.scan-odds dd {
+  margin: 0;
+  color: #a5f3fc;
+  font-size: 1.15rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.scan-odds dt {
+  color: rgb(255 255 255 / 66%);
+  font-size: 0.75rem;
+}
+
+/* ── Messages: one stack under the top bar, between the rail and the column ─ */
+
+.tactical-messages {
+  position: absolute;
+  z-index: 17;
+  top: var(--panels-top);
+  right: calc(var(--edge) + var(--side-w) + 0.75rem);
+  left: calc(var(--edge) + var(--rail-w) + 0.75rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.tactical-planner .tactical-messages > * {
+  position: static;
+  max-width: 100%;
+  margin: 0;
+  transform: none;
+}
+
+.tactical-planner .tactical-messages button {
+  pointer-events: auto;
+}
+
+.tactical-planner .tactical-hint {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.9rem;
+  font-size: 0.78rem;
+}
+.tactical-planner .tactical-hint button {
+  flex: none;
+  min-height: 2rem;
+  text-decoration: underline;
+}
+
+.tactical-planner .tactical-notice {
+  min-height: 2rem;
+  font-size: 0.78rem;
+}
+
+.tactical-planner .planner-conflict {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  background: rgb(44 27 8 / 96%);
+  font-size: 0.8rem;
+  pointer-events: auto;
+}
+.tactical-planner .planner-conflict span {
+  flex: 1 1 16rem;
+}
+.tactical-planner .planner-conflict button {
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  font-size: 0.78rem;
+}
+
+/* ── Board footer: legend and tile readout, just above the timeline ─────── */
+
+.planner-board-footer {
+  display: contents;
+}
+
+.tactical-planner .planner-board-footer {
+  position: absolute;
+  z-index: 17;
+  right: calc(var(--edge) + var(--side-w) + 0.75rem);
+  bottom: var(--panels-bottom);
+  left: calc(var(--edge) + var(--rail-w) + 0.75rem);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.6rem;
+  pointer-events: none;
+}
+
+.tactical-planner .planner-board-footer > .planner-coord-chip,
+.tactical-planner .planner-board-footer > .targeting-map-tools,
+.tactical-planner .planner-board-footer > .targeting-map-pill {
+  position: static;
+  flex: none;
+}
+
+.tactical-planner .planner-coord-chip {
+  margin-left: auto;
+  font-size: 0.78rem;
+}
+.tactical-planner .planner-coord-chip span {
+  color: rgb(255 255 255 / 60%);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tactical-planner .planner-board-footer > .targeting-map-tools {
+  min-width: 0;
+  max-width: none;
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  padding: 0.4rem 0.6rem;
+  pointer-events: auto;
+}
+.tactical-planner .planner-board-footer > .targeting-map-pill {
+  font-size: 0.78rem;
+  pointer-events: auto;
+}
+.tactical-planner .targeting-map-posture legend {
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.tactical-planner .targeting-map-legend {
+  justify-content: flex-start;
+  gap: 0.2rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.tactical-planner .targeting-map-posture button,
+.tactical-planner .targeting-map-collapse {
+  width: 2.25rem;
+  min-height: 2.25rem;
+  flex: none;
+}
+
+/* ── Timeline lanes and squad cards ─────────────────────────────────────── */
+
+/* The marker's time covers the axis label it stands on, instead of mixing with it. */
+.turn-track .all-programs-marker output {
+  z-index: 1;
+  padding: 0 0.25rem 0 0.15rem;
+  left: 0;
+  border-radius: 0 0.25rem 0.25rem 0;
+  background: #0d1420;
+}
+
+/* The time slider gets its own strip under the lanes. It used to lie across
+   the last lane, so that robot's orders could not be clicked. */
+.turn-track .all-programs-body {
+  padding-bottom: 1.2rem;
+}
+.turn-track .all-programs-track-scroll {
+  margin-bottom: -1.2rem;
+}
+.turn-track .all-programs-track {
+  padding-bottom: 1.2rem;
+}
+
+@media (pointer: fine) {
+  /* The shorter lanes mouse users were meant to get: the grid's own row height
+     used to win over them. */
+  .turn-track .all-programs-names,
+  .turn-track .all-programs-rows {
+    grid-auto-rows: 2.1rem;
+  }
+  .turn-track .turn-track-name {
+    padding-block: 0;
+  }
+}
+
+.turn-track-lanes {
+  display: inline-flex;
+  min-height: 2.2rem;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 999px;
+  padding: 0 0.8rem;
+  color: rgb(255 255 255 / 76%);
+  background: rgb(255 255 255 / 5%);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.turn-track-lanes:hover {
+  border-color: rgb(255 255 255 / 34%);
+  color: white;
+}
+
+/* The shortcut sits in the corner, so an order is two lines tall, not three. */
+.tactical-planner .command-order {
+  position: relative;
+  min-height: 56px;
+}
+.tactical-planner .command-order kbd {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+}
+.tactical-planner .command-who {
+  gap: 0.2rem;
+  padding-block: 0.4rem;
+}
+@media (max-height: 860px) {
+  .tactical-planner .command-who small,
+  /* Rehearse waits until the order is added or cancelled; its row goes to the
+     board and the order card meanwhile. */
+  .turn-track[data-ordering="true"] .turn-track-head {
+    display: none;
+  }
+}
+
+.tactical-planner .turn-track-caption {
+  overflow: hidden;
+  font-family: inherit;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.squad-rail[data-compact="true"] {
+  gap: 0.35rem;
+}
+.squad-rail[data-compact="true"] .squad-card-select {
+  gap: 0.2rem 0.5rem;
+  padding: 0.45rem 0.6rem;
+}
+.squad-rail[data-compact="true"] .squad-card-class {
+  display: none;
+}
+.squad-rail[data-compact="true"] .squad-card-key {
+  grid-row: span 3;
+}
+.squad-rail[data-compact="true"] .squad-card-name {
+  font-size: 16px;
+}
+.squad-rail[data-compact="true"] .squad-card-bars {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 0;
+}
+.squad-rail[data-compact="true"] .squad-card-clear {
+  top: 0.2rem;
+  right: 0.2rem;
+}
+
+/* ── First-turn guide: what it points at ────────────────────────────────── */
+
+.tactical-planner[data-coach="orders"] .command-orders,
+.tactical-planner[data-coach="facing"] [data-coach-target="facing"],
+.tactical-planner[data-coach="aim"] [data-coach-target="aim"] {
+  border-radius: 0.7rem;
+  animation: coach-pulse 1.6s ease-in-out infinite;
+}
+
+/* ── Lock check ─────────────────────────────────────────────────────────── */
+
+.lock-check-backdrop {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(5 9 16 / 62%);
+}
+.lock-check {
+  width: min(27rem, 100%);
+  border: 1px solid rgb(251 191 36 / 34%);
+  border-radius: 1rem;
+  padding: 1.1rem 1.25rem 1.15rem;
+  color: white;
+  background: var(--site-deck);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 60%);
+  outline: none;
+}
+.lock-check h2 {
+  margin: 0 0 0.5rem;
+  font: 900 1.5rem/1.1 var(--site-display);
+  letter-spacing: 0.02em;
+}
+.lock-check p {
+  margin: 0.35rem 0 0;
+  color: rgb(255 255 255 / 78%);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.lock-check footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+.lock-check footer button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 0.7rem;
+  padding: 0 1.1rem;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+.lock-check-stay {
+  color: var(--site-go-ink);
+  background: var(--site-go);
+}
+.lock-check-go {
+  border: 1px solid rgb(255 255 255 / 24%);
+  color: white;
+  background: rgb(255 255 255 / 6%);
+}
+.lock-check-go:hover {
+  border-color: rgb(255 255 255 / 50%);
+}
+.lock-check button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+/* ── Fingers: every target at least 44px ────────────────────────────────── */
+
+@media (pointer: coarse) {
+  .tactical-planner .order-card header button,
+  .tactical-planner .shot-card-weapons button,
+  .tactical-planner .targeting-map-posture button,
+  .tactical-planner .targeting-map-collapse,
+  .tactical-planner .tactical-hint button,
+  .tactical-planner .planner-conflict button,
+  .tactical-planner .tactical-notice-undo,
+  .tactical-planner .history-action,
+  .tactical-planner .squad-card-clear,
+  .tactical-planner .turn-track-rehearse,
+  .tactical-planner .turn-track-lanes,
+  .tactical-planner .command-compass button,
+  .order-card-confirm {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .tactical-planner .shot-card-stepper button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  /* Full-size targets that overlap the space around them instead of adding to it. */
+  .card-slider input {
+    height: 2.75rem;
+    margin-block: -0.5rem;
+  }
+  .tactical-planner .order-card header {
+    padding-block: 0;
+  }
+  .tactical-planner .first-turn-coach header button {
+    margin: -0.6rem -0.5rem -0.5rem 0;
+  }
+  .tactical-planner .tactical-notice {
+    padding-block: 0.1rem;
+  }
+  .tactical-planner .command-order kbd {
+    display: none;
+  }
+  .turn-track {
+    padding-bottom: 0.15rem;
+  }
+  .turn-track .all-programs-body,
+  .turn-track .all-programs-track {
+    padding-bottom: 2.6rem;
+  }
+  .turn-track .all-programs-track-scroll {
+    margin-bottom: -2.6rem;
+  }
+  .turn-track .all-programs-scrub {
+    height: 2.75rem;
+  }
+}

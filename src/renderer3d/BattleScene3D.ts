@@ -2,9 +2,10 @@
  *  movie timeline with legged robots, projectiles and a cinematic camera.
  *
  *  It consumes exactly what the 2D Pixi renderer consumes — `MovieTimeline`
- *  snapshots and their per-tick resolution events — and is driven by the same
- *  MoviePlayer clock, so playback, scrubbing, speed and idle compression keep
- *  their meaning. Wall-clock interpolation inside a beat is presentation only.
+ *  snapshots and their per-tick resolution events. MoviePlayer chooses which
+ *  snapshot is next and how long its beat lasts; this scene's `MovieClock` times
+ *  that beat, so a kill's slow motion holds the movie too. Interpolation inside
+ *  a beat is presentation only.
  */
 
 import * as THREE from "three";
@@ -17,7 +18,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { arenaArtEnabled, beamMaterial } from "./arenaArt";
-import { boardFocus } from "./cameraFraming";
+import { frameBoard, PLANNER_LENS, type GroundRect, type PlannerCameraView } from "./cameraFraming";
 import { CopyShader } from "three/examples/jsm/shaders/CopyShader.js";
 import type {
   Heading,
@@ -33,7 +34,10 @@ import {
   type MovieSnapshot,
   type MovieTimeline,
 } from "../renderer/animations";
+import { buildImpactForces, TYPICAL_IMPACT, type ImpactForces } from "../renderer/impactForces";
+import { killHoldSeconds, mayHold } from "../renderer/killHold";
 import { planMovement } from "../renderer/motion";
+import { MovieClock } from "../renderer/movieClock";
 import { buildArena, type ArenaBuild } from "./ArenaBuilder";
 import { PlannerOverlays3D } from "./PlannerOverlays3D";
 import { Effects3D } from "./Effects3D";
@@ -41,6 +45,7 @@ import {
   grenadeFlightSeconds,
   hash01,
   headingYaw,
+  landThrow,
   missileFlightSeconds,
   tileCenter,
   tracerFlightSeconds,
@@ -61,6 +66,7 @@ import {
   preferredGraphicsQuality,
 } from "./quality";
 import { ARENA_THEMES, DEFAULT_ARENA_THEME, type ArenaTheme, type ArenaThemeId } from "./themes";
+import { urlNumber } from "./urlNumber";
 
 /** A robot pose for the planner board (see `syncRobots`). */
 export interface PlannedRobotPose {
@@ -84,6 +90,11 @@ export interface RenderOptions {
 
 /** How long a deploying robot falls from the sky, at 1x playback. */
 const DEPLOY_DROP_SECONDS = 0.7;
+/**
+ * Slow motion starts this long after the blast: past the white flash, as the
+ * turret flies clear and the fireball opens up.
+ */
+const KILL_HOLD_LEAD_SECONDS = 0.22;
 /** The planner's quicker drop when a robot is first placed or rehearsed in. */
 const PLANNER_DROP_SECONDS = 0.45;
 
@@ -217,16 +228,6 @@ const hideFlaggedFromAO = (pass: GTAOPass): void => {
 const ART_TILE_ROOM = 1.75;
 const ART_ROBOT_SIZE = 1.15;
 const ART_ROBOT_GLOW = 0.4;
-/** Review dial: `?name=` within [min, max], else the default. */
-const urlNumber = (name: string, fallback: number, min: number, max: number): number => {
-  try {
-    const requested = Number(new URLSearchParams(window.location.search).get(name) ?? "");
-    if (Number.isFinite(requested) && requested >= min && requested <= max) return requested;
-  } catch {
-    // No URL: use the default.
-  }
-  return fallback;
-};
 /** Optic lenses and eyes are a few pixels tall; far above the bloom threshold
  * they flare on frames that sample them and vanish on frames that miss them.
  * Below the threshold they read as steady coloured slits. */
@@ -301,7 +302,10 @@ export class BattleScene3D {
     this.frameSamples = [];
     this.resize();
   };
-  private now = 0;
+  /** Scene time, which a kill slows down; the player's beats run on it too. */
+  private readonly clock = new MovieClock();
+  /** Viewer time, for what must stay brisk in slow motion: the camera's kick. */
+  private viewerNow = 0;
   private speed = 1;
   private reducedMotion = false;
   private renderedIndex: number | null = null;
@@ -358,12 +362,19 @@ export class BattleScene3D {
   readonly targetingOverlays = new PlannerOverlays3D();
   readonly aimOverlays = new PlannerOverlays3D();
 
+  private readonly forces: ImpactForces;
+  /** Tick of the last kill that got slow motion, so holds never stack. */
+  private lastHeldTick: number | null = null;
+  /** Review dial: 0 for no slow motion on kills, up to 1 for the full length. */
+  private readonly killHold = urlNumber("killHold", 1, 0, 1);
+
   private constructor(
     private readonly host: HTMLElement,
     private readonly state: MatchState,
     private readonly timeline: MovieTimeline,
     themeId: ArenaThemeId,
   ) {
+    this.forces = buildImpactForces(timeline);
     this.theme = ARENA_THEMES[themeId];
     this.art = arenaArtEnabled(themeId, window.location.search);
     const theme = this.theme;
@@ -738,7 +749,20 @@ export class BattleScene3D {
         onFootfall: (at, heavy) => {
           if (!this.reducedMotion) this.effects.footfall(at, heavy);
         },
-        onDetachTurret: (turret, velocity) => this.effects.throwPart(turret, velocity),
+        onDetachTurret: (turret, velocity) => {
+          const from = turret.getWorldPosition(new THREE.Vector3());
+          const standing = [...this.rigs.values()]
+            .filter((other) => other.id !== id && other.root.visible && !other.destroyed)
+            .map((other) => other.groundPosition());
+          const { x, z } = landThrow(
+            from,
+            velocity,
+            (tx, tz) => this.obstructed(tx, tz),
+            [...(this.arena?.crates ?? []), ...standing],
+            (this.forces.killingBlows.get(id)?.away ?? null) === null,
+          );
+          this.effects.throwPart(turret, new THREE.Vector3(x, velocity.y, z));
+        },
       },
       this.art ? this.theme.robotGlow * ART_ROBOT_GLOW : this.theme.robotGlow,
       this.art ? this.robotSize / this.tileRoom : undefined,
@@ -751,6 +775,31 @@ export class BattleScene3D {
   private worldOf(tile: TileCoord, y = 0.35): THREE.Vector3 {
     const centre = tileCenter(tile);
     return new THREE.Vector3(centre.x, y, centre.z);
+  }
+
+  /** True when a point is inside the picture, clear of its very edge. */
+  private inView(point: THREE.Vector3): boolean {
+    this.camera.updateMatrixWorld();
+    const at = point.clone().project(this.camera);
+    return Math.abs(at.x) < 0.95 && Math.abs(at.y) < 0.95 && at.z < 1;
+  }
+
+  /** True where a thrown turret could not lie: walls, rubble, off the board. */
+  private obstructed(x: number, z: number): boolean {
+    const terrain = this.state.arena.tiles[Math.floor(z)]?.[Math.floor(x)]?.terrain;
+    return terrain === undefined || terrain === "wall" || terrain === "low-wall";
+  }
+
+  private get now(): number {
+    return this.clock.now;
+  }
+
+  /**
+   * Runs `run` after `seconds` of scene time, so a kill's slow motion holds the
+   * movie as well. Returns a function that cancels it.
+   */
+  startBeat(seconds: number, run: () => void): () => void {
+    return this.clock.startBeat(seconds, run);
   }
 
   private focus(point: THREE.Vector3, weight: number, seconds: number): void {
@@ -776,6 +825,8 @@ export class BattleScene3D {
     const secs = (seconds: number) => seconds / this.speed;
 
     if (!advanced) {
+      this.clock.release();
+      this.lastHeldTick = null;
       this.effects.clear();
       this.scheduled.length = 0;
       this.effects.clearDecals();
@@ -817,7 +868,8 @@ export class BattleScene3D {
       }
       if (!animate) {
         if (!robot.destroyed && rig.destroyed) this.effects.releaseThrown(rig.turret);
-        rig.setDestroyed(robot.destroyed, false);
+        const blow = this.forces.killingBlows.get(robot.id) ?? null;
+        rig.setDestroyed(robot.destroyed, false, blow);
       }
       if (robot.destroyed && !animate && rig.destroyed) {
         // Keep wrecks smouldering when the viewer lands on a later tick.
@@ -944,15 +996,17 @@ export class BattleScene3D {
         case "damaged": {
           const rig = rigOf(event.targetId);
           if (rig === undefined) break;
-          const source = event.sourceId === undefined ? undefined : rigOf(event.sourceId);
+          const force = this.forces.byEvent.get(event);
           const delay = flightByShot.get(`${event.sourceId ?? "?"}#${event.shotIndex}`) ?? 0;
-          if (!animate) break;
+          if (!animate || force === undefined) break;
           this.after(delay, () => {
-            const from =
-              source?.groundPosition() ?? rig.groundPosition().add(new THREE.Vector3(0, 0, -1));
-            if (event.damageKind === "direct") this.effects.hitSparks(rig.chestWorld(), from);
+            if (event.damageKind === "direct") {
+              const back =
+                force.away === null ? null : new THREE.Vector3(-force.away.x, 0, -force.away.y);
+              this.effects.hitSparks(rig.chestWorld(), back, force.strength / TYPICAL_IMPACT);
+            }
             if (event.damageKind === "zap") this.effects.zapArc(rig.chestWorld());
-            rig.flinch(from, Math.min(1.4, 0.4 + event.damage / 40));
+            rig.flinch(force.away, force.strength);
             this.focus(rig.groundPosition(), 0.9, secs(1));
           });
           break;
@@ -970,16 +1024,24 @@ export class BattleScene3D {
               );
             }
           }
+          const blow = this.forces.killingBlows.get(event.robotId) ?? null;
           if (!animate) {
-            rig.setDestroyed(true, false);
+            rig.setDestroyed(true, false, blow);
             break;
           }
           this.after(delay + secs(0.08), () => {
             const at = rig.chestWorld();
-            this.effects.explosion(at, 1.35);
-            rig.setDestroyed(true, true);
+            // Lit from above the thrown turret, which would otherwise graze the light.
+            this.effects.explosion(at, 1.35, 1.2);
+            rig.setDestroyed(true, true, blow);
             this.effects.burn(() => rig.chestWorld(), this.now + 14, 1);
             this.focus(at, 2, secs(2.2));
+            if (mayHold(event.tick, this.lastHeldTick) && this.inView(at)) {
+              this.lastHeldTick = event.tick;
+              this.after(secs(KILL_HOLD_LEAD_SECONDS), () =>
+                this.clock.hold(killHoldSeconds(this.speed) * this.killHold),
+              );
+            }
           });
           break;
         }
@@ -1093,94 +1155,57 @@ export class BattleScene3D {
 
   /**
    * Planner camera presets. "top" looks straight down through a narrow lens so
-   * the grid stays square; "tilt" leans back about 35 degrees to read cover.
-   * Both frame the whole arena; `quarter` rotates the board in 90 degree steps
-   * (0 = engine North at the top of the screen). Left-drag pans in both.
+   * the grid stays square; "tilt" leans back 35 degrees to read cover; "orbit"
+   * also turns freely. `quarter` rotates the board in 90 degree steps (0 =
+   * engine North at the top of the screen). With a `region` the view opens
+   * close up on it (`tileRoom` times nearer than the whole board, backed off
+   * only if the region needs it); null shows the whole board.
    */
   planView(
-    view: "top" | "tilt" | "orbit",
+    view: PlannerCameraView,
     quarter = 0,
     animate = true,
-    focus: { readonly x: number; readonly y: number } | null = null,
+    region: GroundRect | null = null,
   ): void {
     this.setCameraMode("free");
-    const { width, height } = this.state.arena;
     const controls = this.controls;
-    if (view === "orbit") {
-      controls.enableRotate = true;
-      controls.mouseButtons = {
-        LEFT: THREE.MOUSE.PAN,
-        MIDDLE: THREE.MOUSE.DOLLY,
-        RIGHT: THREE.MOUSE.ROTATE,
-      };
-      controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-      controls.screenSpacePanning = false;
-      this.setFov(38);
-      const yaw = (quarter * Math.PI) / 2;
-      const target = new THREE.Vector3(width / 2, 0, height / 2);
-      const offset = new THREE.Vector3(Math.sin(yaw), 0.95, Math.cos(yaw)).multiplyScalar(
-        Math.max(width, height),
-      );
-      this.moveCamera(target.clone().add(offset), target, animate);
-      return;
-    }
-    controls.enableRotate = false;
-    controls.zoomToCursor = true;
+    const orbit = view === "orbit";
+    controls.enableRotate = orbit;
+    controls.zoomToCursor = !orbit;
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.PAN,
       MIDDLE: THREE.MOUSE.DOLLY,
-      RIGHT: THREE.MOUSE.PAN,
+      RIGHT: orbit ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
     };
-    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
-    controls.screenSpacePanning = true;
-    const fov = view === "top" ? 30 : 34;
-    this.setFov(fov);
-    const rotated = quarter % 2 === 1;
-    const distance =
-      this.boardFitDistance(fov, rotated ? height : width, rotated ? width : height) *
-      (view === "top" ? 1 : 1.08);
-    const polar = view === "top" ? 0.0005 : THREE.MathUtils.degToRad(35);
-    const yaw = (quarter * Math.PI) / 2;
-    const target = new THREE.Vector3(width / 2, 0, height / 2);
-    if (this.art && focus !== null) {
-      // Larger tiles overflow the view: aim at the focus tile (own robots or
-      // home corner), clamped so the stands and apron appear only on a pan.
-      const halfV = distance * Math.tan(THREE.MathUtils.degToRad(fov / 2));
-      const halfU = halfV * this.camera.aspect;
-      const aimed = boardFocus(
-        { x: focus.x + 0.5, z: focus.y + 0.5 },
-        { width, height },
-        rotated ? { x: halfV, z: halfU } : { x: halfU, z: halfV },
-      );
-      target.set(aimed.x, 0, aimed.z);
-    }
-    const position = new THREE.Vector3(
-      target.x + Math.sin(yaw) * Math.sin(polar) * distance,
-      Math.cos(polar) * distance,
-      target.z + Math.cos(yaw) * Math.sin(polar) * distance,
-    );
+    controls.touches = {
+      ONE: THREE.TOUCH.PAN,
+      TWO: orbit ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN,
+    };
+    controls.screenSpacePanning = !orbit;
+    this.setFov(PLANNER_LENS[view].fov);
+    const { distance, target } = frameBoard({
+      board: this.state.arena,
+      canvas: { width: this.host.clientWidth, height: this.host.clientHeight },
+      insets: this.viewInsets,
+      view,
+      quarter,
+      region: this.art ? region : null,
+      closeUp: this.tileRoom,
+    });
+    controls.maxDistance = Math.max(controls.maxDistance, distance * 1.2);
     // Straight down, the tiny polar offset toward `yaw` keeps that edge at the
     // bottom of the screen, so board North stays up for quarter 0.
-    this.moveCamera(position, target, animate);
-  }
-
-  /**
-   * Camera distance at which a board spanning `spanX` x `spanZ` tiles fills the
-   * view area not covered by overlaid UI, with a 1.5-tile margin. The art
-   * upgrade stands `tileRoom` times closer: tiles grow on screen and the board
-   * overflows the view (pan covers the rest).
-   */
-  private boardFitDistance(fov: number, spanX: number, spanZ: number): number {
-    const rect = this.host.getBoundingClientRect();
-    const insets = this.viewInsets;
-    const openWidth = Math.max(1, rect.width - insets.left - insets.right);
-    const openHeight = Math.max(1, rect.height - insets.top - insets.bottom);
-    const aspect = Math.max(0.3, openWidth / openHeight);
-    // The lens spans the full canvas height; only the open fraction may hold the arena.
-    const half =
-      Math.tan(THREE.MathUtils.degToRad(fov / 2)) * (openHeight / Math.max(1, rect.height));
-    const fit = Math.max((spanZ + 1.5) / 2 / half, (spanX + 1.5) / 2 / (half * aspect));
-    return this.art ? fit / this.tileRoom : fit;
+    const polar = Math.max(0.0005, PLANNER_LENS[view].polar);
+    const yaw = (quarter * Math.PI) / 2;
+    this.moveCamera(
+      new THREE.Vector3(
+        target.x + Math.sin(yaw) * Math.sin(polar) * distance,
+        Math.cos(polar) * distance,
+        target.z + Math.cos(yaw) * Math.sin(polar) * distance,
+      ),
+      new THREE.Vector3(target.x, 0, target.z),
+      animate,
+    );
   }
 
   private moveCamera(position: THREE.Vector3, target: THREE.Vector3, animate: boolean): void {
@@ -1385,7 +1410,8 @@ export class BattleScene3D {
       dt = Math.min(0.1, Math.max(0, wall - this.lastTime));
       this.lastTime = wall;
     }
-    this.now += dt;
+    this.viewerNow += dt;
+    const sceneDt = this.clock.advance(dt);
 
     for (let i = this.scheduled.length - 1; i >= 0; i -= 1) {
       const item = this.scheduled[i];
@@ -1394,13 +1420,14 @@ export class BattleScene3D {
         item.run();
       }
     }
-    for (const rig of this.rigs.values()) rig.update(this.now, dt, this.speed);
-    for (const ghost of this.ghosts) ghost.update(this.now, dt, this.speed);
+    for (const rig of this.rigs.values()) rig.update(this.now, sceneDt, this.speed);
+    for (const ghost of this.ghosts) ghost.update(this.now, sceneDt, this.speed);
     this.overlays.update(this.now);
     this.targetingOverlays.update(this.now);
     this.aimOverlays.update(this.now);
     this.stepCameraTween();
-    this.effects.update(dt * Math.min(2, Math.max(0.5, this.speed)));
+    const pace = Math.min(2, Math.max(0.5, this.speed));
+    this.effects.update(sceneDt * pace, dt * pace);
     this.updateCamera(dt);
     if (!draw || (fixedDt === undefined && !this.wantsDraw())) return;
     if (this.diagnostics) this.renderer.info.reset();
@@ -1505,7 +1532,7 @@ export class BattleScene3D {
     // A big blast's brief kick: applied around the render only (see tick),
     // so it can never accumulate into the camera's resting position.
     if (this.reducedMotion) this.shakeOffset.set(0, 0, 0);
-    else this.shakeOffset.copy(this.effects.shake.offset(this.now));
+    else this.shakeOffset.copy(this.effects.shake.offset(this.viewerNow));
     if (this.motes !== null) {
       const positions = this.motes.geometry.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < positions.count; i += 1) {

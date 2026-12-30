@@ -24,49 +24,49 @@ export const COACH_STEPS: readonly CoachStep[] = [
   {
     id: "deploy",
     title: "Drop in your first robot",
-    body: "Your robots start off the field. Tap a lit tile in your home corner to deploy the selected robot there.",
+    body: "Your robots start off the field. Tap a marked tile in your home corner to place the selected robot there.",
     skippable: false,
   },
   {
     id: "move",
     title: "Give it somewhere to go",
-    body: "Tap any open floor tile. The robot plots the quickest route, drawn as light on the floor. Moving uses part of its {seconds} seconds.",
+    body: "Tap any open floor tile. The robot takes the quickest route, drawn as light on the floor. Moving uses part of its {seconds} seconds.",
     skippable: false,
   },
   {
     id: "orders",
-    title: "Meet the command bar",
-    body: "The selected robot's orders sit in the bar above the timeline: move, aim, scan & fire, posture and facing. Pick one to try it.",
+    title: "Meet the order bar",
+    body: "Everything this robot can do is in the bar above the timeline. Try one: Duck and Crouch make it harder to hit.",
     skippable: false,
   },
   {
     id: "facing",
     title: "Point it the right way",
-    body: "Choose Face in the command bar, then pick one of the eight compass points. A robot only spots and shoots at enemies inside the cone it faces.",
+    body: "A robot only sees and shoots at enemies in front of it, and it starts out facing the middle. Press Face in the bar and pick a direction.",
     skippable: true,
   },
   {
     id: "aim",
-    title: "Line up a shot",
-    body: "Choose Aim & fire in the command bar. Lit tiles can be hit, and brighter means better odds. Tap one to see the exact chance, then Confirm.",
+    title: "Get it shooting",
+    body: "Scan & fire shoots at any enemy that comes into view: best when you can't see one yet. Aim & fire shoots one tile you pick, seen or not. Add either.",
     skippable: true,
   },
   {
     id: "squad",
     title: "Plan the rest of the squad",
-    body: "Pick each robot in the left rail (or press 1–4) and give it orders. Every robot acts at the same time.",
+    body: "Pick each robot on the left, or press its number, and give it orders. They all act at the same time.",
     skippable: true,
   },
   {
     id: "rehearse",
     title: "Rehearse the turn",
-    body: "Press Rehearse to watch your whole squad play out its {seconds} seconds. Drag the playhead to check any moment.",
+    body: "Press Rehearse to watch your squad play out its {seconds} seconds. Drag the time marker to check any moment. Enemy plans stay secret.",
     skippable: false,
   },
   {
     id: "lock",
     title: "Lock your orders",
-    body: "Happy with the plan? Lock orders. Once every player has locked, the turn plays as a movie for everyone.",
+    body: "Happy with the plan? Press Lock orders at the top. Once every player has locked, the turn plays as a movie for everyone.",
     skippable: false,
   },
 ];
@@ -76,6 +76,8 @@ export interface CoachFacts {
   /** The current draft's command segments for each robot that can still act. */
   readonly timelines: readonly (readonly RobotCommandSegment[])[];
   readonly ordersOpened: boolean;
+  /** The player picked a direction, even the one the robot already faces. */
+  readonly facingChosen: boolean;
   readonly rehearsed: boolean;
   readonly skipped: ReadonlySet<CoachStepId>;
 }
@@ -93,7 +95,7 @@ export const isCoachStepDone = (id: CoachStepId, facts: CoachFacts): boolean => 
     case "orders":
       return facts.ordersOpened;
     case "facing":
-      return anySegment(facts, ["set-scan-direction"]);
+      return facts.facingChosen || anySegment(facts, ["set-scan-direction"]);
     case "aim":
       return anySegment(facts, ["aim-and-fire", "scan-and-fire"]);
     case "squad":

@@ -29,6 +29,7 @@ import {
   solveLeg,
   Spring,
   swingHeight,
+  THROW_LIFT,
   tileCenter,
   wrapAngle,
   yawToward,
@@ -57,6 +58,21 @@ const POSTURE_SPREAD: Readonly<Record<Posture, number>> = {
   ducking: 1.12,
   crouching: 1.24,
 };
+
+interface BoardDirection {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * How far a hit of strength 1 moves a robot (spring kicks, so not in tiles). A
+ * typical hit peaks near 7% of a tile, enough to read at the game's zoom.
+ */
+const SHOVE = 40;
+const LEAN = 25;
+const LIFT = 2;
+/** How far a wreck leans away from the killing blow: about 11 degrees. */
+const SLUMP = 1.6;
 
 interface Leg {
   readonly hip: THREE.Group;
@@ -394,20 +410,30 @@ export class RobotRig {
     if (this.spin) this.barrelSpinVelocity = 40;
   }
 
-  /** Knocks the hull away from `from` (world position of the shooter or blast). */
-  flinch(from: THREE.Vector3, strength: number): void {
-    const dx = this.position.x - from.x;
-    const dz = this.position.y - from.z;
-    const length = Math.hypot(dx, dz) || 1;
-    this.shoveX.kick((dx / length) * strength * 1.6);
-    this.shoveZ.kick((dz / length) * strength * 1.6);
-    // Pitch/roll in body space so the hull tips away from the hit.
-    const local = new THREE.Vector2(dx / length, dz / length).rotateAround(
+  /**
+   * Knocks the hull along `away` (a unit board direction), or straight up when
+   * the hit has no direction.
+   */
+  flinch(away: BoardDirection | null, strength: number): void {
+    if (away === null) {
+      this.height.kick(strength * LIFT);
+      return;
+    }
+    const shove = strength * SHOVE;
+    this.shoveX.kick(away.x * shove);
+    this.shoveZ.kick(away.y * shove);
+    const lean = strength * LEAN;
+    const local = this.toBody(away);
+    this.pitch.kick(local.y * lean);
+    this.roll.kick(-local.x * lean);
+  }
+
+  /** A board direction in the hull's own frame: x to its right, y ahead. */
+  private toBody(direction: BoardDirection): THREE.Vector2 {
+    return new THREE.Vector2(direction.x, direction.y).rotateAround(
       new THREE.Vector2(),
-      -this.bodyYaw,
+      this.bodyYaw,
     );
-    this.pitch.kick(local.y * strength * 5);
-    this.roll.kick(-local.x * strength * 5);
   }
 
   setHp(hp: number, max: number): void {
@@ -439,8 +465,16 @@ export class RobotRig {
     this.hpTexture.needsUpdate = true;
   }
 
-  /** Death: hull slumps, legs splay, paint chars; animated deaths throw the turret. */
-  setDestroyed(destroyed: boolean, animate: boolean): void {
+  /**
+   * Death: hull slumps, legs splay, paint chars; animated deaths throw the
+   * turret. The wreck leans, and the turret flies, away from the killing blow;
+   * without a known direction both vary by robot.
+   */
+  setDestroyed(
+    destroyed: boolean,
+    animate: boolean,
+    blow: { readonly away: BoardDirection | null; readonly strength: number } | null = null,
+  ): void {
     if (destroyed === this.destroyedState) return;
     this.destroyedState = destroyed;
     this.ring.visible = !destroyed;
@@ -457,18 +491,32 @@ export class RobotRig {
     if (destroyed) {
       this.segment = null;
       this.height.target = 0.12;
-      this.roll.target = hash01(this.id, 3) > 0.5 ? 0.32 : -0.32;
-      this.pitch.target = 0.18;
+      const away = blow?.away ?? null;
+      if (away === null) {
+        this.roll.target = (hash01(this.id, 3) > 0.5 ? 0.87 : -0.87) * SLUMP;
+        this.pitch.target = 0.49 * SLUMP;
+      } else {
+        const local = this.toBody(away);
+        this.roll.target = -local.x * SLUMP;
+        this.pitch.target = local.y * SLUMP;
+      }
       if (animate) {
         this.height.kick(3.5);
         if (this.events.onDetachTurret !== undefined) {
           const turret = this.turret;
-          const velocity = new THREE.Vector3(
-            (hash01(this.id, 5) - 0.5) * 2.4,
-            4.2,
-            (hash01(this.id, 6) - 0.5) * 2.4,
+          // Up to 17 degrees either side of the blow; mostly upward without one.
+          const heading =
+            away === null
+              ? hash01(this.id, 5) * Math.PI * 2
+              : Math.atan2(away.y, away.x) + (hash01(this.id, 5) - 0.5) * 0.6;
+          const speed =
+            away === null
+              ? 0.3 + hash01(this.id, 6) * 0.4
+              : Math.min(1.35, 0.8 + (blow?.strength ?? 0) * 0.3);
+          this.events.onDetachTurret(
+            turret,
+            new THREE.Vector3(Math.cos(heading) * speed, THROW_LIFT, Math.sin(heading) * speed),
           );
-          this.events.onDetachTurret(turret, velocity);
         } else {
           this.turret.rotation.z = 0.5;
         }

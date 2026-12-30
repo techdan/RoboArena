@@ -1,0 +1,6 @@
+# Cloudflare static asset headers (read by the Workers asset server, not served).
+
+# Build output here has a content hash in its name, so a browser never needs to
+# ask about it again. Without this every visit revalidates every chunk.
+/_next/static/*
+  Cache-Control: public,max-age=31536000,immutable

@@ -534,12 +534,15 @@ canvas {
   font-weight: 800;
   text-decoration: none;
 }
-a.planner-menu-item {
+a.planner-menu-item,
+button.planner-menu-item {
   cursor: pointer;
   color: var(--site-ink);
 }
 a.planner-menu-item:hover,
-a.planner-menu-item:focus-visible {
+a.planner-menu-item:focus-visible,
+button.planner-menu-item:hover,
+button.planner-menu-item:focus-visible {
   border-color: rgb(238 242 248 / 45%);
 }
 .planner-timeline {

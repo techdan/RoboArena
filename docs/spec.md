@@ -54,6 +54,8 @@ Deferred deliberately:
   artwork may exist in the generic asset registry and renderer, but main-game
   setup, resolver, visibility, planner, and acceptance tests must not expose or
   depend on Stealth gameplay.
+- Starting scan heading. Robots start facing the middle of the arena instead of
+  East (see §6, Scan cone).
 - Full Custom Game team builder and point-buy roster editing. v1 can start with Quick Start / preset rosters.
 - Full original weapon-system parity. v1 uses the core weapon set currently represented in `catalog.ts`; do not add extra original weapon systems without a new phase.
 - Production-scale database operations, accounts, observability, deployment
@@ -419,6 +421,12 @@ Each robot has one of 8 scan headings. The hard firing gate is the **closed
 forward ±90° semicircle**: exact perpendicular boundary rays are accepted and
 the first tile behind either boundary is rejected. Implement as integer
 `dot(headingVector, target-shooter) >= 0`. ✅
+
+**Starting heading**: every robot starts a match scanning from its Home corner
+toward the middle of the arena: NW → SE, NE → SW, SE → NW, SW → NE. 🔵 The
+original starts every robot scanning East, which faces the outer wall from both
+eastern corners; changing it was an owner decision (2026-12-30). It is set in
+`createSurvivalMatchState`, so only matches created after the change use it.
 
 Scan headings are absolute commands. The robot turns one octant at a time the
 shortest way round (a half turn goes clockwise), and each octant costs **5 ticks
