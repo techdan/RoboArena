@@ -114,7 +114,9 @@ export function TargetingLegend({
       <div className="targeting-map-legend">
         <strong>{overlay.resolution === "blast" ? "Can reach" : "Chance to hit"}</strong>
         {overlay.resolution === "blast" ? (
-          <span>Lit tiles can be hit. The blast spreads from there.</span>
+          <span className="targeting-map-note">
+            Lit tiles can be hit. The blast spreads from there.
+          </span>
         ) : (
           <>
             {BANDS.map(([band, label]) => (

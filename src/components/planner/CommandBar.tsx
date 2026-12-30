@@ -17,6 +17,13 @@ import type { Heading, Posture } from "../../engine/types";
 /** The order the bar shows as current; the planner's default is Move. */
 export type CommandMode = "move" | "aim" | "scan" | "zap" | "place-bomb" | "self-destruct";
 
+/** An order that only some robots can give. */
+export interface SpecialOrder {
+  /** False when the selected robot cannot give it now; pressing it then says why. */
+  readonly ready: boolean;
+  readonly onStart: () => void;
+}
+
 export interface CommandBarProps {
   readonly name: string;
   readonly detail: string;
@@ -33,12 +40,13 @@ export interface CommandBarProps {
   readonly onMove: () => void;
   readonly onAim: () => void;
   readonly onScan: () => void;
-  /** Present only when this robot may program Zap. */
-  readonly onZap?: () => void;
-  /** Present only when this robot still carries a Time Bomb. */
-  readonly onPlaceBomb?: () => void;
-  /** Present only when this robot is its Team's last one standing. */
-  readonly onSelfDestruct?: () => void;
+  /**
+   * Present when anyone in the squad could give the order this turn, so the
+   * bar's buttons never move while a turn is planned (see `orderSlots`).
+   */
+  readonly zap?: SpecialOrder | undefined;
+  readonly placeBomb?: SpecialOrder | undefined;
+  readonly selfDestruct?: SpecialOrder | undefined;
   readonly onPosture: (posture: Posture) => void;
   readonly onHeadingPreview: (heading: Heading | null) => void;
   readonly onHeading: (heading: Heading) => void;
@@ -59,6 +67,7 @@ function Order({
   shortcut,
   active,
   disabled,
+  ready = true,
   tone,
   coach,
   onClick,
@@ -68,6 +77,7 @@ function Order({
   readonly shortcut?: string;
   readonly active: boolean;
   readonly disabled: boolean;
+  readonly ready?: boolean;
   readonly tone?: "danger";
   /** The first-turn guide step that points at this order. */
   readonly coach?: "aim" | "facing";
@@ -81,6 +91,7 @@ function Order({
       data-tone={tone}
       data-coach-target={coach}
       disabled={disabled}
+      aria-disabled={!ready}
       onClick={onClick}
       {...(shortcut === undefined ? {} : { "aria-keyshortcuts": shortcut })}
     >
@@ -227,32 +238,34 @@ export function CommandBar(props: CommandBarProps) {
             </div>
           ) : null}
         </div>
-        {props.onZap === undefined &&
-        props.onPlaceBomb === undefined &&
-        props.onSelfDestruct === undefined ? null : (
+        {props.zap === undefined &&
+        props.placeBomb === undefined &&
+        props.selfDestruct === undefined ? null : (
           <span className="command-divider" aria-hidden="true" />
         )}
-        {props.onZap === undefined ? null : (
+        {props.zap === undefined ? null : (
           <Order
             icon={Zap}
             label="Zap"
             shortcut="Z"
             active={props.mode === "zap"}
             disabled={off}
-            onClick={props.onZap}
+            ready={props.zap.ready}
+            onClick={props.zap.onStart}
           />
         )}
-        {props.onPlaceBomb === undefined ? null : (
+        {props.placeBomb === undefined ? null : (
           <Order
             icon={Bomb}
             label="Bomb"
             shortcut="B"
             active={props.mode === "place-bomb"}
             disabled={off}
-            onClick={props.onPlaceBomb}
+            ready={props.placeBomb.ready}
+            onClick={props.placeBomb.onStart}
           />
         )}
-        {props.onSelfDestruct === undefined ? null : (
+        {props.selfDestruct === undefined ? null : (
           <Order
             icon={Skull}
             label="Self destruct…"
@@ -260,7 +273,8 @@ export function CommandBar(props: CommandBarProps) {
             tone="danger"
             active={props.mode === "self-destruct"}
             disabled={off}
-            onClick={props.onSelfDestruct}
+            ready={props.selfDestruct.ready}
+            onClick={props.selfDestruct.onStart}
           />
         )}
       </div>

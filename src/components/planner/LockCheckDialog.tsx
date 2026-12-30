@@ -36,13 +36,14 @@ export function LockCheckDialog({
         <footer>
           <button
             type="button"
-            className="lock-check-stay cursor-pointer"
+            className="site-button"
+            data-variant="go"
             data-dialog-initial-focus
             onClick={onKeepPlanning}
           >
             Keep planning
           </button>
-          <button type="button" className="lock-check-go cursor-pointer" onClick={onLock}>
+          <button type="button" className="site-button" onClick={onLock}>
             <LockKeyhole size={14} aria-hidden="true" /> Lock anyway
           </button>
         </footer>

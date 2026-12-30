@@ -1,9 +1,10 @@
 "use client";
 
-import { Eraser } from "lucide-react";
+import { Eraser, Heart, HeartCrack } from "lucide-react";
 import type { ReactNode } from "react";
 import type { RobotState, TurnOrders } from "../../engine/types";
 import { formatGameTime } from "../../lib/formatTime";
+import { healthBand } from "../../lib/presentation/health";
 import { timelineForRobot, timelineTiming } from "../../planner/segments";
 
 /** Chassis and weapon for each class, as the rail and the command bar show it. */
@@ -47,12 +48,15 @@ export function SquadRail({
         const used = timelineTiming(robot, segments, budgetTicks).at(-1)?.endTick ?? 0;
         const selected = robot.id === selectedRobotId;
         const destroyed = robot.hp <= 0;
-        const hpPercent = Math.max(0, Math.min(100, (robot.hp / robot.definition.armor) * 100));
+        const health = Math.max(0, Math.min(1, robot.hp / robot.definition.armor));
+        const band = healthBand(health);
+        const HealthIcon = band === "low" ? HeartCrack : Heart;
         return (
           <div
             className="squad-card"
             data-selected={selected}
             data-destroyed={destroyed}
+            data-clearable={selected && segments.length > 0}
             key={robot.id}
           >
             <button
@@ -71,30 +75,26 @@ export function SquadRail({
               <span className="squad-card-class">
                 {CHASSIS[robot.definition.class] ?? robot.definition.class}
               </span>
-              <span className="squad-card-bars">
-                <span
-                  className="squad-card-bar"
-                  data-kind="hp"
-                  aria-label={`Health ${robot.hp} of ${robot.definition.armor}`}
-                >
-                  <i style={{ width: `${hpPercent}%` }} />
+              <span
+                className="squad-card-health"
+                data-band={band}
+                role="img"
+                aria-label={`Health ${robot.hp} of ${robot.definition.armor}${band === "low" ? ", low" : ""}`}
+              >
+                <HealthIcon size={12} aria-hidden="true" />
+                <span className="squad-card-bar">
+                  <i style={{ width: `${health * 100}%` }} />
                 </span>
-                <span
-                  className="squad-card-bar"
-                  data-kind="time"
-                  data-over={used > budgetTicks}
-                  aria-label={`${formatGameTime(used)} of ${formatGameTime(budgetTicks)} planned`}
-                >
+                <b>{robot.hp}</b>
+              </span>
+              <span className="squad-card-time" data-over={used > budgetTicks}>
+                <span className="squad-card-bar" aria-hidden="true">
                   <i style={{ width: `${Math.min(100, (used / budgetTicks) * 100)}%` }} />
                 </span>
-              </span>
-              <span className="squad-card-time">
                 {destroyed
                   ? "Destroyed"
                   : robot.position === "dock" && segments.length === 0
-                    ? compact
-                      ? "Not deployed"
-                      : "Not deployed yet"
+                    ? "Not deployed"
                     : `${formatGameTime(used)} / ${formatGameTime(budgetTicks)}`}
               </span>
             </button>
