@@ -58,6 +58,12 @@ const MAX_ZOOM = 3;
 /** Multiplier applied per zoom-in/out button press. */
 const ZOOM_STEP = 1.25;
 
+/**
+ * Added to every 3D beat. Beats used to run on a browser timer, which took about
+ * this much longer than asked; keeping it keeps the movie's familiar pace.
+ */
+const BEAT_SETTLE_SECONDS = 0.02;
+
 const clampZoom = (scale: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
 
 interface ViewTransform {
@@ -285,11 +291,15 @@ export function MoviePlayer({
     }
     const fromTick = timeline.ticks[currentIndex] ?? 0;
     const toTick = timeline.ticks[currentIndex + 1] ?? fromTick;
-    const timeout = window.setTimeout(() => {
+    const delayMs = presentationDelayMs({ fromTick, toTick, fps, speed, compressIdle });
+    const showNext = () =>
       setCurrentIndex((index) => Math.min(index + 1, timeline.ticks.length - 1));
-    }, presentationDelayMs({ fromTick, toTick, fps, speed, compressIdle }));
+    // The 3D scene keeps the time, so its slow motion on a kill holds the movie.
+    const scene = is3d ? sceneRef.current : null;
+    if (scene !== null) return scene.startBeat(delayMs / 1000 + BEAT_SETTLE_SECONDS, showNext);
+    const timeout = window.setTimeout(showNext, delayMs);
     return () => window.clearTimeout(timeout);
-  }, [compressIdle, currentIndex, fps, playing, rendererStatus, speed, timeline.ticks]);
+  }, [compressIdle, currentIndex, fps, is3d, playing, rendererStatus, speed, timeline.ticks]);
 
   // Starting playback on the first snapshot plays its beat (the deploy drop).
   useEffect(() => {
