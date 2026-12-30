@@ -162,17 +162,17 @@ The owner chose tuned rules as the default, with the original's numbers as
 - [x] Tuned numbers with evidence: `docs/balance/tuned-rules.md`.
 - [x] Rules revision 6 in the engine: `src/engine/tunedRules.ts`,
       `rulesFor(config)`, digests for the new rules, spec section.
-- [ ] After `rooms` and `planner` are both in `ship-v1`:
+- [x] After `rooms` and `planner` are both in `ship-v1`:
   - [x] `RoomConfig.rules` (`src/lib/setup/validate.ts`, `rulesChoice.ts`): optional,
         absent means Classic, new rooms are tuned. `protocol.ts` accepts
         `rulesRevision` 6.
   - [x] `createSurvivalMatchState`: takes the revision and reads `rulesFor` it. The
         room service passes the host's choice; without one it stays at revision 5.
   - [x] Room setup: "RoboArena" (default) or "Classic", with one line on each.
-  - [ ] Shot preview and damage figures (`src/planner/firingHelpers.ts`,
+  - [x] Shot preview and damage figures (`src/planner/firingHelpers.ts`,
         `combatPresentation.ts`, `PlannerExperience.tsx`, `src/planner/intel/`)
-        read the match's own rules, and the planner names them. Waits for the
-        tactics branch. `src/planner/scanOdds.ts` and `hitChancePercent` in
+        read the match's own rules, and the planner menu names them.
+        `src/planner/scanOdds.ts` and `hitChancePercent` in
         `bootCamp.ts` too: both rulesets give the same chances today.
   - [x] Field Guide and Boot Camp (`src/lib/help/content.ts`, `bootCamp.ts`) show
         the numbers of the match they are opened from, and the tuned ones
