@@ -7,6 +7,7 @@ import { buildTurnStory, type TurnStory } from "../lib/explain/turnStory";
 import type { ParticipantResolutionEvent } from "../lib/net/protocol";
 import type { MoviePlayerProps } from "../renderer/MoviePlayer";
 import { MovieFeedSource } from "../renderer/movieFeed";
+import { useMovieSound } from "./sound/useSound";
 
 const MoviePlayer = dynamic(
   () => import("../renderer/MoviePlayer").then((module) => module.MoviePlayer),
@@ -56,6 +57,7 @@ export function MovieExperience({
         reducedMotion: false,
       }),
   );
+  useMovieSound(feed, story.timeline, story.initialState.arena);
   return (
     <MoviePlayer
       key={movieKey}

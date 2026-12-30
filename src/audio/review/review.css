@@ -1,0 +1,206 @@
+/* The listening page. Not loaded by the game. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--site-ink);
+  background: var(--site-night);
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+
+.review {
+  display: grid;
+  gap: 36px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 20px 80px;
+}
+
+.review-head {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--site-line);
+  background: var(--site-night);
+}
+
+.review h1,
+.review h2,
+.review p,
+.review ul {
+  margin: 0;
+  padding: 0;
+}
+
+.review h1 {
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.review h2 {
+  margin-bottom: 4px;
+  font-size: 18px;
+}
+
+.review-status,
+.review-lede,
+.review-note {
+  color: var(--site-ink-2);
+  font-size: 14px;
+}
+
+.review .review-lede {
+  margin-bottom: 12px;
+}
+
+.review-doubts,
+.review-scenes {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.review-doubts + .review-line {
+  margin-top: 20px;
+}
+
+.review-doubts li,
+.review-line,
+.review-scene {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.review-scene .review-note {
+  flex: 1 1 240px;
+}
+
+.review-play,
+.review-quiet,
+.review-icon {
+  display: inline-flex;
+  min-height: 36px;
+  cursor: pointer;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--site-line-2);
+  border-radius: 8px;
+  color: var(--site-ink);
+  background: var(--site-deck-2);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.review-play {
+  min-width: 232px;
+}
+
+.review-play svg {
+  flex: none;
+  color: var(--site-go);
+}
+
+.review-quiet,
+.review-icon {
+  color: var(--site-ink-2);
+  background: transparent;
+}
+
+.review-icon {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+}
+
+.review-quiet[aria-pressed="true"] {
+  color: var(--site-go);
+  border-color: var(--site-go);
+}
+
+.review button:hover:not(:disabled) {
+  border-color: var(--site-ink-3);
+}
+
+.review button:focus-visible,
+.review input:focus-visible {
+  outline: 2px solid var(--site-go);
+  outline-offset: 2px;
+}
+
+.review-turn input[type="range"] {
+  flex: 1 1 200px;
+  height: 36px;
+  cursor: pointer;
+  accent-color: var(--site-go);
+}
+
+.review-turn .review-play {
+  min-width: 150px;
+}
+
+.review-turn .review-note {
+  min-height: 42px;
+  padding-top: 6px;
+}
+
+.review-table {
+  overflow-x: auto;
+}
+
+.review table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.review th,
+.review td {
+  padding: 5px 10px 5px 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.review thead th {
+  color: var(--site-ink-2);
+  font-size: 13px;
+}
+
+.review .review-group {
+  padding-top: 20px;
+  color: var(--site-ink-2);
+  font-weight: 600;
+}
+
+.review-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.review-shape {
+  display: block;
+  width: 180px;
+  height: 28px;
+  fill: var(--site-ink-3);
+}
+
+@media (pointer: coarse) {
+  .review-play,
+  .review-quiet,
+  .review-icon,
+  .review-turn input[type="range"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
