@@ -570,49 +570,57 @@ export interface SweepPoint {
   readonly samples: Samples;
 }
 
+/** One table and one chart per metric, with the tried rules side by side. */
 export const sweepSections = (input: {
-  readonly path: string;
-  readonly metric: Metric;
+  readonly metrics: readonly Metric[];
   readonly cells: readonly Cell[];
   readonly points: readonly SweepPoint[];
   readonly target: number | null;
-}): readonly Section[] =>
-  input.cells.map((cell) => {
-    const rows = input.points.map(({ value, samples }) => ({
-      label: value,
-      value: measure(input.metric, samplesOf(samples, cell)),
-    }));
-    const { target, metric } = input;
-    const nearest =
+}): readonly Section[] => {
+  const { cells, points, target } = input;
+  return input.metrics.map((metric): Section => {
+    const values = cells.map((cell) =>
+      points.map(({ samples }) => measure(metric, samplesOf(samples, cell))),
+    );
+    // The mean distance to the target over all cells ranks the tried rules.
+    const misses =
       target === null
-        ? null
-        : rows.reduce((best, entry) =>
-            Math.abs(entry.value.mean - target) < Math.abs(best.value.mean - target) ? entry : best,
-          );
+        ? []
+        : points.map((_, point) => mean(values.map((row) => Math.abs(row[point]!.mean - target))));
+    const best = misses.indexOf(Math.min(...misses));
     return {
-      heading: cell.id,
+      heading: metric.label,
       blocks: [
-        {
-          kind: "intervals",
-          title: `${metric.label} by \`${input.path}\``,
+        table(
+          ["Cell", ...points.map(({ value }) => value)],
+          cells.map((cell, row) => [
+            cell.id,
+            ...values[row]!.map((value) => formatInterval(value, metric.unit)),
+          ]),
+        ),
+        ...(target === null
+          ? []
+          : [
+              text(
+                `Nearest to ${formatNumber(target, metric.unit)} over all cells: **${points[best]!.value}**, ${formatNumber(misses[best]!, metric.unit)} away on average.`,
+              ),
+            ]),
+        ...cells.map((cell, row) => ({
+          kind: "intervals" as const,
+          title: `${metric.label}: ${cell.id}`,
           unit: metric.unit,
+          tabled: true as const,
           ...(target === null
             ? {}
             : {
                 reference: { value: target, label: `target ${formatNumber(target, metric.unit)}` },
               }),
-          rows,
-        },
-        ...(nearest === null || target === null
-          ? []
-          : [
-              text(
-                `Nearest to the target: **${nearest.label}** (${formatInterval(nearest.value, metric.unit)}).`,
-              ),
-            ]),
+          rows: points.map(({ value }, point) => ({ label: value, value: values[row]![point]! })),
+        })),
       ],
     };
   });
+};
 
 /** A sentence on what a run of this size can and cannot show. */
 export const precisionNote = (cells: readonly Cell[], samples: Samples): string => {

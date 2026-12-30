@@ -56,8 +56,8 @@ Usage: npm run sim -- <command> [options]
 Whole matches between bots
   baseline                     Report on the current rules
   compare <rules.json> [other] Two rulesets on the same seeds ("original" is the shipped game)
-  sweep --path <rule> --values <a,b,c> --cell <cell> [--metric win] [--target 0.5]
-                               Try several values of one number
+  sweep --path <rule> --values <a,b,c> [--metric win,turns] [--target 0.5]
+  sweep <a.json> <b.json> ...  Several values of one number, or several rulesets, side by side
   check [--targets <file>]     Balance targets; exit code 1 when one fails
 One-off tests
   test <situation.json>        Play a set-up position many times
@@ -277,18 +277,22 @@ const compare = async (): Promise<number> => {
 };
 
 const sweep = async (): Promise<number> => {
-  if (options.path === undefined || options.values === undefined || options.cell === undefined) {
-    throw new Error("sweep needs --path, --values and --cell.");
-  }
   const { path } = options;
   const base = loadRules(options.rules).rules;
-  const metric = metricById(options.metric);
+  const metrics = list(options.metric).map(metricById);
+  const variants = positionals.slice(1).map((file) => loadRules(file).rules);
+  if (variants.length === 0 && (path === undefined || options.values === undefined)) {
+    throw new Error("sweep needs ruleset files, or --path and --values.");
+  }
   // Values are JSON, so lists work too: --values '[1,2],[3,4]'.
-  const values = JSON.parse(`[${options.values}]`) as readonly unknown[];
-  const rulesets = values.map((value) =>
-    changeRules(base, `${path} ${JSON.stringify(value)}`, { [path]: value }),
-  );
-  const cellsFrom = (rules: typeof base): readonly Cell[] => cellsOf(SUITE_NAMES, rules);
+  const values =
+    variants.length > 0 ? [] : (JSON.parse(`[${options.values}]`) as readonly unknown[]);
+  const rulesets = [
+    ...variants,
+    ...values.map((value) => changeRules(base, JSON.stringify(value), { [path!]: value })),
+  ];
+  const suites = chosenSuites(["rosters"]);
+  const cellsFrom = (rules: typeof base): readonly Cell[] => cellsOf(suites, rules);
   const cells = cellsFrom(base);
   if (planOnly(cells, rulesets.length)) return 0;
   const results = await runCells({
@@ -300,7 +304,10 @@ const sweep = async (): Promise<number> => {
     onProgress: progress,
   });
   const report: ReportDocument = {
-    title: `Sweep of ${path}`,
+    title:
+      variants.length > 0
+        ? `${variants.map(({ name }) => name).join(", ")} side by side`
+        : `Values of ${path}`,
     intro: [precisionNote(cells, results[0]!)],
     manifest: createManifest({
       seed,
@@ -308,13 +315,9 @@ const sweep = async (): Promise<number> => {
       rulesets,
     }),
     sections: sweepSections({
-      path,
-      metric,
+      metrics,
       cells,
-      points: results.map((samples, index) => ({
-        value: JSON.stringify(values[index]),
-        samples,
-      })),
+      points: results.map((samples, index) => ({ value: rulesets[index]!.name, samples })),
       target: options.target === undefined ? null : Number(options.target),
     }),
   };

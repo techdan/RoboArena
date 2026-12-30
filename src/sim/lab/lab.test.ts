@@ -10,7 +10,7 @@ import { toHtml, toMarkdown, type ReportDocument } from "./document";
 import { SUITE_NAMES, planCell, suiteCells, type Cell, type Sample } from "./experiments";
 import { measure, measureChange, metricById } from "./metrics";
 import type { MatchRecord } from "./record";
-import { baselineSections, compareSamples, comparisonSections } from "./reports";
+import { baselineSections, compareSamples, comparisonSections, sweepSections } from "./reports";
 import { changeRules, diffRules, hashRules, loadRules } from "./rulesFile";
 import { createManifest, runCells, type Samples } from "./run";
 import { judge, judgeTargets } from "./targets";
@@ -249,6 +249,58 @@ describe("reports and targets", () => {
     );
     expect(text).toContain("both rulesets hold the same numbers");
     expect(text).toContain("None.");
+  });
+
+  it("puts tried rules side by side and names the one nearest the target", () => {
+    const always = (winner: number): Samples =>
+      new Map(
+        cells.map((cell) => [
+          cell.id,
+          Array.from({ length: 24 }, (_, i) => sample(i >> 1, winner)),
+        ]),
+      );
+    const text = toMarkdown(
+      report(
+        sweepSections({
+          metrics: [metricById("win"), metricById("turns")],
+          cells,
+          points: [
+            { value: "a", samples: always(1) },
+            { value: "b", samples },
+          ],
+          target: null,
+        }).concat(
+          sweepSections({
+            metrics: [metricById("win")],
+            cells,
+            points: [
+              { value: "a", samples: always(1) },
+              { value: "b", samples },
+            ],
+            target: 0.5,
+          }),
+        ),
+      ),
+    );
+    expect(text).toContain("| Cell | a | b |");
+    expect(text).toMatch(/hold-vs-cover \| 0\.0% ±\S+ \| 66\.7%/);
+    expect(text).toContain("over all cells: **b**, 16.7% away");
+  });
+
+  it("pools maps by style so that one map cannot pass for a rule", () => {
+    const mapCells = suiteCells("maps");
+    const mapSamples: Samples = new Map(
+      // The NW Team wins on Rubble One only; every other map is even.
+      mapCells.map((cell) => [
+        cell.id,
+        Array.from({ length: 24 }, (_, index) =>
+          sample(index >> 1, cell.arena === "rubble-one" || index % 2 === 0 ? 0 : 1),
+        ),
+      ]),
+    );
+    const text = toMarkdown(report(baselineSections(mapCells, mapSamples, null)));
+    expect(text).toMatch(/rubble-one \| 100\.0% \S+ †/);
+    expect(text).toMatch(/\| rush \| 52\.1% ±\S+ \|/);
   });
 
   it("passes or fails a target only when the whole interval agrees", () => {
