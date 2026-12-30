@@ -1,6 +1,6 @@
 /** Dependency-free canonical catalog data shared by engine composition and browser reference UI. */
 
-import type { RobotClass, RobotDefinition, WeaponDefinition, WeaponId } from "./types.js";
+import type { RobotClass, RobotDefinition, WeaponDefinition, WeaponId } from "./types";
 
 type WeaponCatalogData = Omit<
   WeaponDefinition,
