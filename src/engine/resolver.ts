@@ -26,10 +26,11 @@ import { floorEuclideanDistance, isWithinScanCone } from "./geometry";
 import { canTraverseTile, isFullSpeedTile } from "./movement";
 import { headingTurnSteps, postureChangeSteps } from "./orientation";
 import { createRng } from "./rng";
-import { ORIGINAL_RULES, type Ruleset } from "./ruleset";
+import type { Ruleset } from "./ruleset";
 import { resolveFire } from "./firing";
 import { findScanAndFireTarget } from "./scanAndFire";
 import { updateSpotting, type SpottingActivity, type SpottingTeam } from "./spotting";
+import { rulesFor } from "./tunedRules";
 import { computeVisibility, spottedEnemyIds, visibilityTileKey } from "./visibility";
 import {
   explosiveFlightTicks,
@@ -98,7 +99,7 @@ export interface ResolveTurnInput {
   readonly state: MatchState;
   readonly orders: TurnOrders;
   readonly seed: string;
-  /** Balance-lab override; omitted, the shipped rules apply. */
+  /** Balance-lab override; omitted, the rules named by the match apply. */
   readonly rules?: Ruleset;
 }
 
@@ -345,7 +346,7 @@ const movementDestinationIsLegal = (
 
 export const resolveTurn = (input: ResolveTurnInput): ResolveTurnResult => {
   const { state, orders } = input;
-  const rules = input.rules ?? ORIGINAL_RULES;
+  const rules = input.rules ?? rulesFor(state.config);
   if (orders.turnNumber !== state.turnNumber) {
     return malformed(
       "turn-number",

@@ -1,7 +1,9 @@
 /** Plays one balance-lab match between bots and records it (docs/balance-lab.md). */
 
 import { resolveTurn } from "../../engine/resolver";
+import { ORIGINAL_DEPLOY_RULES_REVISION, TUNED_RULES_REVISION } from "../../engine/constants";
 import { ORIGINAL_RULES, type Ruleset } from "../../engine/ruleset";
+import { TUNED_RULES, rulesFor } from "../../engine/tunedRules";
 import type { SupportedFormation } from "../../engine/formations";
 import { resolveSurvivalOutcome } from "../../engine/survival";
 import type {
@@ -59,7 +61,7 @@ const FACING_THE_MIDDLE = { NW: "SE", NE: "SW", SE: "NW", SW: "NE" } as const;
 export const createMatch = (
   spec: MatchSpec,
   arena: Arena,
-  rules: Ruleset = ORIGINAL_RULES,
+  rules: Ruleset = TUNED_RULES,
 ): MatchState => {
   const state = createSurvivalMatchState({
     arena,
@@ -78,6 +80,11 @@ export const createMatch = (
   });
   return {
     ...state,
+    config: {
+      ...state.config,
+      rulesRevision:
+        rules === ORIGINAL_RULES ? ORIGINAL_DEPLOY_RULES_REVISION : TUNED_RULES_REVISION,
+    },
     teams: state.teams.map((team) => ({
       ...team,
       robots: team.robots.map((robot) => ({
@@ -104,7 +111,7 @@ export const playTurns = (input: {
   /** Keep going after one Side is left; one-off situations may have a single Team. */
   readonly ignoreOutcome?: boolean;
 }): { readonly turns: readonly PlayedTurn[]; readonly recorder: Recorder } => {
-  const rules = input.rules ?? ORIGINAL_RULES;
+  const rules = input.rules ?? rulesFor(input.initialState.config);
   const recorder = new Recorder(input.initialState, rules);
   const turns: PlayedTurn[] = [];
   let state = input.initialState;
@@ -136,7 +143,7 @@ export const playTurns = (input: {
 export const playMatch = (
   spec: MatchSpec,
   arena: Arena,
-  rules: Ruleset = ORIGINAL_RULES,
+  rules: Ruleset = TUNED_RULES,
 ): PlayedMatch => {
   const initialState = createMatch(spec, arena, rules);
   const bots: readonly Bot[] = spec.teams.map((team, index) =>
