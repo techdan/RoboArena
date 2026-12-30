@@ -45,7 +45,7 @@ import { renderMovieEffects } from "./effects/effects";
 import { drawBombMarker } from "./effects/bombMarker";
 import { cuesForBeat } from "./movieCues";
 import type { MovieFeedSource, MovieStatus } from "./movieFeed";
-import { openingFor, rememberPaused, wasPaused } from "./movieOpening";
+import { openingFor, rememberPaused, setsOff, wasPaused, type Playhead } from "./movieOpening";
 import type { MovieStage, ScreenAnchor } from "./movieStage";
 import { applyRobotReactions, resetRobotReactions } from "./reactions";
 import {
@@ -174,6 +174,8 @@ export function MoviePlayer({
   const [initialIndex] = useState(() => indexAtTick(timeline.ticks, initialTick));
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [playing, setPlaying] = useState(false);
+  /** Goes up with every "Watch from the start", which may find the movie already there. */
+  const [showing, setShowing] = useState(0);
   const [curtain, setCurtain] = useState<Curtain>("none");
   /** The recap has been shown, so the way back to it can be offered. */
   const [recapSeen, setRecapSeen] = useState(false);
@@ -294,9 +296,11 @@ export function MoviePlayer({
     setPlaying(false);
   }, [movieKey]);
   const watchAgain = useCallback(() => {
-    goTo(0, true);
+    jumpRef.current = true;
+    setCurrentIndex(0);
+    setShowing((count) => count + 1);
     play();
-  }, [goTo, play]);
+  }, [play]);
   const showRecap = useCallback(() => {
     rememberPaused(movieKey, false);
     setPlaying(false);
@@ -410,7 +414,7 @@ export function MoviePlayer({
   );
   // One place tells the feed, or a jump that also changes the status would be
   // announced twice, the first time as ordinary progress.
-  useEffect(() => publish(currentIndex, jumpRef.current), [currentIndex, publish]);
+  useEffect(() => publish(currentIndex, jumpRef.current), [currentIndex, publish, showing]);
 
   // Space plays and pauses, the arrows step, comma and full stop change speed, unless a control has the keyboard.
   useEffect(() => {
@@ -519,19 +523,32 @@ export function MoviePlayer({
     if (scene !== null) return scene.startBeat(delayMs / 1000 + BEAT_SETTLE_SECONDS, showNext);
     const timeout = window.setTimeout(showNext, delayMs);
     return () => window.clearTimeout(timeout);
-  }, [compressIdle, currentIndex, fps, is3d, playing, rendererStatus, speed, timeline.ticks]);
+  }, [
+    compressIdle,
+    currentIndex,
+    fps,
+    is3d,
+    playing,
+    rendererStatus,
+    showing,
+    speed,
+    timeline.ticks,
+  ]);
 
   useEffect(() => {
     const jump = jumpRef.current;
     jumpRef.current = false;
     renderSnapshotRef.current(currentIndex, !reducedMotion && !jump, jump);
-  }, [currentIndex, reducedMotion]);
+  }, [currentIndex, reducedMotion, showing]);
 
-  // Starting playback on the first snapshot plays its beat (the deploy drop).
-  // After the effect above, so that "Watch again" is back at the start by then.
+  // Setting off from the first snapshot plays its beat (the deploy drop). After
+  // the effect above, so that "Watch again" is back at the start by then.
+  const playheadRef = useRef<Playhead>({ index: currentIndex, playing: false, showing });
   useEffect(() => {
-    if (playing && currentIndexRef.current === 0) sceneRef.current?.playOpening(speedRef.current);
-  }, [playing]);
+    const now = { index: currentIndex, playing, showing };
+    if (setsOff(playheadRef.current, now)) sceneRef.current?.playOpening(speedRef.current);
+    playheadRef.current = now;
+  }, [currentIndex, playing, showing]);
 
   useEffect(() => {
     if (!is3d) return;
