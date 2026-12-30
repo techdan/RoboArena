@@ -325,11 +325,13 @@ export class SoundEngine implements SoundOutput {
   private open(): boolean {
     try {
       const context = this.createContext();
-      if (context === null) throw new Error("No audio in this browser.");
+      if (context === null) throw new Error("this browser has no Web Audio");
       this.context = context;
       this.mixer = createMixer(context, context.destination);
       this.mixer.master.gain.value = 0;
-    } catch {
+    } catch (error) {
+      // The game goes on in silence, so leave a trace of why.
+      console.warn("RoboArena: no sound.", error);
       this.failed = true;
       void this.context?.close().catch(() => undefined);
       this.context = null;

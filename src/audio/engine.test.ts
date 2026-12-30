@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bankOrder, type TakeMaker } from "./bank";
 import { EFFECT_IDS, EFFECTS } from "./catalog";
 import { SoundEngine } from "./engine";
-import { ceilingCurve, OUTPUT_CEILING } from "./mixer";
+import { arenaEcho, ceilingCurve, OUTPUT_CEILING } from "./mixer";
 import { DEFAULT_SOUND_SETTINGS, SOUND_SETTINGS_EVENT, type SoundSettings } from "./settings";
 import type { PlayRequest } from "./soundtrack";
 
@@ -68,7 +68,19 @@ class FakeContext {
     return node;
   };
   createGain = this.make("gain");
-  createConvolver = this.make("convolver");
+  /** Most devices run at this rate, not at the 44.1 kHz the effects are made in. */
+  readonly sampleRate = 48_000;
+  /** Refuses an echo at any other rate, as browsers do. */
+  createConvolver = () => {
+    const node = this.make("convolver")();
+    const { sampleRate } = this;
+    Object.defineProperty(node, "buffer", {
+      set(buffer: { readonly sampleRate: number }) {
+        if (buffer.sampleRate !== sampleRate) throw new Error("NotSupportedError: sample rate");
+      },
+    });
+    return node;
+  };
   createDynamicsCompressor = this.make("compressor");
   createWaveShaper = this.make("shaper");
   createBiquadFilter = this.make("filter");
@@ -76,6 +88,7 @@ class FakeContext {
   createBufferSource = this.make("source");
   createBuffer = (_channels: number, length: number, rate: number) => ({
     duration: length / rate,
+    sampleRate: rate,
     copyToChannel: () => undefined,
   });
   resume = vi.fn(async () => {
@@ -208,6 +221,7 @@ describe("starting audio", () => {
       },
     ],
   ])("stays quiet without failing when %s", async (_, createContext) => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const engine = new SoundEngine({ createContext, settings: () => settings });
     engine.arm();
     await tap();
@@ -218,6 +232,8 @@ describe("starting audio", () => {
       engine.stopAll();
       engine.dispose();
     }).not.toThrow();
+    expect(warned).toHaveBeenCalledTimes(1);
+    warned.mockRestore();
   });
 
   it("does not start audio for a player who has it muted", async () => {
@@ -361,6 +377,8 @@ describe("playing", () => {
     engine.arm();
     await tap();
     const resting = context.plugged;
+    expect(resting).toBeGreaterThan(0);
+    let heard = 0;
     for (let round = 0; round < 300; round += 1) {
       const effect = EFFECT_IDS[round % EFFECT_IDS.length]!;
       const lasting = EFFECTS[effect].play !== "shot";
@@ -371,11 +389,13 @@ describe("playing", () => {
           ...(lasting ? { seconds: 0.3 } : {}),
         }),
       );
+      if (sound !== null) heard += 1;
       if (round % 5 === 0) sound?.stop(0.02);
       if (round % 11 === 0) sound?.stop(0);
       context.run(0.03);
     }
     context.run(5);
+    expect(heard).toBeGreaterThan(150);
     expect(engine.voiceCount).toBe(0);
     expect(context.plugged).toBe(resting);
   });
@@ -384,7 +404,7 @@ describe("playing", () => {
     const { context, createContext, engine } = setUp();
     engine.arm();
     await tap();
-    engine.play(shot(context.currentTime));
+    expect(engine.play(shot(context.currentTime))).not.toBeNull();
     engine.dispose();
     expect(context.close).toHaveBeenCalled();
     expect(context.plugged).toBe(0);
@@ -422,6 +442,15 @@ describe("preparing effects", () => {
     const firstSecond = order.findIndex(({ id, take }) => take > 0 && !id.startsWith("ui-"));
     const lastFirst = order.map(({ take }) => take).lastIndexOf(0);
     expect(firstSecond).toBeGreaterThan(lastFirst);
+  });
+});
+
+describe("the echo", () => {
+  it.each([22_050, 44_100, 48_000, 96_000])("is as long and as strong at %i Hz", (rate) => {
+    for (const side of arenaEcho(rate)) {
+      expect(side.length / rate).toBeCloseTo(1.15, 2);
+      expect(side.reduce((sum, value) => sum + value * value, 0)).toBeCloseTo(1, 4);
+    }
   });
 });
 

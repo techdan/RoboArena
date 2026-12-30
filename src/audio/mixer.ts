@@ -40,11 +40,26 @@ export const ceilingCurve = (points = 4097): Float32Array<ArrayBuffer> => {
   return curve;
 };
 
+/** The same sound at another sample rate; the echo is soft enough for straight lines. */
+const resampled = (input: Signal, rate: number): Signal => {
+  if (rate === SAMPLE_RATE) return input;
+  const step = SAMPLE_RATE / rate;
+  return Float32Array.from({ length: Math.floor(input.length / step) }, (_, index) => {
+    const at = index * step;
+    const before = Math.floor(at);
+    const left = input[before] ?? 0;
+    return left + ((input[before + 1] ?? 0) - left) * (at - before);
+  });
+};
+
 /**
  * The arena's own echo: a few hard returns off concrete walls, then a short wash
  * that loses its brightness first. Left and right differ, which gives width.
+ *
+ * `rate` must be the device's own: a browser converts ordinary sounds for us but
+ * refuses an echo at any other rate, and most devices do not run at 44.1 kHz.
  */
-export const arenaEcho = (): readonly [Signal, Signal] => {
+export const arenaEcho = (rate: number): readonly [Signal, Signal] => {
   const side = (seed: string, shift: number): Signal => {
     const random = createSoundRandom(seed);
     const out = silence(1.15);
@@ -69,10 +84,11 @@ export const arenaEcho = (): readonly [Signal, Signal] => {
         out[start + index] = out[start + index]! + (random() * 2 - 1) * level * (1 - index / 24);
     }
     // Unit energy, so the echo's level is set by how much is sent to it.
+    const finished = resampled(out, rate);
     let energy = 0;
-    for (const value of out) energy += value * value;
+    for (const value of finished) energy += value * value;
     const scale = 1 / Math.sqrt(energy);
-    return out.map((value) => value * scale);
+    return finished.map((value) => value * scale);
   };
   return [side("echo-left", 0.0016), side("echo-right", 0.0034)];
 };
@@ -85,8 +101,8 @@ export const createMixer = (context: BaseAudioContext, destination: AudioNode): 
 
   const room = context.createConvolver();
   room.normalize = false;
-  const [left, right] = arenaEcho();
-  const impulse = context.createBuffer(2, left.length, SAMPLE_RATE);
+  const [left, right] = arenaEcho(context.sampleRate);
+  const impulse = context.createBuffer(2, left.length, context.sampleRate);
   impulse.copyToChannel(left, 0);
   impulse.copyToChannel(right, 1);
   room.buffer = impulse;
