@@ -1047,6 +1047,7 @@ export function MoviePlayer({
                   3D
                 </button>
                 <button
+            furniture={`${curtain} ${followable} ${recapSeen}`}
                   type="button"
                   className="movie-view-button"
                   aria-pressed={!is3d}
@@ -1122,11 +1123,21 @@ export function MoviePlayer({
                 </button>
               ) : null}
               {recapSeen ? (
-                <button type="button" className="site-button" onClick={showRecap}>
+                <button
+                  type="button"
+                  className="site-button"
+                  data-movie-furniture
+                  onClick={showRecap}
+                >
                   <ListChecks size={15} aria-hidden="true" /> Back to the recap
                 </button>
               ) : recap.anyFighting ? null : (
-                <button type="button" className="site-button" onClick={showRecap}>
+                <button
+                  type="button"
+                  className="site-button"
+                  data-movie-furniture
+                  onClick={showRecap}
+                >
                   <FastForward size={15} aria-hidden="true" /> No fighting this turn. Skip to the
                   end
                 </button>
@@ -1167,6 +1178,7 @@ export function MoviePlayer({
           playing={playing}
           currentIndex={currentIndex}
           maxIndex={lastIndex}
+                  data-movie-furniture
           tick={tick}
           lastTick={timeline.ticks.at(-1) ?? 0}
           marks={marks}

@@ -280,11 +280,12 @@
 }
 
 .movie-tag-short,
-.movie-tag[data-short] .movie-tag-full {
+.movie-tag[data-form="short"] .movie-tag-full,
+.movie-tag[data-form="bar"] .movie-tag-name {
   display: none;
 }
 
-.movie-tag[data-short] .movie-tag-short {
+.movie-tag[data-form="short"] .movie-tag-short {
   display: inline;
 }
 
@@ -320,11 +321,6 @@
 .movie-tag-health[data-band="low"] > span,
 .movie-tag[data-own] .movie-tag-health[data-band="low"] > span {
   background: #c4523f;
-}
-
-/* No room for the words: a sliver of the team's colour still marks the spot. */
-.movie-tag[data-crowded] {
-  opacity: 0.5;
 }
 
 .movie-tag[data-away]::after {
@@ -373,6 +369,12 @@
 .movie-callout[data-kind="damage"][data-own],
 .movie-callout[data-kind="down"][data-own] {
   color: #f6b9a4;
+/* No room for the name: the health and the team's colour stay above the robot. */
+.movie-tag[data-form="bar"] {
+  border-radius: 4px;
+  padding: 3px 4px 3px 9px;
+}
+
 }
 
 .movie-callout[data-kind="miss"],
