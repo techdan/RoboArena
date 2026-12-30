@@ -14,6 +14,7 @@ import { MovieExperience } from "../MovieExperience";
 import { ObservedTurnExport } from "../replay/ObservedTurnExport";
 import { AwaySummary } from "./AwaySummary";
 import { MatchSectionBoundary } from "./MatchSectionBoundary";
+import { MovieCrash } from "./SectionCrash";
 import { ResignControl } from "./ResignControl";
 import { TeamDataPanel } from "./TeamDataPanel";
 import type { MatchRoomActions } from "./useMatchRoom";
@@ -94,7 +95,7 @@ export function MovieScreen({
         <MatchSectionBoundary
           section="movie"
           resetKey={`${snapshot.revision}:${turn.turnNumber}:${rewatch?.turnNumber ?? "latest"}`}
-          onRecover={() => window.location.reload()}
+          fallback={<MovieCrash />}
         >
           {showsRewatch ? (
             <TurnMovie

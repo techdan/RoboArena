@@ -289,6 +289,8 @@ const satinRobotMetal = (library: ModelLibrary | null): void => {
 
 /** Frame rate for pulsing route and target overlays while planning. */
 const PLANNING_AMBIENT_FPS = 20;
+/** Failed frames in a row, about half a second, before the scene gives up. */
+const FAILED_FRAMES_LIMIT = 30;
 
 export class BattleScene3D {
   readonly canvas: HTMLCanvasElement;
@@ -382,6 +384,10 @@ export class BattleScene3D {
   private manualClock = false;
   private namesOverlaid = false;
   onCameraModeChange: ((mode: CameraMode) => void) | null = null;
+  /** The scene cannot be drawn any more and has stopped; show something else. */
+  onFailure: ((error: unknown) => void) | null = null;
+  /** Frames that failed since the last one that was drawn. */
+  private failedFrames = 0;
 
   private readonly theme: ArenaTheme;
   private robotFamily: RobotFamily = DEFAULT_ROBOT_FAMILY;
@@ -652,7 +658,11 @@ export class BattleScene3D {
     const loop = () => {
       if (this.disposed) return;
       this.frame = requestAnimationFrame(loop);
-      this.tick();
+      try {
+        this.tick();
+      } catch (error) {
+        this.frameFailed(error);
+      }
     };
     this.frame = requestAnimationFrame(loop);
   }
@@ -1489,6 +1499,20 @@ export class BattleScene3D {
     };
   }
 
+  /**
+   * One bad frame passes unseen, but a scene that keeps failing is a frozen
+   * picture, and no React error page can catch what a frame loop throws.
+   */
+  private frameFailed(error: unknown): void {
+    if (this.failedFrames === 0) console.error("The 3D view could not draw a frame.", error);
+    this.failedFrames += 1;
+    // While planning, frames are drawn on request, and the failed one used it up.
+    this.drawRequested = true;
+    if (this.failedFrames < FAILED_FRAMES_LIMIT) return;
+    cancelAnimationFrame(this.frame);
+    this.onFailure?.(error);
+  }
+
   private tick(fixedDt?: number, draw = true): void {
     // Do not queue stale frames faster than an older GPU can finish them.
     // A zero-timeout fence poll yields to input instead of blocking or building
@@ -1552,6 +1576,7 @@ export class BattleScene3D {
     this.composer.render(dt);
     this.camera.position.sub(this.shakeOffset);
     this.onFrame?.();
+    this.failedFrames = 0;
     if (fixedDt === undefined) {
       this.gpuFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       this.submittedCursorAt = this.pendingCursorAt;

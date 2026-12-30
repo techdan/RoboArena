@@ -112,3 +112,10 @@ would have reached the 30 s CPU limit at about turn 25.
   make the page forget a seat.
 - Name an absent team only where the player confirms what happens to it, never
   in a headline or a prompt.
+- Crashes: `error.tsx` catches a page, `global-error.tsx` the root layout, and
+  `MatchSectionBoundary` the planner and the movie. None of them sees what a
+  frame loop throws, so `BattleScene3D.onFailure` reports that and the 2D view
+  takes over. "Try again" loads the page afresh on purpose, because the 3D,
+  sound and connection code may be half-working.
+- Locked orders are on the server and unlocked ones in this browser, saved
+  after every change. A crash never deletes them; discarding takes a second step.

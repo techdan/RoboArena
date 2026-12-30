@@ -15,7 +15,6 @@ import {
   type SeatProblem,
 } from "../../lib/presentation/matchNotices";
 import { matchRulesChoice } from "../../lib/setup/rulesChoice";
-import { clearPlannerDraft } from "../../planner/draft";
 import { useHelpRules } from "../help/HelpProvider";
 import { FinalCeremony } from "../match/FinalCeremony";
 import { MatchFlowHeader } from "../match/MatchFlowHeader";
@@ -25,6 +24,7 @@ import { MovieScreen, TurnMovie } from "../match/MovieScreen";
 import { PlayOnHeadsUp } from "../match/PlayOnPanel";
 import { RematchPanel } from "../match/RematchPanel";
 import { SeatDevices } from "../match/SeatDevices";
+import { MovieCrash, PlannerCrash } from "../match/SectionCrash";
 import { TurnReel } from "../match/TurnReel";
 import { useMatchRoom, type MatchRoomActions } from "../match/useMatchRoom";
 import { WaitingScreen } from "../match/WaitingScreen";
@@ -182,10 +182,14 @@ function OpenMatch({
         <MatchSectionBoundary
           section="planner"
           resetKey={snapshot.revision}
-          onRecover={() => {
-            clearPlannerDraft(window.localStorage, matchId, snapshot.selfPlayerId);
-            window.location.reload();
-          }}
+          fallback={
+            <PlannerCrash
+              matchId={matchId}
+              teamId={snapshot.selfPlayerId}
+              turnNumber={match.turnNumber}
+              savedToServer={snapshot.ownOrders.timelines.length > 0}
+            />
+          }
         >
           <PlannerExperience
             matchId={matchId}
@@ -307,7 +311,7 @@ function OpenMatch({
           <MatchSectionBoundary
             section="movie"
             resetKey={`final:${rewatch.turnNumber}`}
-            onRecover={() => setRewatch(null)}
+            fallback={<MovieCrash />}
           >
             <TurnMovie
               key={`rewatch-${rewatch.turnNumber}`}

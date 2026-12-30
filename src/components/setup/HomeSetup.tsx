@@ -133,7 +133,7 @@ export function HomeSetup() {
             Online free-for-all · 2–4 players · no account
           </p>
           <h1 id="home-title" className="site-display site-home-title">
-            Program privately.<span>Watch together.</span>
+            Program privately.<span>Move at once.</span>
           </h1>
           <p className="site-home-lede">
             Every player gives their robots orders in secret. Then all the orders play out at the

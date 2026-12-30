@@ -50,7 +50,6 @@
 .guide-close:focus-visible,
 .guide-topic:focus-visible,
 .guide-robot-numbers summary:focus-visible,
-.boot-camp-prompt-close:focus-visible,
 .first-time-hint button:focus-visible {
   outline: 2px solid var(--site-go);
   outline-offset: 2px;
@@ -199,7 +198,6 @@
 
 .guide-close,
 .info-popover-close,
-.boot-camp-prompt-close,
 .first-time-hint button {
   display: grid;
   width: 44px;
@@ -218,7 +216,6 @@
 
 .guide-close:hover,
 .info-popover-close:hover,
-.boot-camp-prompt-close:hover,
 .first-time-hint button:hover {
   border-color: rgb(255 255 255 / 24%);
   color: var(--site-ink);

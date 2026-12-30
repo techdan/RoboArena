@@ -42,7 +42,9 @@ export function BootCampPrompt({ returnTo }: { readonly returnTo?: string }) {
       </Link>
       <button
         type="button"
-        className="boot-camp-prompt-close"
+        className="site-button"
+        data-variant="ghost"
+        data-size="icon"
         aria-label="Dismiss Boot Camp invitation"
         onClick={() => {
           setVisible(false);
