@@ -162,8 +162,9 @@ export class SoundEngine implements SoundOutput {
     const buffer = this.pick(request.effect);
     if (buffer === undefined) return null;
 
-    const place =
-      definition.group === "interface" ? placeSound({ x: 0, y: 0 }) : placeSound(request.point);
+    const place = placeSound(
+      definition.group === "interface" ? { pan: 0, nearness: 1 } : request.place,
+    );
     const start = Math.max(now, request.when);
     const lasting = request.seconds ?? buffer.duration;
     const rate =
@@ -190,13 +191,6 @@ export class SoundEngine implements SoundOutput {
     const level = context.createGain();
     const nodes: AudioNode[] = [source, level];
     let tail: AudioNode = source.connect(level);
-    if (place.cutoff !== undefined) {
-      const dull = context.createBiquadFilter();
-      dull.type = "lowpass";
-      dull.frequency.value = place.cutoff;
-      tail = tail.connect(dull);
-      nodes.push(dull);
-    }
     const send = definition.echo * place.echo;
     if (send > 0) {
       const echo = context.createGain();
@@ -208,8 +202,8 @@ export class SoundEngine implements SoundOutput {
     if (typeof context.createStereoPanner === "function") {
       const panner = context.createStereoPanner();
       panner.pan.setValueAtTime(place.pan, start);
-      if (request.toPoint !== undefined)
-        panner.pan.linearRampToValueAtTime(placeSound(request.toPoint).pan, end);
+      if (request.toPlace !== undefined)
+        panner.pan.linearRampToValueAtTime(placeSound(request.toPlace).pan, end);
       tail = tail.connect(panner);
       nodes.push(panner);
     }
@@ -292,24 +286,25 @@ export class SoundEngine implements SoundOutput {
       window.addEventListener(name, gesture, { capture: true, passive: true });
     const visibility = () => this.follow();
     document.addEventListener("visibilitychange", visibility);
-    const stopSettings = onSoundSettingsChange(() => {
-      // Audio was never started for a player who arrived muted; unmuting is the
-      // click that starts it, so the next sound is heard without another one.
-      if (this.context === null && this.gestured) this.unlock();
-      this.follow();
-    });
+    const stopSettings = onSoundSettingsChange(() => this.follow());
     this.disarm = () => {
       for (const name of GESTURES) window.removeEventListener(name, gesture, { capture: true });
       document.removeEventListener("visibilitychange", visibility);
       stopSettings();
     };
-    // Coming back to a screen after audio was already allowed.
-    if (this.context !== null) this.follow();
+    // A click on an earlier screen counts too, or a movie that opens by itself
+    // would stay silent. Safari still wants a touch, and the listeners wait for it.
+    const { userActivation } = navigator as { userActivation?: { hasBeenActive: boolean } };
+    if (userActivation?.hasBeenActive === true) this.gestured = true;
+    this.follow();
   }
 
   /** Brings audio in line with the settings and whether the page can be seen. */
   private follow(): void {
     if (this.context === null) {
+      // Never started for a player who arrived muted or in a hidden tab. If they
+      // have clicked before, start now, so the next sound is heard.
+      if (this.gestured) this.unlock();
       this.announce();
       return;
     }

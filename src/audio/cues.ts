@@ -1,13 +1,16 @@
 /**
  * Turns a turn movie into timed sound cues.
  *
- * The timing copies the 3D scene (`BattleScene3D.playEvents`): a cue belongs to
- * the beat its event is on, plus the same delay the picture uses for a shot in
- * flight, a robot dropping in or a wreck going up.
+ * The timing is the picture's own (`movieCues.ts`): a cue belongs to the beat its
+ * event is on, plus the delay for a shot in flight, a robot dropping in or a
+ * wreck going up. The movie's cues are not used directly because sound needs
+ * more than they carry: each footfall, how long a missile flies, how long a
+ * turret turns.
  *
  * What may be heard is decided here, and there are three rules:
  *
- *  1. Only events already sent to this viewer are read, never anything else.
+ *  1. Only the timeline the picture is drawn from is read. It holds what this
+ *     viewer was sent, less what `concealUnseen` takes out.
  *  2. `command-start` is never used. It names what a visible enemy is about to
  *     do, including arming a Time Bomb, which only its owner may know.
  *  3. A player's own shot can be marked "hit" when it struck a robot they
@@ -17,17 +20,14 @@
 import { TICKS_PER_SECOND } from "../engine/constants";
 import type { Arena, Posture, RobotClass, TileCoord, WeaponId } from "../engine/types";
 import type { ParticipantResolutionEvent } from "../lib/net/protocol";
-import {
-  projectileFlightSeconds,
-  type MovieRobotSnapshot,
-  type MovieTimeline,
-} from "../renderer/animations";
+import type { MovieRobotSnapshot, MovieTimeline } from "../renderer/animations";
 import { planMovement } from "../renderer/motion";
 import {
-  grenadeFlightSeconds,
-  missileFlightSeconds,
-  tracerFlightSeconds,
-} from "../renderer3d/kinematics";
+  DEATH_DELAY_SECONDS,
+  DEPLOY_DROP_SECONDS,
+  flightSeconds,
+  SHOT_STAGGER_SECONDS,
+} from "../renderer/movieCues";
 import type { EffectId } from "./catalog";
 
 export interface SoundCue {
@@ -47,12 +47,6 @@ export interface SoundCue {
 
 export type SoundCues = ReadonlyMap<number, readonly SoundCue[]>;
 
-/** Gap the scene leaves between rounds fired on one tick. */
-const ROUND_GAP_SECONDS = 0.05;
-/** How long a deploying robot falls (`DEPLOY_DROP_SECONDS` in the scene). */
-const DEPLOY_DROP_SECONDS = 0.7;
-/** How long after the killing hit the scene blows a wreck up. */
-const WRECK_DELAY_SECONDS = 0.08;
 /** A direct hit from here up rings the heavy plate. Shots do 6 to 23 damage. */
 const HEAVY_HIT_DAMAGE = 16;
 /** Turret or posture changes closer than this are one movement. */
@@ -82,21 +76,6 @@ const STEPS: Readonly<
 };
 
 const HEIGHT: Readonly<Record<Posture, number>> = { upright: 2, ducking: 1, crouching: 0 };
-
-const flightSeconds = (
-  timeline: MovieTimeline,
-  event: Extract<ParticipantResolutionEvent, { readonly kind: "projectile-launched" }>,
-): number => {
-  const tiles = Math.hypot(event.target.x - event.from.x, event.target.y - event.from.y);
-  return (
-    projectileFlightSeconds(timeline.projectileImpactTicks, event) ??
-    (event.weapon === "missile-launcher"
-      ? missileFlightSeconds(tiles)
-      : event.weapon === "grenade-launcher"
-        ? grenadeFlightSeconds(tiles)
-        : tracerFlightSeconds(tiles))
-  );
-};
 
 const sameTile = (left: TileCoord | undefined, right: TileCoord): boolean =>
   left !== undefined && left.x === right.x && left.y === right.y;
@@ -202,7 +181,7 @@ export const buildSoundCues = (timeline: MovieTimeline, arena: Arena): SoundCues
           const round = rounds.get(event.projectileId);
           const delay =
             (flights.get(event.projectileId) ?? 0) +
-            ((round?.shotIndex ?? 0) % 3) * ROUND_GAP_SECONDS;
+            ((round?.shotIndex ?? 0) % 3) * SHOT_STAGGER_SECONDS;
           if (event.weapon === "missile-launcher" || event.weapon === "grenade-launcher") {
             const effect =
               event.weapon === "missile-launcher" ? "missile-impact" : "grenade-impact";
@@ -249,7 +228,7 @@ export const buildSoundCues = (timeline: MovieTimeline, arena: Arena): SoundCues
           } else {
             add({
               tick,
-              delay: delay + ((event.shotIndex ?? 0) % 3) * ROUND_GAP_SECONDS,
+              delay: delay + ((event.shotIndex ?? 0) % 3) * SHOT_STAGGER_SECONDS,
               effect: event.damage >= HEAVY_HIT_DAMAGE ? "armour-hit-heavy" : "armour-hit-light",
               gain: hitGain(event.damage),
               at,
@@ -269,7 +248,7 @@ export const buildSoundCues = (timeline: MovieTimeline, arena: Arena): SoundCues
           }
           add({
             tick,
-            delay: delay + WRECK_DELAY_SECONDS,
+            delay: delay + DEATH_DELAY_SECONDS,
             effect: "robot-destroyed",
             gain: 1,
             at,

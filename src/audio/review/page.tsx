@@ -5,14 +5,15 @@
  */
 
 import { Download, Pause, Play } from "lucide-react";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import "../../app/site.css";
 import { SoundControl } from "../../components/sound/SoundControl";
 import { useMovieSound, useSoundState } from "../../components/sound/useSound";
-import type { TileCoord } from "../../engine/types";
+import { TICKS_PER_SECOND } from "../../engine/constants";
 import { createShowcaseMovie } from "../../lib/replays/showcaseMovie";
 import { buildMovieTimeline, presentationDelayMs } from "../../renderer/animations";
+import { MovieFeedSource, type MovieStatus } from "../../renderer/movieFeed";
 import { EFFECT_IDS, EFFECTS, effectDefinition, type EffectId } from "../catalog";
 import { buildSoundCues } from "../cues";
 import { soundEngine } from "../engine";
@@ -96,7 +97,7 @@ const playEffect = (id: EffectId, x = 0): void => {
     effect: id,
     gain: 1,
     when: engine.now(),
-    point: { x, y: 0 },
+    place: { pan: x, nearness: 1 },
     seconds: id === "deploy-fall" ? 0.7 : seconds,
   });
 };
@@ -110,8 +111,8 @@ const playScene = (scene: Scene): void => {
       effect,
       gain: 1,
       when: start + at,
-      point: { x, y: 0 },
-      toPoint: toX === undefined ? undefined : { x: toX, y: 0 },
+      place: { pan: x, nearness: 1 },
+      toPlace: toX === undefined ? undefined : { pan: toX, nearness: 1 },
       seconds,
     });
 };
@@ -263,22 +264,43 @@ function WholeTurn() {
   const { arena } = movie.initialState;
   const timeline = useMemo(() => buildMovieTimeline(movie.initialState, movie.events), [movie]);
   const cues = useMemo(() => buildSoundCues(timeline, arena), [timeline, arena]);
-  const screenOf = useMemo(() => {
-    const height = arena.tiles.length;
-    const width = arena.tiles[0]?.length ?? 1;
-    return (tile: TileCoord) => ({
-      x: (tile.x / (width - 1)) * 2 - 1,
-      y: (tile.y / (height - 1)) * 2 - 1,
-    });
-  }, [arena]);
-  const sound = useMovieSound(timeline, arena, screenOf);
+  const last = timeline.ticks.length - 1;
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
-  const last = timeline.ticks.length - 1;
+  const announced = (at: number, status: MovieStatus) => ({
+    status,
+    turnNumber: movie.initialState.turnNumber,
+    tick: timeline.ticks[at] ?? 0,
+    seconds: (timeline.ticks[at] ?? 0) / TICKS_PER_SECOND,
+    durationSeconds: (timeline.ticks[last] ?? 0) / TICKS_PER_SECOND,
+    speed,
+    reducedMotion: false,
+  });
+  const [feed] = useState(() => {
+    const source = new MovieFeedSource(announced(0, "paused"));
+    const width = arena.tiles[0]?.length ?? 1;
+    source.locate = (tile) => ({ pan: (tile.x / (width - 1)) * 2 - 1, nearness: 0.5 });
+    return source;
+  });
+  useMovieSound(feed, timeline, arena);
+  /** The next change of place is a jump, not the movie moving on. */
+  const jump = useRef(false);
 
   useEffect(() => {
-    if (!playing || index >= last) return;
+    feed.update(
+      announced(index, playing ? "playing" : index >= last ? "ended" : "paused"),
+      jump.current,
+    );
+    jump.current = false;
+  });
+
+  useEffect(() => {
+    if (!playing) return;
+    if (index >= last) {
+      setPlaying(false);
+      return;
+    }
     const wait = presentationDelayMs({
       fromTick: timeline.ticks[index] ?? 0,
       toTick: timeline.ticks[index + 1] ?? 0,
@@ -286,27 +308,18 @@ function WholeTurn() {
       speed,
       compressIdle: true,
     });
-    const timer = setTimeout(() => {
-      setIndex(index + 1);
-      sound.beat(timeline.ticks[index + 1] ?? 0, "play", speed);
-      if (index + 1 >= last) setPlaying(false);
-    }, wait);
+    const timer = setTimeout(() => setIndex(index + 1), wait);
     return () => clearTimeout(timer);
-  }, [index, last, playing, sound, speed, timeline]);
+  }, [index, last, playing, speed, timeline]);
 
+  const goTo = (next: number) => {
+    if (next === index) return;
+    jump.current = true;
+    setIndex(next);
+  };
   const toggle = () => {
-    if (playing) {
-      sound.pause();
-      setPlaying(false);
-      return;
-    }
-    const from = index >= last ? 0 : index;
-    setIndex(from);
-    if (from === 0) {
-      sound.beat(0, "seek", speed);
-      sound.beat(0, "play", speed);
-    } else sound.resume();
-    setPlaying(true);
+    if (!playing && index >= last) goTo(0);
+    setPlaying(!playing);
   };
   const tick = timeline.ticks[index] ?? 0;
   const heard = (cues.get(tick) ?? []).map((cue) => EFFECTS[cue.effect].label);
@@ -324,11 +337,7 @@ function WholeTurn() {
           min={0}
           max={last}
           value={index}
-          onChange={(event) => {
-            const next = Number(event.currentTarget.value);
-            setIndex(next);
-            sound.beat(timeline.ticks[next] ?? 0, "seek", speed);
-          }}
+          onChange={(event) => goTo(Number(event.currentTarget.value))}
         />
         {SPEEDS.map((value) => (
           <button
@@ -336,10 +345,7 @@ function WholeTurn() {
             type="button"
             className="review-quiet"
             aria-pressed={speed === value}
-            onClick={() => {
-              setSpeed(value);
-              sound.setSpeed(value);
-            }}
+            onClick={() => setSpeed(value)}
           >
             {value}×
           </button>

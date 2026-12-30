@@ -1,66 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { SoundCue } from "./cues";
-import { rateForSpeed, Soundtrack, type PlayRequest, type SoundOutput } from "./soundtrack";
-
-interface Played extends PlayRequest {
-  stoppedAt: number | null;
-}
-
-/** An engine that only keeps notes, with a clock the test moves by hand. */
-const createNotebook = (length = 0.4) => {
-  let time = 100;
-  const played: Played[] = [];
-  const output: SoundOutput = {
-    now: () => time,
-    play: (request) => {
-      const entry: Played = { ...request, stoppedAt: null };
-      played.push(entry);
-      return {
-        startsAt: request.when,
-        endsAt: request.when + (request.seconds ?? length),
-        stop: () => {
-          entry.stoppedAt = time;
-        },
-      };
-    },
-  };
-  return {
-    output,
-    played,
-    wait: (seconds: number) => {
-      time += seconds;
-    },
-    at: () => time,
-    /** Sounds that were allowed to begin. */
-    heard: () =>
-      played.filter(
-        (item) => item.when <= time && (item.stoppedAt === null || item.stoppedAt > item.when),
-      ),
-  };
-};
-
-const cue = (tick: number, delay = 0, extra: Partial<SoundCue> = {}): SoundCue => ({
-  tick,
-  delay,
-  effect: "rifle-shot",
-  gain: 1,
-  at: { x: 1, y: 1 },
-  ...extra,
-});
-
-const cuesAt = (...list: readonly SoundCue[]) => {
-  const map = new Map<number, SoundCue[]>();
-  for (const item of list) map.set(item.tick, [...(map.get(item.tick) ?? []), item]);
-  return map;
-};
+import { createNotebook, cue, cuesAt } from "./__fixtures__/notebook";
+import { rateForSpeed, Soundtrack } from "./soundtrack";
 
 describe("a soundtrack stays in step with the picture", () => {
   it("plays each beat's cues when the beat is shown, after their delay", () => {
     const book = createNotebook();
     const track = new Soundtrack(book.output, cuesAt(cue(0), cue(30, 0.2)));
-    track.beat(0, "play", 1);
+    track.beat(0, 1);
     book.wait(0.5);
-    track.beat(30, "play", 1);
+    track.beat(30, 1);
     expect(book.played.map((item) => item.when)).toEqual([100, 100.7]);
   });
 
@@ -68,178 +16,102 @@ describe("a soundtrack stays in step with the picture", () => {
     [2, 100.1],
     [4, 100.05],
     [0.5, 100.4],
-    [0.25, 100.8],
   ])("moves delays with the speed: %sx", (speed, when) => {
     const book = createNotebook();
     const track = new Soundtrack(book.output, cuesAt(cue(0, 0.2)));
-    track.beat(0, "play", speed);
+    track.beat(0, speed);
     expect(book.played[0]?.when).toBeCloseTo(when, 6);
   });
 
-  it("sets waiting sounds again when slow motion begins mid-beat", () => {
+  it("keeps a beat at the speed it began with, as the picture does", () => {
     const book = createNotebook();
-    const track = new Soundtrack(book.output, cuesAt(cue(0, 0.4)));
-    track.beat(0, "play", 1);
+    const track = new Soundtrack(book.output, cuesAt(cue(0, 0.7), cue(15, 0.2)));
+    track.beat(0, 1);
     book.wait(0.2);
-    track.setSpeed(0.25);
-    // 0.2 s of movie is left, which now takes 0.8 s.
-    expect(book.played).toHaveLength(2);
+    track.beat(15, 4);
+    expect(book.played.map((item) => item.when)).toEqual([100.7, 100.25]);
+    expect(book.played[0]?.stoppedAt).toBeNull();
+  });
+
+  it("sets waiting sounds again when slow motion begins and ends", () => {
+    const book = createNotebook();
+    const track = new Soundtrack(book.output, cuesAt(cue(0, 0.6)));
+    track.beat(0, 1);
+    book.wait(0.2);
+    track.setPace(0.5);
+    // 0.4 s of the scene is left, which now takes 0.8 s.
     expect(book.played[0]?.stoppedAt).toBeCloseTo(100.2, 6);
     expect(book.played[1]?.when).toBeCloseTo(101, 6);
+    book.wait(0.4);
+    track.setPace(1);
+    expect(book.played[2]?.when).toBeCloseTo(100.8, 6);
     book.wait(1);
     expect(book.heard()).toHaveLength(1);
   });
 
-  it("lets a shot already ringing finish when the speed changes", () => {
+  it("lets a shot already ringing finish through slow motion", () => {
     const book = createNotebook();
     const track = new Soundtrack(book.output, cuesAt(cue(0)));
-    track.beat(0, "play", 1);
+    track.beat(0, 1);
     book.wait(0.1);
-    track.setSpeed(0.25);
+    track.setPace(0.5);
     expect(book.played).toHaveLength(1);
     expect(book.played[0]?.stoppedAt).toBeNull();
   });
 
-  it("holds waiting sounds through a pause and plays them once afterwards", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, cuesAt(cue(0, 0.5)));
-    track.beat(0, "play", 1);
-    book.wait(0.3);
-    track.pause();
-    book.wait(60);
-    expect(book.heard()).toHaveLength(0);
-    track.resume();
-    expect(book.played.at(-1)?.when).toBeCloseTo(book.at() + 0.2, 6);
-    book.wait(0.3);
-    expect(book.heard()).toHaveLength(1);
-  });
-
-  it("quiets what is sounding on a pause without repeating it on resume", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, cuesAt(cue(0)));
-    track.beat(0, "play", 1);
-    book.wait(0.1);
-    track.pause();
-    expect(book.played[0]?.stoppedAt).toBeCloseTo(100.1, 6);
-    track.resume();
-    expect(book.played).toHaveLength(1);
-  });
-
-  it("carries a missile's roar on from where the pause cut it", () => {
+  it("stretches what is left of a missile's roar through slow motion", () => {
     const book = createNotebook();
     const flight = cue(0, 0, { effect: "missile-flight", seconds: 1, to: { x: 5, y: 1 } });
     const track = new Soundtrack(book.output, cuesAt(flight));
-    track.beat(0, "play", 1);
+    track.beat(0, 1);
     book.wait(0.4);
-    track.pause();
-    track.resume();
-    expect(book.played[1]?.seconds).toBeCloseTo(0.6, 6);
-  });
-});
-
-describe("a jump never plays old sounds", () => {
-  const manyCues = cuesAt(...Array.from({ length: 60 }, (_, index) => cue(index * 15)));
-
-  it("is silent on a seek, whichever way it goes", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, manyCues);
-    track.beat(0, "seek", 1);
-    track.beat(600, "seek", 1);
-    track.beat(300, "seek", 1);
-    expect(book.played).toHaveLength(0);
+    track.setPace(0.5);
+    expect(book.played[1]?.seconds).toBeCloseTo(1.2, 6);
+    book.wait(0.6);
+    track.setPace(1);
+    expect(book.played[2]?.seconds).toBeCloseTo(0.3, 6);
   });
 
-  it("drops waiting sounds and quiets ringing ones when the viewer jumps", () => {
+  it("asks where a sound is on screen when it starts, and where it ends up", () => {
     const book = createNotebook();
-    const track = new Soundtrack(book.output, cuesAt(cue(0), cue(0, 0.8), cue(300)));
-    track.beat(0, "play", 1);
-    book.wait(0.1);
-    track.beat(300, "seek", 1);
-    expect(book.played.map((item) => item.stoppedAt)).toEqual([100.1, 100.1]);
-    expect(track.active).toBe(0);
-  });
-
-  it("starts from where it landed once playback goes on", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, manyCues);
-    track.beat(600, "seek", 1);
-    track.beat(615, "play", 1);
-    expect(book.played).toHaveLength(1);
-  });
-
-  it("treats going backwards as a jump even when told otherwise", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, manyCues);
-    track.beat(600, "play", 1);
-    track.beat(300, "play", 1);
-    expect(book.played).toHaveLength(1);
-  });
-
-  it("joins beats one slow frame passed over, and lets older ones go", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, manyCues);
-    track.beat(0, "play", 1);
-    // Three beats in one frame: the one just passed still counts, 15 does not.
-    track.beat(45, "play", 1);
-    expect(book.played).toHaveLength(3);
-    // A tab left asleep comes back far ahead.
-    track.beat(840, "play", 1);
-    expect(book.played.length - 3).toBeLessThanOrEqual(2);
-  });
-
-  it("sounds a single step forward, and only that beat", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, cuesAt(cue(5), cue(10), cue(15)));
-    track.beat(0, "seek", 1);
-    track.beat(10, "step", 1);
-    expect(book.played).toHaveLength(1);
-  });
-
-  it("sounds a beat once when it is reported twice", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, cuesAt(cue(0)));
-    track.beat(0, "seek", 1);
-    track.beat(0, "play", 1);
-    track.beat(0, "play", 1);
-    expect(book.played).toHaveLength(1);
-  });
-
-  it("plays the opening beat again after a restart", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, cuesAt(cue(0)));
-    track.beat(0, "play", 1);
-    track.beat(0, "seek", 1);
-    track.beat(0, "play", 1);
-    expect(book.played).toHaveLength(2);
+    const flight = cue(0, 0, { effect: "missile-flight", seconds: 1, to: { x: 5, y: 1 } });
+    const track = new Soundtrack(book.output, cuesAt(flight), (tile) => ({
+      pan: tile.x / 10,
+      nearness: 0.5,
+    }));
+    track.beat(0, 1);
+    expect(book.played[0]).toMatchObject({ place: { pan: 0.1 }, toPlace: { pan: 0.5 } });
   });
 });
 
 describe("a soundtrack cleans up", () => {
+  it("drops waiting sounds, quiets ringing ones and ends slow motion on a cut", () => {
+    const book = createNotebook();
+    const track = new Soundtrack(book.output, cuesAt(cue(0), cue(0, 0.8), cue(300, 0.4)));
+    track.beat(0, 1);
+    track.setPace(0.5);
+    book.wait(0.1);
+    track.cut();
+    expect(book.played.every((item) => item.stoppedAt !== null)).toBe(true);
+    expect(track.active).toBe(0);
+    track.beat(300, 1);
+    expect(book.played.at(-1)?.when).toBeCloseTo(book.now() + 0.4, 6);
+  });
+
   it("forgets sounds once they have finished", () => {
     const book = createNotebook(0.4);
     const track = new Soundtrack(book.output, cuesAt(cue(0), cue(0, 0.1)));
-    track.beat(0, "play", 1);
+    track.beat(0, 1);
     expect(track.active).toBe(2);
     book.wait(1);
     expect(track.active).toBe(0);
   });
 
-  it("stops everything when the movie closes", () => {
-    const book = createNotebook();
-    const track = new Soundtrack(book.output, cuesAt(cue(0), cue(0, 0.6)));
-    track.beat(0, "play", 1);
-    track.dispose();
-    expect(book.played.every((item) => item.stoppedAt !== null)).toBe(true);
-    book.wait(2);
-    track.resume();
-    expect(book.played).toHaveLength(2);
-  });
-
   it("copes with an engine that cannot play", () => {
     const track = new Soundtrack({ now: () => 0, play: () => null }, cuesAt(cue(0)));
-    track.beat(0, "play", 1);
-    track.pause();
-    track.resume();
+    track.beat(0, 1);
+    track.setPace(0.5);
+    track.cut();
     expect(track.active).toBe(0);
   });
 });

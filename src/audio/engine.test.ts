@@ -190,6 +190,22 @@ describe("starting audio", () => {
     expect(engine.play(shot(context.currentTime))).not.toBeNull();
   });
 
+  it("starts at once for a player who clicked their way to this screen", async () => {
+    vi.stubGlobal("navigator", { userActivation: { hasBeenActive: true } });
+    const { context, engine } = setUp();
+    engine.arm();
+    await Promise.resolve();
+    expect(engine.state).toBe("running");
+    expect(engine.play(shot(context.currentTime))).not.toBeNull();
+  });
+
+  it("does not try to start for a visitor who has not touched the page yet", () => {
+    vi.stubGlobal("navigator", { userActivation: { hasBeenActive: false } });
+    const { createContext, engine } = setUp();
+    engine.arm();
+    expect(createContext).not.toHaveBeenCalled();
+  });
+
   it("tries again on the next touch when an iPad refuses the first", async () => {
     const { context, engine } = setUp();
     context.allowed = false;
@@ -261,7 +277,9 @@ describe("starting audio", () => {
     delete context.createStereoPanner;
     engine.arm();
     await tap();
-    expect(engine.play(shot(context.currentTime, { point: { x: 1, y: 0 } }))).not.toBeNull();
+    expect(
+      engine.play(shot(context.currentTime, { place: { pan: 1, nearness: 0.5 } })),
+    ).not.toBeNull();
   });
 });
 
@@ -363,8 +381,8 @@ describe("playing", () => {
       shot(context.currentTime, {
         effect: "missile-flight",
         seconds: 1,
-        point: { x: -0.8, y: 0 },
-        toPoint: { x: 0.8, y: 0 },
+        place: { pan: -0.8, nearness: 0.5 },
+        toPlace: { pan: 0.8, nearness: 0.5 },
       }),
     );
     const { calls } = context.nodes.find((node) => node.kind === "panner")!.pan;
@@ -385,7 +403,7 @@ describe("playing", () => {
       const sound = engine.play(
         shot(context.currentTime + (round % 3) * 0.05, {
           effect,
-          point: { x: (round % 7) - 3, y: 0 },
+          place: { pan: (round % 7) / 3 - 1, nearness: 0.5 },
           ...(lasting ? { seconds: 0.3 } : {}),
         }),
       );

@@ -2,19 +2,20 @@
 
 /** React's way into the sound engine: settings, state, and the movie's soundtrack. */
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { buildSoundCues } from "../../audio/cues";
 import { soundEngine, type SoundState } from "../../audio/engine";
-import type { ScreenPoint } from "../../audio/placement";
+import { followMovie } from "../../audio/followMovie";
 import {
   DEFAULT_SOUND_SETTINGS,
   onSoundSettingsChange,
   soundSettings,
   type SoundSettings,
 } from "../../audio/settings";
-import { Soundtrack, type BeatArrival } from "../../audio/soundtrack";
-import type { Arena, TileCoord } from "../../engine/types";
+import { Soundtrack } from "../../audio/soundtrack";
+import type { Arena } from "../../engine/types";
 import type { MovieTimeline } from "../../renderer/animations";
+import type { MovieFeed } from "../../renderer/movieFeed";
 
 /** The player's sound settings, kept current across this page and other tabs. */
 export const useSoundSettings = (): SoundSettings =>
@@ -53,47 +54,20 @@ export type InterfaceSound = keyof typeof INTERFACE_SOUNDS;
 export const playInterfaceSound = (sound: InterfaceSound): void =>
   soundEngine().playInterface(INTERFACE_SOUNDS[sound]);
 
-/** What the movie player tells the sound as it plays. */
-export interface MovieSound {
-  /** The movie now shows the beat at `tick`; `speed` includes any slow motion. */
-  beat(tick: number, arrival: BeatArrival, speed: number): void;
-  pause(): void;
-  resume(): void;
-  setSpeed(speed: number): void;
-}
-
 /**
- * Sound for one movie. The object returned never changes, so playback code can
- * call it from timers and callbacks. `screenOf` gives a tile's place on screen
- * from -1 to 1, or undefined while there is no scene to ask.
+ * Sound for one movie: everything it needs comes from the movie's own feed.
+ * `timeline` must be the one the picture is drawn from (`TurnStory.timeline`),
+ * so that nothing can be heard that is not shown.
  */
-export const useMovieSound = (
-  timeline: MovieTimeline,
-  arena: Arena,
-  screenOf: (tile: TileCoord) => ScreenPoint | undefined,
-): MovieSound => {
+export const useMovieSound = (feed: MovieFeed, timeline: MovieTimeline, arena: Arena): void => {
   useSoundReady();
   const cues = useMemo(() => buildSoundCues(timeline, arena), [timeline, arena]);
-  const track = useRef<Soundtrack | null>(null);
-  const locate = useRef(screenOf);
   useEffect(() => {
-    locate.current = screenOf;
-  }, [screenOf]);
-  useEffect(() => {
-    const next = new Soundtrack(soundEngine(), cues, (tile) => locate.current(tile));
-    track.current = next;
+    const track = new Soundtrack(soundEngine(), cues, (tile) => feed.placeOf(tile));
+    const stopFollowing = followMovie(feed, track, timeline.ticks[0] ?? 0);
     return () => {
-      next.dispose();
-      track.current = null;
+      stopFollowing();
+      track.cut();
     };
-  }, [cues]);
-  return useMemo(
-    () => ({
-      beat: (tick, arrival, speed) => track.current?.beat(tick, arrival, speed),
-      pause: () => track.current?.pause(),
-      resume: () => track.current?.resume(),
-      setSpeed: (speed) => track.current?.setSpeed(speed),
-    }),
-    [],
-  );
+  }, [cues, feed, timeline]);
 };

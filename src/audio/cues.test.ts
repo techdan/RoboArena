@@ -4,6 +4,7 @@ import { projectTurnResult } from "../../server/view";
 import { makeMatch, makeRobot } from "../engine/__fixtures__/match";
 import { resolveTurn } from "../engine/resolver.js";
 import type { MatchState, ResolutionEvent, TurnOrders } from "../engine/types";
+import { buildTurnStory } from "../lib/explain/turnStory";
 import { deserializeMatchState, type ParticipantResolutionEvent } from "../lib/net/protocol";
 import { createShowcaseMovie } from "../lib/replays/showcaseMovie";
 import { buildMovieTimeline } from "../renderer/animations";
@@ -265,10 +266,15 @@ describe("sound gives nothing away", () => {
     nextStateDigest: "unused",
   });
 
-  /** What one player hears, from exactly what the server sends them. */
+  /** What one player hears: the server's message, then the story the movie shows them. */
   const heardBy = (turn: CanonicalTurnRecord, playerId: string): readonly SoundCue[] => {
     const sent = projectTurnResult(turn, playerId);
-    return cuesOf(deserializeMatchState(sent.initialState), sent.events);
+    const { timeline, initialState } = buildTurnStory(
+      deserializeMatchState(sent.initialState),
+      sent.events,
+      playerId,
+    );
+    return [...buildSoundCues(timeline, initialState.arena).values()].flat();
   };
 
   const resolved = (state: MatchState, orders: TurnOrders): CanonicalTurnRecord => {
@@ -337,6 +343,27 @@ describe("sound gives nothing away", () => {
       );
     expect(named(heard("miss"))).toEqual(["rifle-shot", "miss-ground"]);
     expect(heard("hit")).toEqual(heard("miss"));
+  });
+
+  it("does not tell where a shot stopped when an unseen robot was in its way", () => {
+    const state = makeMatch({
+      teamOneRobots: [makeRobot("a", "team-1", "rifle", { x: 1, y: 1 }, { scanHeading: "W" })],
+      teamTwoRobots: [makeRobot("b", "team-2", "rifle", { x: 3, y: 1 }, { scanHeading: "N" })],
+    });
+    const sent = projectTurnResult(record(state, []), "team-1");
+    expect(sent.initialState.teams.flatMap((team) => team.robots)).toHaveLength(1);
+    const heard = (stoppedAt: number, outcome: "hit" | "miss") => {
+      const [launch, impact] = shot(60, 70, outcome);
+      return heardBy(
+        record(state, [
+          { ...launch, seq: 0 },
+          { ...impact, seq: 1, target: { x: stoppedAt, y: 1 } },
+        ]),
+        "team-1",
+      );
+    };
+    expect(heard(5, "miss").map((cue) => cue.at.x)).toEqual([1, 5]);
+    expect(heard(3, "hit")).toEqual(heard(5, "miss"));
   });
 
   it("does not name the weapon or place of an unseen shooter", () => {

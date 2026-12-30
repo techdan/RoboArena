@@ -5,7 +5,7 @@
 
 import { effectDefinition, type EffectId } from "../catalog";
 import { createMixer } from "../mixer";
-import { placeSound, type ScreenPoint } from "../placement";
+import { placeSound } from "../placement";
 import { renderEffect } from "../synth";
 import { SAMPLE_RATE } from "../synth/dsp";
 import { loudnessOf, toDb, truePeakOf } from "../synth/measure";
@@ -137,8 +137,7 @@ export const measureScene = async (scene: Scene, level = 1): Promise<SceneMeasur
     const samples = renderEffect(sound.effect, index % definition.variants);
     const buffer = context.createBuffer(1, samples.length, SAMPLE_RATE);
     buffer.copyToChannel(samples, 0);
-    const point: ScreenPoint = { x: sound.x, y: 0 };
-    const place = placeSound(point);
+    const place = placeSound({ pan: sound.x, nearness: 1 });
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = definition.play === "loop";
